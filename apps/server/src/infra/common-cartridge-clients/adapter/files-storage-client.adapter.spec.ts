@@ -7,11 +7,13 @@ import { HttpService } from '@nestjs/axios';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { axiosResponseFactory } from '@testing/factory/axios-response.factory';
 import { AxiosError } from 'axios';
-import { Readable } from 'node:stream';
+import FormDataReadable from 'form-data';
+import { PassThrough, Readable } from 'node:stream';
+import { text } from 'node:stream/consumers';
 import util from 'node:util';
 import { from, throwError } from 'rxjs';
 import { FILE_STORAGE_CLIENT_CONFIG_TOKEN, type FileStorageClientConfig } from '../common-cartridge-clients.configs';
-import { FileApi, FileRecordParentType, StorageLocation } from '../fs-generated';
+import { FileApi, FileRecordParentType, type FileRecordResponse, StorageLocation } from '../fs-generated';
 import { GenericFileStorageLoggable } from '../loggables';
 import { AdapterUtils } from './adapter.utils';
 import { FilesStorageClientAdapter } from './files-storage-client.adapter';
@@ -512,6 +514,89 @@ describe(FilesStorageClientAdapter.name, () => {
 						error: util.inspect(error),
 					})
 				);
+			});
+		});
+	});
+
+	describe('uploadStream', () => {
+		const setup = () => {
+			const storageLocationId = faker.string.uuid();
+			const storageLocation = StorageLocation.SCHOOL;
+			const parentId = faker.string.uuid();
+			const parentType = FileRecordParentType.BOARDNODES;
+			const file = { data: Readable.from(['content']), name: 'Übung 1.pdf', mimeType: 'application/pdf' };
+			const jwt = faker.internet.jwt();
+			const { signal } = new AbortController();
+			const expectedUrl = new URL(
+				`/api/v3/file/upload/${storageLocation}/${storageLocationId}/${parentType}/${parentId}`,
+				config.basePath
+			).toString();
+
+			const upload = (): Promise<FileRecordResponse> =>
+				filesStorageClientAdapter.uploadStream(
+					jwt,
+					storageLocationId,
+					storageLocation,
+					parentId,
+					parentType,
+					file,
+					signal
+				);
+
+			return { file, jwt, signal, expectedUrl, upload };
+		};
+
+		describe('when the upload succeeds', () => {
+			it('should return the file record', async () => {
+				const { upload } = setup();
+				const fileRecord = { id: faker.string.uuid() };
+				httpServiceMock.post.mockReturnValueOnce(from([axiosResponseFactory.build({ data: fileRecord })]));
+
+				const result = await upload();
+
+				expect(result).toEqual(fileRecord);
+			});
+
+			it('should send the stream as a multipart body to the regular upload, with the token and the signal', async () => {
+				const { jwt, signal, expectedUrl, upload } = setup();
+				httpServiceMock.post.mockReturnValueOnce(from([axiosResponseFactory.build()]));
+
+				await upload();
+
+				expect(httpServiceMock.post).toHaveBeenCalledWith(expectedUrl, expect.any(FormDataReadable), {
+					headers: expect.objectContaining({
+						'content-type': expect.stringContaining('multipart/form-data; boundary='),
+						Authorization: `Bearer ${jwt}`,
+					}),
+					maxRedirects: 0,
+					maxBodyLength: Infinity,
+					signal,
+				});
+			});
+
+			it('should send the content with the name and the type of the file', async () => {
+				const { file, upload } = setup();
+				httpServiceMock.post.mockReturnValueOnce(from([axiosResponseFactory.build()]));
+
+				await upload();
+
+				const body = httpServiceMock.post.mock.calls[0][1];
+				const sentBody = body instanceof FormDataReadable ? await text(body.pipe(new PassThrough())) : '';
+				expect(sentBody).toContain(`filename="${file.name}"`);
+				expect(sentBody).toContain(`Content-Type: ${file.mimeType}`);
+				expect(sentBody).toContain('content');
+			});
+		});
+
+		describe('when the upload fails', () => {
+			it('should reject with the error and not log it', async () => {
+				const { upload } = setup();
+				const error = new Error('upload failed');
+				httpServiceMock.post.mockReturnValueOnce(throwError(() => error));
+
+				await expect(upload()).rejects.toBe(error);
+
+				expect(loggerMock.error).not.toHaveBeenCalled();
 			});
 		});
 	});

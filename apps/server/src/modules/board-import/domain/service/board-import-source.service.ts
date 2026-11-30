@@ -27,12 +27,25 @@ export class BoardImportSourceService {
 
 	// Applies the same rules as resolveSource, for a URL that the worker gets from a source, for example a redirect.
 	public isLinkOfSource(link: string, sourceType: string): boolean {
-		const parsedLink = this.parseLink(link);
 		const boardHosts = this.boardImportSourceRegistryService.findByType(sourceType)?.boardHosts ?? [];
-		const isLinkOfSource =
-			parsedLink !== undefined && boardHosts.some((entry) => this.isHostInEntry(parsedLink.host, entry));
+		const isLinkOfSource = this.isLinkToHosts(link, boardHosts);
 
 		return isLinkOfSource;
+	}
+
+	// Applies the same rules to the URL of a file. The files of a source can be on other hosts than its boards.
+	public isFileLinkOfSource(link: string, sourceType: string): boolean {
+		const fileHosts = this.boardImportSourceRegistryService.findByType(sourceType)?.fileHosts ?? [];
+		const isFileLinkOfSource = this.isLinkToHosts(link, fileHosts);
+
+		return isFileLinkOfSource;
+	}
+
+	private isLinkToHosts(link: string, hosts: readonly string[]): boolean {
+		const parsedLink = this.parseLink(link);
+		const isLinkToHosts = parsedLink !== undefined && hosts.some((entry) => this.isHostInEntry(parsedLink.host, entry));
+
+		return isLinkToHosts;
 	}
 
 	public getSwitchKey(sourceType: string): string {

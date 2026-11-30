@@ -10,6 +10,7 @@ import {
 	ColumnClientAdapter,
 	type ColumnResponse,
 	ContentElementType,
+	FileRecordParentType,
 	FilesStorageClientAdapter,
 	MetaDataEntityType,
 	MetaTagsClientAdapter,
@@ -21,6 +22,7 @@ import { BOARD_IMPORT_TASKCARDS_SOURCE_TYPE } from '@modules/board-import-taskca
 import { readTaskcardsFixture } from '@modules/board-import-taskcards/testing';
 import { EntityManager, ObjectId } from '@mikro-orm/mongodb';
 import { type INestApplication } from '@nestjs/common';
+import { Readable } from 'node:stream';
 import { Test } from '@nestjs/testing';
 import { UserAndAccountTestFactory } from '@testing/factory/user-and-account.test.factory';
 import { TestApiClientBuilder } from '@testing/test-api-client-builder';
@@ -847,6 +849,7 @@ describe('Board Import Worker (import as the user)', () => {
 	let cardClient: DeepMocked<CardClientAdapter>;
 	let sourceHttpClient: DeepMocked<BoardImportSourceHttpClientService>;
 	let metaTagsClient: DeepMocked<MetaTagsClientAdapter>;
+	let filesStorageClient: DeepMocked<FilesStorageClientAdapter>;
 
 	const { link, type: sourceType } = taskcardsSource;
 	const mockSource = (boardFixture: string): void => {
@@ -855,6 +858,7 @@ describe('Board Import Worker (import as the user)', () => {
 		sourceHttpClient.request
 			.mockResolvedValueOnce({ status: 200, body: visitorBody })
 			.mockResolvedValueOnce({ status: 200, body: boardBody });
+		sourceHttpClient.requestFile.mockImplementation(() => Promise.resolve(Readable.from(['content'])));
 	};
 
 	beforeAll(async () => {
@@ -884,6 +888,7 @@ describe('Board Import Worker (import as the user)', () => {
 		cardClient = module.get(CardClientAdapter);
 		sourceHttpClient = module.get(BoardImportSourceHttpClientService);
 		metaTagsClient = module.get(MetaTagsClientAdapter);
+		filesStorageClient = module.get(FilesStorageClientAdapter);
 	});
 
 	afterEach(() => {
@@ -942,13 +947,27 @@ describe('Board Import Worker (import as the user)', () => {
 			const expectedColumnTitles = ['Green', 'Yellow', 'Red', 'No color'];
 			const expectedCardTitles = ['FWU', 'Rich text', 'Foobar', 'Collapsed ugly card', 'Video call', 'PDF'];
 			const expectedLastText = 'Picture + colors changed';
-			const expectedNoteTypes = [
-				BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT,
-				...Array<BoardImportNoteType>(3).fill(BoardImportNoteType.ELEMENT_LEFT_OUT),
-			];
+			const expectedNoteTypes = [BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT];
 			const expectedExporterNoteTypes = [BoardImportNoteType.ELEMENT_SIMPLIFIED];
 			const expectedLink = { url: linkUrl, title: linkTitle };
 			const expectedVideoConferenceTitle = 'Video call';
+			const expectedFiles = [
+				{
+					url: 'https://taskcards.s3.hidrive.strato.com/attachments/6ea14b97-3630-49ed-a923-3c70e36ea2c8',
+					name: 'img1.jpg',
+					mimeType: 'image/jpeg',
+				},
+				{
+					url: 'https://taskcards.s3.hidrive.strato.com/attachments/1b0bf8d0-3cad-4957-b031-dcf8d7d01594',
+					name: 'img1.jpg',
+					mimeType: 'image/jpeg',
+				},
+				{
+					url: 'https://taskcards.s3.hidrive.strato.com/attachments/b49a53ac-2a25-46b7-8925-19c365f3dff8',
+					name: 'FWU Katalog.pdf',
+					mimeType: 'application/pdf',
+				},
+			];
 
 			return {
 				id: entity.id,
@@ -962,6 +981,8 @@ describe('Board Import Worker (import as the user)', () => {
 				expectedExporterNoteTypes,
 				expectedLink,
 				expectedVideoConferenceTitle,
+				expectedFiles,
+				schoolId: teacherUser.school.id,
 			};
 		};
 
@@ -989,7 +1010,7 @@ describe('Board Import Worker (import as the user)', () => {
 			);
 			expect(columnClient.updateBoardColumnTitle.mock.calls.map((call) => call[2].title)).toEqual(expectedColumnTitles);
 			expect(cardClient.updateCardTitle.mock.calls.map((call) => call[2].title)).toEqual(expectedCardTitles);
-			expect(cardClient.updateCardElement).toHaveBeenCalledTimes(4);
+			expect(cardClient.updateCardElement).toHaveBeenCalledTimes(7);
 			expect(cardClient.updateCardElement).toHaveBeenCalledWith(
 				expect.anything(),
 				expect.anything(),
@@ -1022,6 +1043,42 @@ describe('Board Import Worker (import as the user)', () => {
 			await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
 			expect(cardClient.updateCardElement).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
 				data: { type: ContentElementType.VIDEO_CONFERENCE, content: { title: expectedVideoConferenceTitle } },
+			});
+		});
+
+		it('should load the files of the cards from the source and send them to the file storage', async () => {
+			const { id, expectedFiles, schoolId } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			expect(sourceHttpClient.requestFile.mock.calls.map(([request]) => request.url)).toEqual(
+				expectedFiles.map((file) => file.url)
+			);
+			expect(filesStorageClient.uploadStream.mock.calls.map((call) => [call[1], call[4]])).toEqual(
+				expectedFiles.map(() => [schoolId, FileRecordParentType.BOARDNODES])
+			);
+			expect(
+				filesStorageClient.uploadStream.mock.calls.map(([, , , , , { name, mimeType }]) => {
+					return { name, mimeType };
+				})
+			).toEqual(
+				expectedFiles.map(({ name, mimeType }) => {
+					return { name, mimeType };
+				})
+			);
+		});
+
+		it('should set the file name as the caption of each file element', async () => {
+			const { id, expectedFiles } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			expectedFiles.forEach(({ name }) => {
+				expect(cardClient.updateCardElement).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+					data: { type: ContentElementType.FILE, content: { caption: name, alternativeText: '' } },
+				});
 			});
 		});
 

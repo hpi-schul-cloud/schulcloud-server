@@ -20,6 +20,7 @@ import { boardImportJobFactory, boardPlanFactory } from '../../testing';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import { type BoardImportNote, BoardImportNoteType, BoardImportTargetType, PlannedElementType } from '../type';
 import { BoardImportExporterService } from './board-import-exporter.service';
+import { BoardImportFileTransferService } from './board-import-file-transfer.service';
 import { BoardImportLinkPreviewService } from './board-import-link-preview.service';
 import { type BoardImportUserSession } from './board-import-user-session';
 
@@ -31,6 +32,7 @@ describe(BoardImportExporterService.name, () => {
 	let columnClient: DeepMocked<ColumnClientAdapter>;
 	let cardClient: DeepMocked<CardClientAdapter>;
 	let linkPreviewService: DeepMocked<BoardImportLinkPreviewService>;
+	let fileTransferService: DeepMocked<BoardImportFileTransferService>;
 
 	beforeAll(async () => {
 		module = await Test.createTestingModule({
@@ -41,6 +43,7 @@ describe(BoardImportExporterService.name, () => {
 				{ provide: ColumnClientAdapter, useValue: createMock<ColumnClientAdapter>() },
 				{ provide: CardClientAdapter, useValue: createMock<CardClientAdapter>() },
 				{ provide: BoardImportLinkPreviewService, useValue: createMock<BoardImportLinkPreviewService>() },
+				{ provide: BoardImportFileTransferService, useValue: createMock<BoardImportFileTransferService>() },
 			],
 		}).compile();
 
@@ -50,6 +53,7 @@ describe(BoardImportExporterService.name, () => {
 		columnClient = module.get(ColumnClientAdapter);
 		cardClient = module.get(CardClientAdapter);
 		linkPreviewService = module.get(BoardImportLinkPreviewService);
+		fileTransferService = module.get(BoardImportFileTransferService);
 	});
 
 	afterAll(async () => {
@@ -411,6 +415,129 @@ describe(BoardImportExporterService.name, () => {
 
 				expect(cardClient.createCardElement.mock.calls).toEqual([[token, card.id, { type: ContentElementType.LINK }]]);
 				expect(linkPreviewService.buildLinkContent).toHaveBeenCalledWith(newElementId, linkUrl, session);
+			});
+		});
+
+		describe('when a card of the plan has files', () => {
+			const setup = () => {
+				const { token, session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const namedFile = { url: 'https://files.example/1', name: 'photo.jpg', mimeType: 'image/jpeg' };
+				const fileWithoutName = { url: 'https://files.example/2', name: '' };
+				const planWithFiles = boardPlanFactory.build({
+					columns: [
+						{
+							title: 'Column',
+							cards: [
+								{
+									title: 'Card',
+									elements: [
+										{ type: PlannedElementType.FILE, ...namedFile },
+										{ type: PlannedElementType.FILE, ...fileWithoutName },
+									],
+								},
+							],
+						},
+					],
+				});
+				const column = buildColumn();
+				const card = buildCard(undefined, [newId(), newId()]);
+				const [namedElement, elementWithoutName] = card.elements;
+				const sourceType = job.source.type;
+				const expectedTransfers = [
+					[{ elementId: namedElement.id, ...namedFile, sourceType }, session],
+					[{ elementId: elementWithoutName.id, ...fileWithoutName, mimeType: undefined, sourceType }, session],
+				];
+				const captionParams = {
+					data: { type: ContentElementType.FILE, content: { caption: namedFile.name, alternativeText: '' } },
+				};
+
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(column);
+				columnClient.createCard.mockResolvedValueOnce(card);
+
+				return { token, session, job, planWithFiles, column, card, namedElement, expectedTransfers, captionParams };
+			};
+
+			it('should create the card with an empty file element for each file', async () => {
+				const { token, session, job, planWithFiles, column } = setup();
+
+				await service.export(job, session, planWithFiles);
+
+				expect(columnClient.createCard).toHaveBeenCalledWith(token, column.id, {
+					requiredEmptyElements: [ContentElementType.FILE, ContentElementType.FILE],
+				});
+			});
+
+			it('should transfer each file to its element', async () => {
+				const { session, job, planWithFiles, expectedTransfers } = setup();
+
+				await service.export(job, session, planWithFiles);
+
+				expect(fileTransferService.transfer.mock.calls).toEqual(expectedTransfers);
+			});
+
+			it('should set only a file name that is not empty as the caption, with an empty alternative text', async () => {
+				const { token, session, job, planWithFiles, namedElement, captionParams } = setup();
+
+				await service.export(job, session, planWithFiles);
+
+				expect(cardClient.updateCardElement.mock.calls).toEqual([[token, namedElement.id, captionParams]]);
+			});
+
+			it('should set the caption after the transfer of the file', async () => {
+				const { session, job, planWithFiles } = setup();
+
+				await service.export(job, session, planWithFiles);
+
+				const [firstTransfer] = fileTransferService.transfer.mock.invocationCallOrder;
+				const [caption] = cardClient.updateCardElement.mock.invocationCallOrder;
+				expect(firstTransfer).toBeLessThan(caption);
+			});
+
+			it('should store the checkpoint of the card', async () => {
+				const { session, job, planWithFiles, card } = setup();
+
+				await service.export(job, session, planWithFiles);
+
+				expect(repo.addCardCheckpoint).toHaveBeenCalledWith(job.id, job.attempts, 0, card.id, []);
+			});
+		});
+
+		describe('when the transfer of a file fails', () => {
+			const setup = () => {
+				const { session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const planWithFile = boardPlanFactory.build({
+					columns: [
+						{
+							title: 'Column',
+							cards: [
+								{
+									title: 'Card',
+									elements: [{ type: PlannedElementType.FILE, url: 'https://files.example/1', name: 'photo.jpg' }],
+								},
+							],
+						},
+					],
+				});
+				const error = new Error('transfer failed');
+
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
+				columnClient.createCard.mockResolvedValueOnce(buildCard(undefined, [newId()]));
+				fileTransferService.transfer.mockRejectedValueOnce(error);
+
+				return { session, job, planWithFile, error };
+			};
+
+			it('should pass the error, set no caption and store no checkpoint for the card', async () => {
+				const { session, job, planWithFile, error } = setup();
+
+				await expect(service.export(job, session, planWithFile)).rejects.toBe(error);
+
+				expect(cardClient.updateCardElement).not.toHaveBeenCalled();
+				expect(repo.addCardCheckpoint).not.toHaveBeenCalled();
 			});
 		});
 

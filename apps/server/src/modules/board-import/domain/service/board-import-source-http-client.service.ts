@@ -1,6 +1,7 @@
 import { HttpService } from '@nestjs/axios';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { type AxiosResponse, isAxiosError } from 'axios';
+import { addAbortSignal, pipeline, type Readable, Transform } from 'node:stream';
 import { RequestFilteringHttpsAgent } from 'request-filtering-agent';
 import { BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN, BoardImportSourceRequestConfig } from '../../board-import.config';
 import { BoardImportJobRejectedError } from '../error';
@@ -21,6 +22,12 @@ export interface BoardImportSourceRequest {
 export interface BoardImportSourceResponse {
 	status: number;
 	body: string;
+}
+
+export interface BoardImportSourceFileRequest {
+	url: string;
+	sourceType: string;
+	signal: AbortSignal;
 }
 
 interface Hop {
@@ -45,6 +52,7 @@ const METHOD_KEEPING_REDIRECT_STATUSES = new Set<number>([
 ]);
 const TEMPORARY_ERROR_STATUSES = new Set<number>([HttpStatus.REQUEST_TIMEOUT, HttpStatus.TOO_MANY_REQUESTS]);
 const FIRST_SERVER_ERROR_STATUS: number = HttpStatus.INTERNAL_SERVER_ERROR;
+const STATUS_OK: number = HttpStatus.OK;
 // The texts of the errors of axios and of the filtering agent. Both give no error code for these cases.
 const RESPONSE_TOO_LARGE_MESSAGE_PART = 'maxContentLength';
 const ADDRESS_NOT_ALLOWED_MESSAGE_PART = 'is not allowed';
@@ -92,6 +100,88 @@ export class BoardImportSourceHttpClientService {
 			}
 			hop = this.getRedirectHop(hop, response.status, location);
 		}
+	}
+
+	// Resolves with the content of a file as a stream. See ADR 0019. The request has no headers and no body of the
+	// caller. The caller must read the stream to its end or destroy it. An error of the stream can contain the URL.
+	// Rejects in the same way as request.
+	public async requestFile(request: BoardImportSourceFileRequest): Promise<Readable> {
+		let url = this.parseUrl(request.url);
+
+		for (let redirects = 0; ; redirects += 1) {
+			request.signal.throwIfAborted();
+			if (!this.boardImportSourceService.isFileLinkOfSource(url.href, request.sourceType)) {
+				throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_LINK_REJECTED);
+			}
+
+			const response = await this.sendFileRequest(url, request.signal);
+			if (response.status === STATUS_OK) {
+				const file = this.endWhenIdle(response.data, request.signal);
+
+				return file;
+			}
+
+			response.data.destroy();
+			if (this.isTemporaryError(response.status)) {
+				throw this.temporaryError();
+			}
+			const location = this.getRedirectLocation(response);
+			if (location === undefined) {
+				throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_FILE_NOT_READABLE);
+			}
+			if (redirects >= this.config.maxRedirects) {
+				throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_TOO_MANY_REDIRECTS);
+			}
+			url = this.parseUrl(location, url);
+		}
+	}
+
+	private async sendFileRequest(url: URL, signal: AbortSignal): Promise<AxiosResponse<Readable>> {
+		const timeoutInMs = this.config.requestTimeoutInSeconds * MILLISECONDS_PER_SECOND;
+		// This time limit is only for the start of the answer. A file has no time limit and no size limit of its own.
+		const startTimeLimit = new AbortController();
+		const timer = setTimeout(() => startTimeLimit.abort(), timeoutInMs);
+
+		try {
+			const response = await this.httpService.axiosRef.request<Readable>({
+				method: 'GET',
+				url: url.href,
+				httpsAgent: this.httpsAgent,
+				maxRedirects: 0,
+				proxy: false,
+				responseType: 'stream',
+				validateStatus: () => true,
+				timeout: timeoutInMs,
+				signal: AbortSignal.any([signal, startTimeLimit.signal]),
+			});
+
+			return response;
+		} catch (error) {
+			if (this.hasMessagePart(error, ADDRESS_NOT_ALLOWED_MESSAGE_PART)) {
+				throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_LINK_REJECTED);
+			}
+			throw this.temporaryError();
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
+	// Ends the stream with an error when no data goes through it for the time of the request timeout, or when the
+	// signal aborts. Data also stops when the reader of the stream stops.
+	private endWhenIdle(source: Readable, signal: AbortSignal): Readable {
+		const timeoutInMs = this.config.requestTimeoutInSeconds * MILLISECONDS_PER_SECOND;
+		const file = new Transform({
+			transform(chunk, _encoding, callback): void {
+				timer.refresh();
+				callback(null, chunk);
+			},
+		});
+		const timer = setTimeout(() => file.destroy(this.temporaryError()), timeoutInMs);
+		addAbortSignal(signal, file);
+		// The pipeline destroys the source when the file stream ends with an error, and the other way round.
+		pipeline(source, file, () => clearTimeout(timer));
+
+		return file;
 	}
 
 	private async send(hop: Hop, signal: AbortSignal): Promise<AxiosResponse<string>> {
@@ -148,7 +238,7 @@ export class BoardImportSourceHttpClientService {
 		return error;
 	}
 
-	private getRedirectLocation(response: AxiosResponse<string>): string | undefined {
+	private getRedirectLocation(response: AxiosResponse<unknown>): string | undefined {
 		if (!REDIRECT_STATUSES.has(response.status)) {
 			return undefined;
 		}

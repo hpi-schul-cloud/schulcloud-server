@@ -196,6 +196,39 @@ export class FilesStorageClientAdapter {
 		}
 	}
 
+	// Sends the file as a stream and does not keep it in memory. Rejects when the upload fails.
+	public async uploadStream(
+		jwt: string,
+		storageLocationId: string,
+		storageLocation: StorageLocation,
+		parentId: string,
+		parentType: FileRecordParentType,
+		file: { data: Readable; name: string; mimeType?: string },
+		signal?: AbortSignal
+	): Promise<FileRecordResponse> {
+		const formData = new FormDataReadable();
+		formData.append('file', file.data, { filename: file.name, contentType: file.mimeType });
+
+		const url = new URL(
+			`/api/v3/file/upload/${storageLocation}/${storageLocationId}/${parentType}/${parentId}`,
+			this.config.basePath
+		);
+
+		const observable = this.httpService.post<FileRecordResponse>(url.toString(), formData, {
+			headers: {
+				...formData.getHeaders(),
+				Authorization: `Bearer ${jwt}`,
+			},
+			// A redirect needs the body a second time, so axios would keep the body in memory.
+			maxRedirects: 0,
+			maxBodyLength: Infinity,
+			signal,
+		});
+		const response = await lastValueFrom(observable);
+
+		return response.data;
+	}
+
 	public async uploadFromUrl(
 		jwt: string,
 		storageLocationId: string,
