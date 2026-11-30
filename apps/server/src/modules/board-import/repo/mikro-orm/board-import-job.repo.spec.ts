@@ -3,6 +3,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { cleanupCollections } from '@testing/cleanup-collections';
 import { MongoMemoryDatabaseModule } from '@testing/database';
 import {
+	BoardImportJobLogReason,
 	BoardImportJobStatus,
 	BoardImportJobUnreadableError,
 	type BoardImportNote,
@@ -303,40 +304,47 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 		);
 	});
 
-	describe('closeAttempt', () => {
-		describe.each([BoardImportJobStatus.FINISHED, BoardImportJobStatus.FAILED] as const)(
-			'when the job is running in the given attempt and gets the status %s',
-			(status) => {
-				const setup = async () => {
-					const entity = boardImportJobEntityFactory.build({ status: BoardImportJobStatus.RUNNING, attempts: 2 });
-					const updatedAt = new Date('2026-01-01T00:00:00.000Z');
-					entity.updatedAt = updatedAt;
-					await em.persist(entity).flush();
-					em.clear();
+	describe('finishAttempt', () => {
+		describe('when the job is running in the given attempt', () => {
+			const setup = async () => {
+				const entity = boardImportJobEntityFactory.build({ status: BoardImportJobStatus.RUNNING, attempts: 2 });
+				const updatedAt = new Date('2026-01-01T00:00:00.000Z');
+				entity.updatedAt = updatedAt;
+				await em.persist(entity).flush();
+				em.clear();
+				const status = BoardImportJobStatus.FINISHED;
 
-					return { id: entity.id, attempts: entity.attempts, updatedAt };
-				};
+				return { id: entity.id, attempts: entity.attempts, updatedAt, status };
+			};
 
-				it('should store the status and return true', async () => {
-					const { id, attempts } = await setup();
+			it('should store the status finished and return true', async () => {
+				const { id, attempts, status } = await setup();
 
-					const result = await repo.closeAttempt(id, attempts, status);
+				const result = await repo.finishAttempt(id, attempts);
 
-					const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
-					expect(result).toEqual(true);
-					expect(entity).toMatchObject({ status, attempts });
-				});
+				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
+				expect(result).toEqual(true);
+				expect(entity).toMatchObject({ status, attempts });
+			});
 
-				it('should update the change date', async () => {
-					const { id, attempts, updatedAt } = await setup();
+			it('should update the change date', async () => {
+				const { id, attempts, updatedAt } = await setup();
 
-					await repo.closeAttempt(id, attempts, status);
+				await repo.finishAttempt(id, attempts);
 
-					const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
-					expect(entity.updatedAt.getTime()).toBeGreaterThan(updatedAt.getTime());
-				});
-			}
-		);
+				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
+				expect(entity.updatedAt.getTime()).toBeGreaterThan(updatedAt.getTime());
+			});
+
+			it('should store no failure reason field', async () => {
+				const { id, attempts } = await setup();
+
+				await repo.finishAttempt(id, attempts);
+
+				const document = await em.getCollection(BoardImportJobEntity).findOne({ _id: new ObjectId(id) });
+				expect(document).not.toHaveProperty('failureReason');
+			});
+		});
 
 		describe('when the job is running in a later attempt', () => {
 			const setup = async () => {
@@ -351,7 +359,7 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 			it('should not change the job and return false', async () => {
 				const { id, attempts, status, outdatedAttempts } = await setup();
 
-				const result = await repo.closeAttempt(id, outdatedAttempts, BoardImportJobStatus.FINISHED);
+				const result = await repo.finishAttempt(id, outdatedAttempts);
 
 				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
 				expect(result).toEqual(false);
@@ -359,22 +367,98 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 			});
 		});
 
-		describe.each([
-			[BoardImportJobStatus.FINISHED, BoardImportJobStatus.FAILED],
-			[BoardImportJobStatus.FAILED, BoardImportJobStatus.FINISHED],
-		] as const)('when the job already has the end status %s', (status, otherStatus) => {
+		describe('when the job already has the end status failed', () => {
 			const setup = async () => {
-				const entity = boardImportJobEntityFactory.build({ status, attempts: 2 });
+				const entity = boardImportJobEntityFactory.build({ status: BoardImportJobStatus.FAILED, attempts: 2 });
 				await em.persist(entity).flush();
 				em.clear();
 
-				return { id: entity.id, attempts: entity.attempts };
+				return { id: entity.id, attempts: entity.attempts, status: entity.status };
 			};
 
 			it('should not change the job and return false', async () => {
-				const { id, attempts } = await setup();
+				const { id, attempts, status } = await setup();
 
-				const result = await repo.closeAttempt(id, attempts, otherStatus);
+				const result = await repo.finishAttempt(id, attempts);
+
+				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
+				expect(result).toEqual(false);
+				expect(entity.status).toEqual(status);
+			});
+		});
+	});
+
+	describe('failAttempt', () => {
+		describe('when the job is running in the given attempt', () => {
+			const setup = async () => {
+				const entity = boardImportJobEntityFactory.build({ status: BoardImportJobStatus.RUNNING, attempts: 2 });
+				const updatedAt = new Date('2026-01-01T00:00:00.000Z');
+				entity.updatedAt = updatedAt;
+				await em.persist(entity).flush();
+				em.clear();
+				const status = BoardImportJobStatus.FAILED;
+				const reason = BoardImportJobLogReason.SOURCE_NOT_READABLE;
+
+				return { id: entity.id, attempts: entity.attempts, updatedAt, status, reason };
+			};
+
+			it('should store the status failed with the reason and return true', async () => {
+				const { id, attempts, status, reason } = await setup();
+
+				const result = await repo.failAttempt(id, attempts, reason);
+
+				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
+				expect(result).toEqual(true);
+				expect(entity).toMatchObject({ status, attempts, failureReason: reason });
+			});
+
+			it('should update the change date', async () => {
+				const { id, attempts, updatedAt, reason } = await setup();
+
+				await repo.failAttempt(id, attempts, reason);
+
+				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
+				expect(entity.updatedAt.getTime()).toBeGreaterThan(updatedAt.getTime());
+			});
+		});
+
+		describe('when the job is running in a later attempt', () => {
+			const setup = async () => {
+				const entity = boardImportJobEntityFactory.build({ status: BoardImportJobStatus.RUNNING, attempts: 2 });
+				await em.persist(entity).flush();
+				em.clear();
+				const outdatedAttempts = entity.attempts - 1;
+				const reason = BoardImportJobLogReason.SOURCE_NOT_READABLE;
+
+				return { id: entity.id, attempts: entity.attempts, status: entity.status, outdatedAttempts, reason };
+			};
+
+			it('should not change the job and return false', async () => {
+				const { id, attempts, status, outdatedAttempts, reason } = await setup();
+
+				const result = await repo.failAttempt(id, outdatedAttempts, reason);
+
+				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
+				expect(result).toEqual(false);
+				expect(entity).toMatchObject({ status, attempts });
+				expect(entity.failureReason).toBeUndefined();
+			});
+		});
+
+		describe('when the job already has the end status finished', () => {
+			const setup = async () => {
+				const entity = boardImportJobEntityFactory.build({ status: BoardImportJobStatus.FINISHED, attempts: 2 });
+				await em.persist(entity).flush();
+				em.clear();
+				const reason = BoardImportJobLogReason.SOURCE_NOT_READABLE;
+
+				return { id: entity.id, attempts: entity.attempts, status: entity.status, reason };
+			};
+
+			it('should not change the job and return false', async () => {
+				const { id, attempts, status, reason } = await setup();
+
+				const result = await repo.failAttempt(id, attempts, reason);
 
 				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
 				expect(result).toEqual(false);

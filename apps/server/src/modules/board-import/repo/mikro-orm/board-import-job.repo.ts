@@ -4,6 +4,7 @@ import { type EntityId } from '@shared/domain/types';
 import { BaseDomainObjectRepo } from '@shared/repo/base-domain-object.repo';
 import {
 	type BoardImportJob,
+	type BoardImportJobLogReason,
 	type BoardImportJobRepo,
 	type BoardImportNote,
 	BoardImportJobStatus,
@@ -68,17 +69,17 @@ export class BoardImportJobMikroOrmRepo
 		return domainObject;
 	}
 
-	public async closeAttempt(
-		id: EntityId,
-		attempts: number,
-		status: BoardImportJobStatus.FINISHED | BoardImportJobStatus.FAILED
-	): Promise<boolean> {
-		const updatedCount = await this.em.nativeUpdate(
-			BoardImportJobEntity,
-			{ id, status: BoardImportJobStatus.RUNNING, attempts },
-			{ status, updatedAt: new Date() }
-		);
-		const isClosed = updatedCount > 0;
+	public async finishAttempt(id: EntityId, attempts: number): Promise<boolean> {
+		const isClosed = await this.closeAttempt(id, attempts, { status: BoardImportJobStatus.FINISHED });
+
+		return isClosed;
+	}
+
+	public async failAttempt(id: EntityId, attempts: number, reason: BoardImportJobLogReason): Promise<boolean> {
+		const isClosed = await this.closeAttempt(id, attempts, {
+			status: BoardImportJobStatus.FAILED,
+			failureReason: reason,
+		});
 
 		return isClosed;
 	}
@@ -124,6 +125,21 @@ export class BoardImportJobMikroOrmRepo
 			// Without this option, the driver stores the fields that a note does not have as null.
 			{ ignoreUndefined: true }
 		);
+	}
+
+	private async closeAttempt(
+		id: EntityId,
+		attempts: number,
+		endState: Pick<EntityData<BoardImportJobEntity>, 'status' | 'failureReason'>
+	): Promise<boolean> {
+		const updatedCount = await this.em.nativeUpdate(
+			BoardImportJobEntity,
+			{ id, status: BoardImportJobStatus.RUNNING, attempts },
+			{ ...endState, updatedAt: new Date() }
+		);
+		const isClosed = updatedCount > 0;
+
+		return isClosed;
 	}
 
 	private mapEntityToDO(entity: BoardImportJobEntity): BoardImportJob {
