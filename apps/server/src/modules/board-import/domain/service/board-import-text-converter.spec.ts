@@ -46,8 +46,9 @@ describe(convertBoardImportText.name, () => {
 			],
 			[
 				'a link without a protocol',
-				'<p><a href="www.example.org">Link</a></p>',
-				'<p><a href="https://www.example.org/" target="_blank" rel="noopener noreferrer">Link</a></p>',
+				'<p><a href="www.example.org">Link</a><a href="//example.org/a">Link</a></p>',
+				'<p><a href="https://www.example.org/" target="_blank" rel="noopener noreferrer">Link</a>' +
+					'<a href="https://example.org/a" target="_blank" rel="noopener noreferrer">Link</a></p>',
 			],
 			[
 				'a table in a figure',
@@ -67,6 +68,25 @@ describe(convertBoardImportText.name, () => {
 			],
 			['special characters', '<p>a &lt; b &amp; c&nbsp;d "e"</p>', '<p>a &lt; b &amp; c\u00a0d "e"</p>'],
 			['line breaks between blocks', '<p>a</p>\n<p>b</p>\n', '<p>a</p><p>b</p>'],
+			[
+				'blocks in a block with a format',
+				'<div style="color:#af1b1b"><div>a</div><div>b</div></div>',
+				'<p><span style="color:#af1b1b">a</span></p><p><span style="color:#af1b1b">b</span></p>',
+			],
+			[
+				'blocks in inline formats',
+				'<b>a<div>b</div><ul><li>c</li></ul></b><a href="https://example.org"><h1>d</h1></a>',
+				'<p><strong>a</strong></p><p><strong>b</strong></p><ul><li><strong>c</strong></li></ul>' +
+					'<h4><a href="https://example.org/" target="_blank" rel="noopener noreferrer">d</a></h4>',
+			],
+			['a definition list', '<dl><dt>a</dt><dd>b</dd></dl>', '<p>a</p><p>b</p>'],
+			[
+				'tags with a style that switches off their format',
+				'<b style="font-weight:normal"><p>a</p></b><i style="font-style:normal">b</i><s style="text-decoration:none">c</s>',
+				'<p>a</p><p>bc</p>',
+			],
+			['a style with a priority', '<span style="font-weight:bold !important">a</span>', '<p><strong>a</strong></p>'],
+			['an empty heading', '<h1><br></h1><h2>a</h2>', '<p><br /></p><h4>a</h4>'],
 		])('should keep %s', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
 
@@ -103,6 +123,11 @@ describe(convertBoardImportText.name, () => {
 					'<span style="background-color:transparent">c</span>',
 				'<p>abc</p>',
 			],
+			[
+				'the colours of the parent element to no colour',
+				'<span style="color:inherit;background:none">a</span><font color="currentColor">b</font>',
+				'<p>ab</p>',
+			],
 		])('should convert %s', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
 
@@ -110,14 +135,14 @@ describe(convertBoardImportText.name, () => {
 		});
 
 		it.each([
-			['a grey text colour', '<span style="color:#9e9e9e">a</span>'],
-			['a white text colour', '<font color="#ffffff">a</font>'],
-			['a grey background colour', '<span style="background-color:#757575">a</span>'],
-			['a colour that is not readable', '<span style="color:var(--main)">a</span>'],
-		])('should remove %s and report lost formatting', (_name, sourceHtml) => {
+			['a grey text colour', '<span style="color:#9e9e9e">a</span>', '<p>a</p>'],
+			['a white text colour', '<font color="#ffffff">a</font>', '<p>a</p>'],
+			['a grey background colour', '<span style="background-color:#757575">a</span>', '<p>a</p>'],
+			['a colour that is not readable', '<span style="color:var(--main)">a</span>', '<p>a</p>'],
+		])('should remove %s and report lost formatting', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
 
-			expect(result).toEqual({ html: '<p>a</p>', hasLostFormatting: true });
+			expect(result).toEqual({ html: expectedHtml, hasLostFormatting: true });
 		});
 	});
 
@@ -158,6 +183,11 @@ describe(convertBoardImportText.name, () => {
 		it.each([
 			['a link with a script', '<a href="javascript:alert(1)">a</a>', '<p>a</p>'],
 			['a link without a complete address', '<a href="https://">a</a><a href="/path">b</a><a>c</a>', '<p>abc</p>'],
+			[
+				'a link that is not safe but keep its format',
+				'<a href="/path" style="font-weight:bold">a</a>',
+				'<p><strong>a</strong></p>',
+			],
 			['a script and a style sheet', 'a<script>alert(1)</script><style>p { color: red }</style>', '<p>a</p>'],
 			['an event handler', '<p onclick="alert(1)" class="x" id="y">a</p>', '<p>a</p>'],
 			[
@@ -166,6 +196,11 @@ describe(convertBoardImportText.name, () => {
 				'<p><span style="color:#af1b1b">a</span></p>',
 			],
 			['an image', '<p>a<img src="https://example.org/a.png" onerror="alert(1)"></p>', '<p>a</p>'],
+			[
+				'an image next to a block',
+				'<p>a</p><img src="https://example.org/a.png"><figure class="image"><img src="https://example.org/a.png"></figure>',
+				'<p>a</p>',
+			],
 			[
 				'markup as text',
 				'<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>',

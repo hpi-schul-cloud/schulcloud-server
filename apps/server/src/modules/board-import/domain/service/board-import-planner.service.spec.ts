@@ -586,6 +586,7 @@ describe(BoardImportPlannerService.name, () => {
 						'mailto:teacher@example.com',
 						' www.example.com/page ',
 						'example.com/redirect?to=https://example.org',
+						'//example.com/shared',
 					]);
 					const expectedElements = [
 						textElement,
@@ -594,6 +595,7 @@ describe(BoardImportPlannerService.name, () => {
 						{ type: PlannedElementType.LINK, url: 'mailto:teacher@example.com' },
 						{ type: PlannedElementType.LINK, url: 'https://www.example.com/page' },
 						{ type: PlannedElementType.LINK, url: 'https://example.com/redirect?to=https://example.org' },
+						{ type: PlannedElementType.LINK, url: 'https://example.com/shared' },
 					];
 
 					return { board, expectedElements };

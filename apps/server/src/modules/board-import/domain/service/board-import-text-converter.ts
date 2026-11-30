@@ -17,26 +17,52 @@ type SourceElement = Extract<SourceNode, { attribs: unknown }>;
 
 const PARAGRAPH = 'p';
 const HEADINGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
-const IGNORED_ELEMENTS = ['script', 'style', 'textarea', 'option', 'template', 'noscript', 'head', 'title'];
+const IGNORED_ELEMENTS = [
+	'audio',
+	'canvas',
+	'embed',
+	'head',
+	'iframe',
+	'img',
+	'noscript',
+	'object',
+	'option',
+	'picture',
+	'script',
+	'style',
+	'template',
+	'textarea',
+	'title',
+	'video',
+];
 // Blocks without a format of their own. Each one becomes a paragraph.
 const PLAIN_BLOCKS = [
 	'address',
 	'article',
 	'aside',
 	'center',
+	'dd',
 	'details',
 	'div',
+	'dl',
+	'dt',
+	'fieldset',
 	'figcaption',
 	'footer',
 	'form',
 	'header',
+	'hgroup',
+	'legend',
 	'main',
 	'nav',
 	'pre',
 	'section',
 	'summary',
 ];
-const BLOCKS = new Set([...HEADINGS, ...PLAIN_BLOCKS, 'blockquote', 'figure', 'hr', 'ol', 'p', 'table', 'ul']);
+const LISTS = ['menu', 'ol', 'ul'];
+const BLOCKS = new Set([...HEADINGS, ...PLAIN_BLOCKS, ...LISTS, 'blockquote', 'figure', 'hr', 'p', 'table']);
+// Parts of a list or a table that can contain blocks.
+const BLOCK_CELLS = new Set(['li', 'td', 'th']);
 // The editor gives these blocks only inline content. A block in them moves one level up.
 const INLINE_CONTAINERS = [...HEADINGS, ...PLAIN_BLOCKS, 'p'];
 const LOST_ELEMENTS = new Set(['big', 'center', 'code', 'kbd', 'pre', 'samp', 'small', 'tt']);
@@ -45,6 +71,7 @@ const LOST_STYLES = ['font-family', 'font-size'];
 const BOLD_FONT_WEIGHT = 600;
 const MARK_COLOR = '#ffff00';
 const INDENTATION = /(^ +)|( {2,})/g;
+const IMPORTANT = /\s*!\s*important$/;
 const NO_BREAK_SPACE = ' ';
 
 const EDITOR_TAGS = [
@@ -79,6 +106,7 @@ const EDITOR_TAG_OF_SOURCE_TAG: Record<string, string> = {
 	del: 's',
 	em: 'i',
 	ins: 'u',
+	menu: 'ul',
 	strike: 's',
 };
 
@@ -100,7 +128,8 @@ const parseStyle = (style: string | undefined): Map<string, string> => {
 			const value = declaration
 				.slice(separator + 1)
 				.trim()
-				.toLowerCase();
+				.toLowerCase()
+				.replace(IMPORTANT, '');
 			declarations.set(name, value);
 		}
 	}
@@ -115,12 +144,25 @@ class TextPreparation {
 
 	public prepare(): void {
 		this.document(IGNORED_ELEMENTS.join(',')).remove();
-		this.document('figure').contents().unwrap();
+		for (const figure of this.findElements('figure')) {
+			this.document(figure).replaceWith(this.document(figure).contents());
+		}
+		// An empty heading shows only an empty line, so it does not take a heading level.
+		for (const heading of this.findElements(HEADINGS.join(','))) {
+			if (this.document(heading).text().trim() === '') {
+				heading.name = PARAGRAPH;
+			}
+		}
 		for (const pre of this.findElements('pre')) {
 			this.keepLinesOfCode(pre);
 		}
 		for (const element of this.findElements('*')) {
 			this.convertFormats(element);
+		}
+		for (const element of this.findElements('*').reverse()) {
+			if (!isBlock(element) && !BLOCK_CELLS.has(element.name) && element.children.some((child) => isBlock(child))) {
+				this.moveIntoBlocks(element);
+			}
 		}
 
 		// From the inside to the outside, so that a block moves up through each container around it.
@@ -167,8 +209,9 @@ class TextPreparation {
 	private convertFormats(element: SourceElement): void {
 		const { name, attribs } = element;
 		const selection = this.document(element);
-		if (name === 'a') {
-			this.convertLink(element);
+		const linkUrl = name === 'a' ? toSafeLinkUrl(attribs.href ?? '') : undefined;
+		if (linkUrl !== undefined) {
+			selection.attr({ href: linkUrl, target: '_blank', rel: 'noopener noreferrer' });
 		}
 
 		const style = parseStyle(attribs.style);
@@ -184,18 +227,22 @@ class TextPreparation {
 			this.addColor(wrappers, 'background-color', toEditorBackgroundColor(backgroundColor));
 		}
 		const fontWeight = style.get('font-weight') ?? '';
-		if (fontWeight.startsWith('bold') || Number.parseInt(fontWeight, 10) >= BOLD_FONT_WEIGHT) {
+		const isBold = fontWeight.startsWith('bold') || Number.parseInt(fontWeight, 10) >= BOLD_FONT_WEIGHT;
+		if (isBold) {
 			wrappers.push('<strong>');
 		}
 		const fontStyle = style.get('font-style') ?? '';
-		if (fontStyle.startsWith('italic') || fontStyle.startsWith('oblique')) {
+		const isItalic = fontStyle.startsWith('italic') || fontStyle.startsWith('oblique');
+		if (isItalic) {
 			wrappers.push('<i>');
 		}
-		const decoration = `${style.get('text-decoration') ?? ''} ${style.get('text-decoration-line') ?? ''}`;
-		if (decoration.includes('underline')) {
+		const decoration = `${style.get('text-decoration') ?? ''} ${style.get('text-decoration-line') ?? ''}`.trim();
+		const hasUnderline = decoration.includes('underline');
+		if (hasUnderline) {
 			wrappers.push('<u>');
 		}
-		if (decoration.includes('line-through')) {
+		const hasLineThrough = decoration.includes('line-through');
+		if (hasLineThrough) {
 			wrappers.push('<s>');
 		}
 		const verticalAlign = style.get('vertical-align');
@@ -210,24 +257,65 @@ class TextPreparation {
 			LOST_ALIGNMENTS.has(style.get('text-align') ?? '') ||
 			LOST_STYLES.some((lostStyle) => style.has(lostStyle));
 
+		// A style can switch off the format of its own tag, as in the HTML that Google Docs copies.
+		const isTagFormatOff =
+			(['b', 'strong'].includes(name) && fontWeight !== '' && !isBold) ||
+			(['em', 'i'].includes(name) && fontStyle !== '' && !isItalic) ||
+			(['ins', 'u'].includes(name) && decoration !== '' && !hasUnderline) ||
+			(['del', 's', 'strike'].includes(name) && decoration !== '' && !hasLineThrough);
+
 		selection.removeAttr('style');
 		if (element.children.length > 0) {
 			for (const wrapper of wrappers.reverse()) {
 				selection.wrapInner(wrapper);
 			}
 		}
-		if (name === 'span') {
+		if (name === 'span' || (name === 'a' && linkUrl === undefined) || isTagFormatOff) {
 			selection.replaceWith(selection.contents());
 		}
 	}
 
-	private convertLink(link: SourceElement): void {
-		const selection = this.document(link);
-		const href = toSafeLinkUrl(link.attribs.href ?? '');
-		if (href === undefined) {
-			selection.replaceWith(selection.contents());
-		} else {
-			selection.attr({ href, target: '_blank', rel: 'noopener noreferrer' });
+	// The editor has no block in inline content. Thus the inline element goes around each sequence of inline content
+	// next to the blocks and into each block.
+	private moveIntoBlocks(inline: SourceElement): void {
+		const selection = this.document(inline);
+		const wrapper = this.document.html(selection.clone().empty());
+		let inlineNodes: SourceNode[] = [];
+		const wrapInlineNodes = (): void => {
+			if (inlineNodes.some((node) => hasContent(node))) {
+				this.document(inlineNodes).wrapAll(wrapper);
+			}
+			inlineNodes = [];
+		};
+
+		for (const child of [...inline.children]) {
+			if (isElement(child) && isBlock(child)) {
+				wrapInlineNodes();
+				this.wrapBlockContent(child, wrapper);
+			} else {
+				inlineNodes.push(child);
+			}
+		}
+		wrapInlineNodes();
+		selection.replaceWith(selection.contents());
+	}
+
+	// A list or a table gives the format to the content of its items or cells.
+	private wrapBlockContent(block: SourceElement, wrapper: string): void {
+		if (LISTS.includes(block.name) || block.name === 'table') {
+			const selection = this.document(block);
+			const cells = LISTS.includes(block.name)
+				? selection.children('li')
+				: selection.children().children('tr').children('td, th');
+			for (const cell of cells.toArray()) {
+				this.wrapBlockContent(cell, wrapper);
+			}
+		} else if (block.name !== 'hr' && block.children.length > 0) {
+			this.document(block).wrapInner(wrapper);
+			const innerWrapper = block.children[0];
+			if (isElement(innerWrapper) && innerWrapper.children.some((child) => isBlock(child))) {
+				this.moveIntoBlocks(innerWrapper);
+			}
 		}
 	}
 

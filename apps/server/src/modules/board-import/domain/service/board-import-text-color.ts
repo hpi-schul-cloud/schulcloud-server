@@ -24,6 +24,9 @@ interface ColorRule {
 	isDefault: (color: LabColor) => boolean;
 }
 
+// Values that keep the colour of the parent element or give no colour.
+const NO_OWN_COLOR_VALUES = new Set(['currentcolor', 'inherit', 'initial', 'none', 'revert', 'unset']);
+
 const toPalette = (colors: string[]): ColorPaletteEntry<string>[] =>
 	colors.map((color) => createColorPaletteEntry(color, color));
 
@@ -39,6 +42,9 @@ const BACKGROUND_COLOR_RULE: ColorRule = {
 };
 
 const toEditorColor = (sourceColor: string, rule: ColorRule): EditorColor => {
+	if (NO_OWN_COLOR_VALUES.has(sourceColor.trim().toLowerCase())) {
+		return { isLost: false };
+	}
 	const rgbColor = parseCssColor(sourceColor);
 	if (rgbColor === undefined) {
 		return { isLost: true };
