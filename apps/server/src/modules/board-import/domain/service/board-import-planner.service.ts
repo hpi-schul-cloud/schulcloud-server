@@ -11,10 +11,13 @@ import {
 	IntermediateElementType,
 	type IntermediateSection,
 	type PlannedCard,
+	type PlannedCardColor,
 	type PlannedColumn,
 	type PlannedElement,
 	PlannedElementType,
 } from '../type';
+import { toCardColor } from './board-import-card-color';
+import { parseCssColor, type RgbColor } from './board-import-color';
 
 // The limit of the board API for the title of a board.
 export const BOARD_TITLE_MAX_LENGTH = 100;
@@ -71,20 +74,43 @@ export class BoardImportPlannerService {
 	private planColumn(section: IntermediateSection, notes: BoardImportNote[]): PlannedColumn {
 		const title = this.toSingleLine(section.title);
 		const cards = section.cards
-			.map((card) => this.planCard(card, title, notes))
+			.map((card) => this.planCard(card, title, section.color, notes))
 			.filter((card) => card.title !== '' || card.elements.length > 0);
 		const column: PlannedColumn = { title, cards };
 
 		return column;
 	}
 
-	private planCard(card: IntermediateCard, sectionTitle: string, notes: BoardImportNote[]): PlannedCard {
+	private planCard(
+		card: IntermediateCard,
+		sectionTitle: string,
+		sectionColor: string | undefined,
+		notes: BoardImportNote[]
+	): PlannedCard {
 		const title = this.toSingleLine(card.title);
 		const place: NotePlace = { sectionTitle, cardTitle: title };
 		const elements = card.elements.flatMap((element) => this.planElement(element, place, notes));
 		const plannedCard: PlannedCard = { title, elements };
+		const color = this.planCardColor(card.color, sectionColor);
+		if (color !== undefined) {
+			plannedCard.color = color;
+		}
 
 		return plannedCard;
+	}
+
+	// A column of the board has no colour. Thus a card without a colour of its own gets the colour of its section.
+	private planCardColor(cardColor: string | undefined, sectionColor: string | undefined): PlannedCardColor | undefined {
+		const sourceColor = this.toReadableColor(cardColor) ?? this.toReadableColor(sectionColor);
+		const plannedColor = sourceColor === undefined ? undefined : toCardColor(sourceColor);
+
+		return plannedColor;
+	}
+
+	private toReadableColor(sourceColor: string | undefined): RgbColor | undefined {
+		const color = sourceColor === undefined ? undefined : parseCssColor(sourceColor);
+
+		return color;
 	}
 
 	private planElement(element: IntermediateElement, place: NotePlace, notes: BoardImportNote[]): PlannedElement[] {
