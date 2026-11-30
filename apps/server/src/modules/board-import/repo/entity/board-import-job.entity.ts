@@ -13,6 +13,8 @@ export interface BoardImportJobEntityProps {
 
 	link: string;
 
+	sourceType: string;
+
 	targetType: BoardImportTargetType;
 
 	targetId: ObjectId;
@@ -22,6 +24,8 @@ export interface BoardImportJobEntityProps {
 	attempts: number;
 
 	startedAt?: Date;
+
+	boardId?: ObjectId;
 }
 
 @Entity({ tableName: 'board-import-jobs' })
@@ -34,6 +38,9 @@ export class BoardImportJobEntity extends BaseEntityWithTimestamps {
 
 	@Property()
 	link: string;
+
+	@Property()
+	sourceType: string;
 
 	@Enum(() => BoardImportTargetType)
 	targetType: BoardImportTargetType;
@@ -51,6 +58,9 @@ export class BoardImportJobEntity extends BaseEntityWithTimestamps {
 	@Property({ nullable: true })
 	startedAt?: Date;
 
+	@Property({ nullable: true })
+	boardId?: ObjectId;
+
 	constructor(props: BoardImportJobEntityProps) {
 		super();
 		if (props.id) {
@@ -59,10 +69,12 @@ export class BoardImportJobEntity extends BaseEntityWithTimestamps {
 		this.status = props.status;
 		this.userId = props.userId;
 		this.link = props.link;
+		this.sourceType = props.sourceType;
 		this.targetType = props.targetType;
 		this.targetId = props.targetId;
 		this.expiresAt = props.expiresAt;
 		this.attempts = props.attempts;
 		this.startedAt = props.startedAt;
+		this.boardId = props.boardId;
 	}
 }
