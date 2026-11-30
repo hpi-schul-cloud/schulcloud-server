@@ -56,6 +56,8 @@ describe(convertBoardImportText.name, () => {
 				'<figure class="table"><table><tbody><tr><td>a</td></tr></tbody></table></figure>',
 			],
 			['a line break before a block', 'a<br><div>b</div>', '<p>a</p><p>b</p>'],
+			['an empty line before a block', 'a<br><br><div>b</div>', '<p>a<br />\u00a0</p><p>b</p>'],
+			['two empty lines before a block', 'a<br><br><br><div>b</div>', '<p>a<br /><br />\u00a0</p><p>b</p>'],
 			['a line break with a style', '<p>a<br style="font-weight:bold">b</p>', '<p>a<br />b</p>'],
 			['a horizontal line', '<p>a</p><hr><p>b</p>', '<p>a</p><hr /><p>b</p>'],
 			['a quote', '<blockquote>a<div>b</div></blockquote>', '<blockquote><p>a</p><p>b</p></blockquote>'],

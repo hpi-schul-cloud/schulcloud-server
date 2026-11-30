@@ -955,7 +955,7 @@ describe('Board Import Worker (import as the user)', () => {
 				'<h4>H1</h4><h5>H2</h5><h5>H3</h5><h5>H6</h5>',
 				'<ul><li>ul1</li><li>ul2</li></ul><ol><li>ol1</li><li>ol2</li></ol>',
 				'<blockquote><p>A succeeding E2E test is what we want – Confuzius</p></blockquote>',
-				'<p>Code code code<br />Still code</p><p>very huge and comic</p><p>very small and Times</p>',
+				'<p>Code code code<br />Still code<br />\u00a0</p><p>very huge and comic</p><p>very small and Times</p>',
 			].join('');
 			const expectedNoteTypes = [
 				BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT,

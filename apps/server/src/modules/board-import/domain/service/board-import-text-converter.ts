@@ -59,7 +59,7 @@ const PLAIN_BLOCKS = [
 	'section',
 	'summary',
 ];
-const LISTS = ['menu', 'ol', 'ul'];
+const LISTS = new Set(['menu', 'ol', 'ul']);
 const BLOCKS = new Set([...HEADINGS, ...PLAIN_BLOCKS, ...LISTS, 'blockquote', 'figure', 'hr', 'p', 'table']);
 // Parts of a list or a table that can contain blocks.
 const BLOCK_CELLS = new Set(['li', 'td', 'th']);
@@ -70,7 +70,7 @@ const LOST_ALIGNMENTS = new Set(['center', 'end', 'justify', 'right']);
 const LOST_STYLES = ['font-family', 'font-size'];
 const BOLD_FONT_WEIGHT = 600;
 const MARK_COLOR = '#ffff00';
-const INDENTATION = /(^ +)|( {2,})/g;
+const INDENTATION = / {2,}|^ /g;
 const IMPORTANT = /\s*!\s*important$/;
 const NO_BREAK_SPACE = ' ';
 
@@ -124,7 +124,12 @@ const parseStyle = (style: string | undefined): Map<string, string> => {
 	for (const declaration of (style ?? '').split(';')) {
 		const separator = declaration.indexOf(':');
 		if (separator > 0) {
-			const name = declaration.slice(0, separator).trim().toLowerCase();
+			// The longhand gives the same lines as the shorthand.
+			const name = declaration
+				.slice(0, separator)
+				.trim()
+				.toLowerCase()
+				.replace(/^text-decoration-line$/, 'text-decoration');
 			const value = declaration
 				.slice(separator + 1)
 				.trim()
@@ -137,12 +142,68 @@ const parseStyle = (style: string | undefined): Map<string, string> => {
 	return declarations;
 };
 
+type Style = Map<string, string>;
+
+interface StyleFormat {
+	tag: string;
+	// Source tags that lose their format when the style sets the property to another value.
+	sourceTags: string[];
+	property: string;
+	isOn: (value: string) => boolean;
+}
+
+const STYLE_FORMATS: StyleFormat[] = [
+	{
+		tag: 'strong',
+		sourceTags: ['b', 'strong'],
+		property: 'font-weight',
+		isOn: (value) => value.startsWith('bold') || Number.parseInt(value, 10) >= BOLD_FONT_WEIGHT,
+	},
+	{
+		tag: 'i',
+		sourceTags: ['em', 'i'],
+		property: 'font-style',
+		isOn: (value) => value.startsWith('italic') || value.startsWith('oblique'),
+	},
+	{ tag: 'u', sourceTags: ['ins', 'u'], property: 'text-decoration', isOn: (value) => value.includes('underline') },
+	{
+		tag: 's',
+		sourceTags: ['del', 's', 'strike'],
+		property: 'text-decoration',
+		isOn: (value) => value.includes('line-through'),
+	},
+	{ tag: 'sub', sourceTags: [], property: 'vertical-align', isOn: (value) => value === 'sub' },
+	{ tag: 'sup', sourceTags: [], property: 'vertical-align', isOn: (value) => value === 'super' },
+];
+
+const isFormatLost = ({ name, attribs }: SourceElement, style: Style): boolean =>
+	LOST_ELEMENTS.has(name) ||
+	(name === 'font' && (attribs.face !== undefined || attribs.size !== undefined)) ||
+	LOST_ALIGNMENTS.has((attribs.align ?? '').toLowerCase()) ||
+	LOST_ALIGNMENTS.has(style.get('text-align') ?? '') ||
+	LOST_STYLES.some((lostStyle) => style.has(lostStyle));
+
 class TextPreparation {
 	public hasLostFormatting = false;
 
 	constructor(private readonly document: CheerioAPI) {}
 
 	public prepare(): void {
+		this.removeContentWithoutText();
+		for (const pre of this.findElements('pre')) {
+			this.keepLinesOfCode(pre);
+		}
+		for (const element of this.findElements('*')) {
+			this.convertFormats(element);
+		}
+		this.moveBlocksOutOfInlineContent();
+		for (const parent of [...this.findElements('blockquote'), ...this.document.root().toArray()]) {
+			this.wrapInlineContent(parent, PARAGRAPH);
+		}
+		this.document('table').wrap('<figure class="table"></figure>');
+	}
+
+	private removeContentWithoutText(): void {
 		this.document(IGNORED_ELEMENTS.join(',')).remove();
 		for (const figure of this.findElements('figure')) {
 			this.document(figure).replaceWith(this.document(figure).contents());
@@ -153,18 +214,14 @@ class TextPreparation {
 				heading.name = PARAGRAPH;
 			}
 		}
-		for (const pre of this.findElements('pre')) {
-			this.keepLinesOfCode(pre);
-		}
-		for (const element of this.findElements('*')) {
-			this.convertFormats(element);
-		}
+	}
+
+	private moveBlocksOutOfInlineContent(): void {
 		for (const element of this.findElements('*').reverse()) {
 			if (!isBlock(element) && !BLOCK_CELLS.has(element.name) && element.children.some((child) => isBlock(child))) {
 				this.moveIntoBlocks(element);
 			}
 		}
-
 		// From the inside to the outside, so that a block moves up through each container around it.
 		for (const container of this.findElements(INLINE_CONTAINERS.join(',')).reverse()) {
 			if (container.children.some((child) => isBlock(child))) {
@@ -172,10 +229,6 @@ class TextPreparation {
 				this.document(container).replaceWith(this.document(container).contents());
 			}
 		}
-		for (const parent of [...this.findElements('blockquote'), ...this.document.root().toArray()]) {
-			this.wrapInlineContent(parent, PARAGRAPH);
-		}
-		this.document('table').wrap('<figure class="table"></figure>');
 	}
 
 	private findElements(selector: string): SourceElement[] {
@@ -215,54 +268,19 @@ class TextPreparation {
 		}
 
 		const style = parseStyle(attribs.style);
+		const formats = STYLE_FORMATS.map((format) => {
+			const value = style.get(format.property);
+
+			return { format, isOn: value ? format.isOn(value) : undefined };
+		});
 		// From the outside to the inside.
-		const wrappers: string[] = [];
-		const color = style.get('color') ?? (name === 'font' ? attribs.color : undefined);
-		if (color !== undefined) {
-			this.addColor(wrappers, 'color', toEditorTextColor(color));
-		}
-		const backgroundColor =
-			style.get('background-color') ?? style.get('background') ?? (name === 'mark' ? MARK_COLOR : undefined);
-		if (backgroundColor !== undefined) {
-			this.addColor(wrappers, 'background-color', toEditorBackgroundColor(backgroundColor));
-		}
-		const fontWeight = style.get('font-weight') ?? '';
-		const isBold = fontWeight.startsWith('bold') || Number.parseInt(fontWeight, 10) >= BOLD_FONT_WEIGHT;
-		if (isBold) {
-			wrappers.push('<strong>');
-		}
-		const fontStyle = style.get('font-style') ?? '';
-		const isItalic = fontStyle.startsWith('italic') || fontStyle.startsWith('oblique');
-		if (isItalic) {
-			wrappers.push('<i>');
-		}
-		const decoration = `${style.get('text-decoration') ?? ''} ${style.get('text-decoration-line') ?? ''}`.trim();
-		const hasUnderline = decoration.includes('underline');
-		if (hasUnderline) {
-			wrappers.push('<u>');
-		}
-		const hasLineThrough = decoration.includes('line-through');
-		if (hasLineThrough) {
-			wrappers.push('<s>');
-		}
-		const verticalAlign = style.get('vertical-align');
-		if (verticalAlign === 'sub' || verticalAlign === 'super') {
-			wrappers.push(verticalAlign === 'sub' ? '<sub>' : '<sup>');
-		}
-
-		this.hasLostFormatting ||=
-			LOST_ELEMENTS.has(name) ||
-			(name === 'font' && (attribs.face !== undefined || attribs.size !== undefined)) ||
-			LOST_ALIGNMENTS.has((attribs.align ?? '').toLowerCase()) ||
-			LOST_ALIGNMENTS.has(style.get('text-align') ?? '') ||
-			LOST_STYLES.some((lostStyle) => style.has(lostStyle));
-
+		const wrappers = [
+			...this.getColorWrappers(element, style),
+			...formats.filter(({ isOn }) => isOn === true).map(({ format }) => `<${format.tag}>`),
+		];
 		// A style can switch off the format of its own tag, as in the HTML that Google Docs copies.
-		const isTagFormatOff =
-			(['b', 'strong'].includes(name) && fontWeight !== '' && !isBold) ||
-			(['em', 'i'].includes(name) && fontStyle !== '' && !isItalic) ||
-			(['ins', 'u'].includes(name) && decoration !== '' && !hasUnderline) ||
-			(['del', 's', 'strike'].includes(name) && decoration !== '' && !hasLineThrough);
+		const isTagFormatOff = formats.some(({ format, isOn }) => isOn === false && format.sourceTags.includes(name));
+		this.hasLostFormatting ||= isFormatLost(element, style);
 
 		selection.removeAttr('style');
 		if (element.children.length > 0) {
@@ -273,6 +291,33 @@ class TextPreparation {
 		if (name === 'span' || (name === 'a' && linkUrl === undefined) || isTagFormatOff) {
 			selection.replaceWith(selection.contents());
 		}
+	}
+
+	private getColorWrappers({ name, attribs }: SourceElement, style: Style): string[] {
+		const color = style.get('color') ?? (name === 'font' ? attribs.color : undefined);
+		const backgroundColor =
+			style.get('background-color') ?? style.get('background') ?? (name === 'mark' ? MARK_COLOR : undefined);
+		const wrappers = [
+			this.toColorWrapper('color', color, toEditorTextColor),
+			this.toColorWrapper('background-color', backgroundColor, toEditorBackgroundColor),
+		].filter((wrapper) => wrapper !== undefined);
+
+		return wrappers;
+	}
+
+	private toColorWrapper(
+		property: string,
+		sourceColor: string | undefined,
+		toEditorColor: (sourceColor: string) => EditorColor
+	): string | undefined {
+		if (sourceColor === undefined) {
+			return undefined;
+		}
+		const color = toEditorColor(sourceColor);
+		this.hasLostFormatting ||= color.isLost;
+		const wrapper = color.value === undefined ? undefined : `<span style="${property}:${color.value}">`;
+
+		return wrapper;
 	}
 
 	// The editor has no block in inline content. Thus the inline element goes around each sequence of inline content
@@ -288,7 +333,8 @@ class TextPreparation {
 			inlineNodes = [];
 		};
 
-		for (const child of [...inline.children]) {
+		const children = inline.children.slice();
+		for (const child of children) {
 			if (isElement(child) && isBlock(child)) {
 				wrapInlineNodes();
 				this.wrapBlockContent(child, wrapper);
@@ -302,9 +348,9 @@ class TextPreparation {
 
 	// A list or a table gives the format to the content of its items or cells.
 	private wrapBlockContent(block: SourceElement, wrapper: string): void {
-		if (LISTS.includes(block.name) || block.name === 'table') {
+		if (LISTS.has(block.name) || block.name === 'table') {
 			const selection = this.document(block);
-			const cells = LISTS.includes(block.name)
+			const cells = LISTS.has(block.name)
 				? selection.children('li')
 				: selection.children().children('tr').children('td, th');
 			for (const cell of cells.toArray()) {
@@ -319,30 +365,28 @@ class TextPreparation {
 		}
 	}
 
-	private addColor(wrappers: string[], property: string, color: EditorColor): void {
-		if (color.value !== undefined) {
-			wrappers.push(`<span style="${property}:${color.value}">`);
-		}
-		this.hasLostFormatting ||= color.isLost;
-	}
-
 	// Puts each sequence of inline content that is next to a block into a block of its own.
 	private wrapInlineContent(parent: SourceParent | SourceElement, wrapper: string): void {
 		let inlineNodes: SourceNode[] = [];
 		const wrap = (): void => {
-			// A browser does not show a line break at the end of a block.
-			while (isLineBreak(inlineNodes.at(-1))) {
+			// A browser does not show the last line break of a block, but the editor does. A line break that stays at
+			// the end gets a space after it, as the editor writes an empty line.
+			if (isLineBreak(inlineNodes.at(-1))) {
 				this.document(inlineNodes.pop()).remove();
 			}
 			if (inlineNodes.some((node) => hasContent(node))) {
 				this.document(inlineNodes).wrapAll(`<${wrapper}>`);
+				if (isLineBreak(inlineNodes.at(-1))) {
+					this.document(inlineNodes.at(-1)).after(NO_BREAK_SPACE);
+				}
 			} else {
 				this.document(inlineNodes).remove();
 			}
 			inlineNodes = [];
 		};
 
-		for (const child of [...parent.children]) {
+		const children = parent.children.slice();
+		for (const child of children) {
 			if (isBlock(child)) {
 				wrap();
 			} else {
