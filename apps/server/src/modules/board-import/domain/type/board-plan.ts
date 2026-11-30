@@ -42,8 +42,26 @@ export interface PlannedFileElement {
 export type PlannedElement =
 	PlannedTextElement | PlannedLinkElement | PlannedVideoConferenceElement | PlannedFileElement;
 
+// The colours that the colour picker of the client offers for a card. The board API accepts more colours, but the
+// client shows a card with one of the other colours without colour.
+export enum PlannedCardColor {
+	LIGHT_GREEN = 'lightGreen',
+	GREEN = 'green',
+	CYAN = 'cyan',
+	BLUE = 'blue',
+	INDIGO = 'indigo',
+	PURPLE = 'purple',
+	PINK = 'pink',
+	DEEP_ORANGE = 'deepOrange',
+	AMBER = 'amber',
+	BLUE_GREY = 'blueGrey',
+	GREY = 'grey',
+}
+
 export interface PlannedCard {
 	title: string;
+	// A card without colour has no value.
+	color?: PlannedCardColor;
 	elements: PlannedElement[];
 }
 

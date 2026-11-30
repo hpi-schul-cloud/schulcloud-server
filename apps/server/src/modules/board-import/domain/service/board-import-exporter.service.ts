@@ -4,6 +4,7 @@ import {
 	type BoardResponse,
 	BoardsClientAdapter,
 	CardClientAdapter,
+	Colors,
 	ColumnClientAdapter,
 	ContentElementType,
 	type FileElementContentBody,
@@ -22,6 +23,7 @@ import {
 	BoardImportNoteType,
 	type BoardPlan,
 	type PlannedCard,
+	PlannedCardColor,
 	type PlannedColumn,
 	type PlannedElement,
 	PlannedElementType,
@@ -41,6 +43,20 @@ type ElementData =
 	FileElementContentBody | LinkElementContentBody | RichTextElementContentBody | VideoConferenceElementContentBody;
 
 const isVideoConference = (element: PlannedElement): boolean => element.type === PlannedElementType.VIDEO_CONFERENCE;
+
+const CARD_COLORS: Record<PlannedCardColor, Colors> = {
+	[PlannedCardColor.LIGHT_GREEN]: Colors.LIGHT_GREEN,
+	[PlannedCardColor.GREEN]: Colors.GREEN,
+	[PlannedCardColor.CYAN]: Colors.CYAN,
+	[PlannedCardColor.BLUE]: Colors.BLUE,
+	[PlannedCardColor.INDIGO]: Colors.INDIGO,
+	[PlannedCardColor.PURPLE]: Colors.PURPLE,
+	[PlannedCardColor.PINK]: Colors.PINK,
+	[PlannedCardColor.DEEP_ORANGE]: Colors.DEEP_ORANGE,
+	[PlannedCardColor.AMBER]: Colors.AMBER,
+	[PlannedCardColor.BLUE_GREY]: Colors.BLUE_GREY,
+	[PlannedCardColor.GREY]: Colors.GREY,
+};
 
 // Creates the board of a board plan through the API of the board, and continues it from the checkpoints of the job.
 // See ADR 0015, ADR 0016, ADR 0018 and ADR 0019.
@@ -148,6 +164,10 @@ export class BoardImportExporterService {
 		);
 		if (plannedCard.title !== '') {
 			await session.call((token) => this.cardClient.updateCardTitle(token, card.id, { title: plannedCard.title }));
+		}
+		if (plannedCard.color !== undefined) {
+			const backgroundColor = CARD_COLORS[plannedCard.color];
+			await session.call((token) => this.cardClient.updateCardColor(token, card.id, { backgroundColor }));
 		}
 
 		const cardNotes = [...notes];

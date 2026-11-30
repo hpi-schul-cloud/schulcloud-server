@@ -7,6 +7,7 @@ import {
 	CardClientAdapter,
 	type CardControllerCreateElement201Response,
 	type CardResponse,
+	Colors,
 	ColumnClientAdapter,
 	type ColumnResponse,
 	ContentElementType,
@@ -22,6 +23,7 @@ import {
 	type BoardImportNote,
 	BoardImportNoteType,
 	BoardImportTargetType,
+	PlannedCardColor,
 	PlannedElementType,
 	type PlannedFileElement,
 } from '../type';
@@ -111,6 +113,7 @@ describe(BoardImportExporterService.name, () => {
 				cards: [
 					{
 						title: 'Card 1',
+						color: PlannedCardColor.CYAN,
 						elements: [
 							{ type: PlannedElementType.TEXT, html: text1 },
 							{ type: PlannedElementType.TEXT, html: text2 },
@@ -280,6 +283,81 @@ describe(BoardImportExporterService.name, () => {
 
 				expect(columnClient.updateBoardColumnTitle).not.toHaveBeenCalled();
 				expect(cardClient.updateCardTitle).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when cards of the plan have a colour', () => {
+			const setup = () => {
+				const { token, session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const planWithColors = boardPlanFactory.build({
+					columns: [
+						{
+							title: 'Column',
+							cards: [
+								{ title: 'Card 1', color: PlannedCardColor.GREEN, elements: [] },
+								{ title: 'Card 2', elements: [] },
+								{ title: 'Card 3', color: PlannedCardColor.BLUE_GREY, elements: [] },
+							],
+						},
+					],
+				});
+				const card1 = buildCard(undefined, []);
+				const card2 = buildCard(undefined, []);
+				const card3 = buildCard(undefined, []);
+
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
+				columnClient.createCard.mockResolvedValueOnce(card1).mockResolvedValueOnce(card2).mockResolvedValueOnce(card3);
+
+				return { token, session, job, planWithColors, card1, card3 };
+			};
+
+			it('should set the colour of each card that has a colour', async () => {
+				const { token, session, job, planWithColors, card1, card3 } = setup();
+
+				await service.export(job, session, planWithColors);
+
+				expect(cardClient.updateCardColor.mock.calls).toEqual([
+					[token, card1.id, { backgroundColor: Colors.GREEN }],
+					[token, card3.id, { backgroundColor: Colors.BLUE_GREY }],
+				]);
+			});
+
+			it('should store the checkpoint of a card after its colour is set', async () => {
+				const { session, job, planWithColors } = setup();
+
+				await service.export(job, session, planWithColors);
+
+				expect(cardClient.updateCardColor.mock.invocationCallOrder[0]).toBeLessThan(
+					repo.addCardCheckpoint.mock.invocationCallOrder[0]
+				);
+			});
+		});
+
+		describe('when the colour of a card cannot be set', () => {
+			const setup = () => {
+				const { session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const error = new Error('request failed');
+				const planWithColor = boardPlanFactory.build({
+					columns: [{ title: 'Column', cards: [{ title: 'Card', color: PlannedCardColor.PINK, elements: [] }] }],
+				});
+
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
+				columnClient.createCard.mockResolvedValueOnce(buildCard(undefined, []));
+				cardClient.updateCardColor.mockRejectedValueOnce(error);
+
+				return { session, job, error, planWithColor };
+			};
+
+			it('should pass the error and store no checkpoint for the card', async () => {
+				const { session, job, error, planWithColor } = setup();
+
+				await expect(service.export(job, session, planWithColor)).rejects.toBe(error);
+
+				expect(repo.addCardCheckpoint).not.toHaveBeenCalled();
 			});
 		});
 
@@ -922,6 +1000,7 @@ describe(BoardImportExporterService.name, () => {
 					[token, card3.id, { title: plannedCard3.title }],
 				]);
 				expect(cardClient.updateCardElement.mock.calls).toEqual([[token, card3.elements[0].id, textParams(text3)]]);
+				expect(cardClient.updateCardColor).not.toHaveBeenCalled();
 			});
 
 			it('should store a checkpoint for each new column and card', async () => {
