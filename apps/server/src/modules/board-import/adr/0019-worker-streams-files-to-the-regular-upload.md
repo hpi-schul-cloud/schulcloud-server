@@ -30,6 +30,7 @@ Rejected alternatives:
 - The board plan contains the URL, the name and the type of the file ([0016](0016-checkpoints-and-board-plan-in-the-import-job.md)). It contains no file content.
 - The exporter creates the file element together with the card, then transfers the file with the element as its parent, then sets the caption.
 - The errors follow [0013](0013-checked-requests-to-the-sources.md): a rejected URL and a file that the source does not give set the job to `failed` at once. A timeout, a network error, a stream that stops and the statuses 408, 429 and 5xx fail the attempt.
+- When the file storage refuses a file with a status 4xx other than 401, 403, 408 and 429 (for example, the file is too large), the exporter deletes the file element and adds a note. The import continues without the file.
 - The worker does not write the URL or the name of a file to the log. It does not pass on an error that can contain the URL.
 
 ## Consequences
@@ -40,5 +41,6 @@ Rejected alternatives:
 - When a source moves its files to another host, the files of that source cannot be imported until the list of file hosts has the new host. The list is a part of the configuration.
 - Each new upload loads the file from the source again, because a stream can be read only one time. This applies to a new attempt and to a request that the worker repeats with a new token.
 - A card is complete only when all its files are transferred ([0016](0016-checkpoints-and-board-plan-in-the-import-job.md)). When the worker stops during a card, the new attempt creates the card again and transfers its files again.
-- One file that cannot be transferred fails the job. A fallback for such a file is a separate decision.
+- A file that the source does not give fails the job. A fallback for such a file is a separate decision.
+- A file that the file storage refuses is not in the board. The note tells the user.
 - A large file uses the worker and the time of the job. Other jobs of the same source wait.

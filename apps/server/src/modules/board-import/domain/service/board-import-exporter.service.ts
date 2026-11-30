@@ -38,10 +38,7 @@ const CONTENT_ELEMENT_TYPES: Record<PlannedElementType, ContentElementType> = {
 };
 
 type ElementData =
-	| FileElementContentBody
-	| LinkElementContentBody
-	| RichTextElementContentBody
-	| VideoConferenceElementContentBody;
+	FileElementContentBody | LinkElementContentBody | RichTextElementContentBody | VideoConferenceElementContentBody;
 
 const isVideoConference = (element: PlannedElement): boolean => element.type === PlannedElementType.VIDEO_CONFERENCE;
 
@@ -70,7 +67,7 @@ export class BoardImportExporterService {
 			for (const plannedCard of cardsWithoutCheckpoint) {
 				const { card, notes } = this.fitCardToBoard(plannedColumn, plannedCard, isVideoConferenceAvailable);
 
-				await this.createCard(job, columnIndex, columnId, card, notes, session);
+				await this.createCard(job, columnIndex, columnId, plannedColumn.title, card, notes, session);
 			}
 		}
 	}
@@ -140,6 +137,7 @@ export class BoardImportExporterService {
 		job: BoardImportJob,
 		columnIndex: number,
 		columnId: EntityId,
+		columnTitle: string,
 		plannedCard: PlannedCard,
 		notes: BoardImportNote[],
 		session: BoardImportUserSession
@@ -152,14 +150,23 @@ export class BoardImportExporterService {
 			await session.call((token) => this.cardClient.updateCardTitle(token, card.id, { title: plannedCard.title }));
 		}
 
+		const cardNotes = [...notes];
 		for (const [index, plannedElement] of plannedCard.elements.entries()) {
 			const elementId =
 				card.elements.at(index)?.id ?? (await this.createElement(card.id, requiredEmptyElements[index], session));
 
-			await this.writeElement(elementId, plannedElement, job.source.type, session);
+			const isWritten = await this.writeElement(elementId, plannedElement, job.source.type, session);
+			if (!isWritten) {
+				cardNotes.push({
+					type: BoardImportNoteType.ELEMENT_LEFT_OUT,
+					sectionTitle: columnTitle,
+					cardTitle: plannedCard.title,
+					elementType: plannedElement.type,
+				});
+			}
 		}
 
-		await this.boardImportJobRepo.addCardCheckpoint(job.id, job.attempts, columnIndex, card.id, notes);
+		await this.boardImportJobRepo.addCardCheckpoint(job.id, job.attempts, columnIndex, card.id, cardNotes);
 	}
 
 	private async createElement(
@@ -172,23 +179,29 @@ export class BoardImportExporterService {
 		return element.id;
 	}
 
+	// Returns false when the element is left out.
 	private async writeElement(
 		elementId: EntityId,
 		plannedElement: PlannedElement,
 		sourceType: string,
 		session: BoardImportUserSession
-	): Promise<void> {
+	): Promise<boolean> {
 		// The file storage needs the element as the parent of the file, so the file comes after the element.
 		if (plannedElement.type === PlannedElementType.FILE) {
-			await this.fileTransferService.transfer(elementId, plannedElement, sourceType, session);
+			const isTransferred = await this.fileTransferService.transfer(elementId, plannedElement, sourceType, session);
+			if (!isTransferred) {
+				await session.call((token) => this.cardClient.deleteCardElement(token, elementId));
+
+				return false;
+			}
 		}
 
 		const data = await this.buildElementData(elementId, plannedElement, session);
-		if (data === undefined) {
-			return;
+		if (data !== undefined) {
+			await session.call((token) => this.cardClient.updateCardElement(token, elementId, { data }));
 		}
 
-		await session.call((token) => this.cardClient.updateCardElement(token, elementId, { data }));
+		return true;
 	}
 
 	private async buildElementData(

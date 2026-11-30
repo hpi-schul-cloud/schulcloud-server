@@ -1,7 +1,8 @@
 import { JwtPayloadVo } from '@infra/auth-guard';
 import { FileRecordParentType, FilesStorageClientAdapter, StorageLocation } from '@infra/common-cartridge-clients';
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { type EntityId } from '@shared/domain/types';
+import { isAxiosError } from 'axios';
 import { type PlannedFileElement } from '../type';
 import { BoardImportSourceHttpClientService } from './board-import-source-http-client.service';
 import { type BoardImportUserSession } from './board-import-user-session';
@@ -14,15 +15,43 @@ export class BoardImportFileTransferService {
 		private readonly filesStorageClient: FilesStorageClientAdapter
 	) {}
 
+	// Returns false when the file storage refuses the file for good, for example because it is too large.
 	// Rejects with BoardImportJobRejectedError when a new attempt cannot help, and with another error when it can.
 	public async transfer(
 		elementId: EntityId,
 		file: PlannedFileElement,
 		sourceType: string,
 		session: BoardImportUserSession
-	): Promise<void> {
-		// A stream can be read only one time, so each call loads the file from the source again.
-		await session.call((token) => this.loadAndUpload(token, elementId, file, sourceType, session.signal));
+	): Promise<boolean> {
+		try {
+			// A stream can be read only one time, so each call loads the file from the source again.
+			await session.call((token) => this.loadAndUpload(token, elementId, file, sourceType, session.signal));
+		} catch (error) {
+			if (!this.isRefusedForGood(error)) {
+				throw error;
+			}
+
+			return false;
+		}
+
+		return true;
+	}
+
+	// The user session handles 401 and 403. With 408 and 429, a new attempt can succeed.
+	private isRefusedForGood(error: unknown): boolean {
+		const status = isAxiosError(error) ? error.response?.status : undefined;
+		const isRefusedForGood =
+			status !== undefined &&
+			status >= 400 &&
+			status < 500 &&
+			![
+				HttpStatus.UNAUTHORIZED,
+				HttpStatus.FORBIDDEN,
+				HttpStatus.REQUEST_TIMEOUT,
+				HttpStatus.TOO_MANY_REQUESTS,
+			].includes(status);
+
+		return isRefusedForGood;
 	}
 
 	private async loadAndUpload(

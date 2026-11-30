@@ -106,7 +106,7 @@
 				"skipValidateSpec": true,
 				"enablePostProcessFile": true,
 				"openapiNormalizer": {
-					"FILTER": "operationId:BoardController_createBoard|BoardController_createColumn|BoardController_getBoardSkeleton|CardController_createElement|CardController_getCards|CardController_updateCardTitle|ColumnController_createCard|ColumnController_updateColumnTitle|CourseController_createCourse|CourseController_getCourseCcMetadataById|ElementController_updateElement|LessonController_getLesson|LessonController_getLessonTasks|CourseRoomsController_getRoomBoard|MetaTagExtractorController_getMetaTags"
+					"FILTER": "operationId:BoardController_createBoard|BoardController_createColumn|BoardController_getBoardSkeleton|CardController_createElement|CardController_getCards|CardController_updateCardTitle|ColumnController_createCard|ColumnController_updateColumnTitle|CourseController_createCourse|CourseController_getCourseCcMetadataById|ElementController_deleteElement|ElementController_updateElement|LessonController_getLesson|LessonController_getLessonTasks|CourseRoomsController_getRoomBoard|MetaTagExtractorController_getMetaTags"
 				},
 				"globalProperty": {
 					"apiDocs": false,

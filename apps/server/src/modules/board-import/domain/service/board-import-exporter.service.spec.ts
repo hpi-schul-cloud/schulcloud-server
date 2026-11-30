@@ -464,6 +464,7 @@ describe(BoardImportExporterService.name, () => {
 				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
 				boardsClient.createBoardColumn.mockResolvedValueOnce(column);
 				columnClient.createCard.mockResolvedValueOnce(card);
+				fileTransferService.transfer.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
 
 				return { token, session, job, planWithFiles, column, card, namedElement, expectedTransfers, captionParams };
 			};
@@ -510,6 +511,71 @@ describe(BoardImportExporterService.name, () => {
 				await service.export(job, session, planWithFiles);
 
 				expect(repo.addCardCheckpoint).toHaveBeenCalledWith(job.id, job.attempts, 0, card.id, []);
+			});
+		});
+
+		describe('when the file storage refuses a file for good', () => {
+			const setup = () => {
+				const { token, session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const refusedFile: PlannedFileElement = {
+					type: PlannedElementType.FILE,
+					url: 'https://files.example/1',
+					name: 'large.mp4',
+				};
+				const storedFile: PlannedFileElement = {
+					type: PlannedElementType.FILE,
+					url: 'https://files.example/2',
+					name: 'photo.jpg',
+				};
+				const planWithFiles = boardPlanFactory.build({
+					columns: [{ title: 'Column', cards: [{ title: 'Card', elements: [refusedFile, storedFile] }] }],
+				});
+				const card = buildCard(undefined, [newId(), newId()]);
+				const [refusedElement, storedElement] = card.elements;
+				const expectedNote: BoardImportNote = {
+					type: BoardImportNoteType.ELEMENT_LEFT_OUT,
+					sectionTitle: 'Column',
+					cardTitle: 'Card',
+					elementType: PlannedElementType.FILE,
+				};
+
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
+				columnClient.createCard.mockResolvedValueOnce(card);
+				fileTransferService.transfer.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+
+				return { token, session, job, planWithFiles, card, refusedElement, storedElement, storedFile, expectedNote };
+			};
+
+			it('should delete the element of the refused file', async () => {
+				const { token, session, job, planWithFiles, refusedElement } = setup();
+
+				await service.export(job, session, planWithFiles);
+
+				expect(cardClient.deleteCardElement.mock.calls).toEqual([[token, refusedElement.id]]);
+			});
+
+			it('should set the caption only of the stored file', async () => {
+				const { token, session, job, planWithFiles, storedElement, storedFile } = setup();
+
+				await service.export(job, session, planWithFiles);
+
+				expect(cardClient.updateCardElement.mock.calls).toEqual([
+					[
+						token,
+						storedElement.id,
+						{ data: { type: ContentElementType.FILE, content: { caption: storedFile.name, alternativeText: '' } } },
+					],
+				]);
+			});
+
+			it('should store the checkpoint of the card with a note for the refused file', async () => {
+				const { session, job, planWithFiles, card, expectedNote } = setup();
+
+				await service.export(job, session, planWithFiles);
+
+				expect(repo.addCardCheckpoint).toHaveBeenCalledWith(job.id, job.attempts, 0, card.id, [expectedNote]);
 			});
 		});
 

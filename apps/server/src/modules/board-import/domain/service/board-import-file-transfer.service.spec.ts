@@ -2,7 +2,10 @@ import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { JwtPayloadVo } from '@infra/auth-guard';
 import { FileRecordParentType, FilesStorageClientAdapter, StorageLocation } from '@infra/common-cartridge-clients';
 import { ObjectId } from '@mikro-orm/mongodb';
+import { HttpStatus } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
+import { axiosErrorFactory } from '@testing/factory/axios-error.factory';
+import { axiosResponseFactory } from '@testing/factory/axios-response.factory';
 import { Readable } from 'node:stream';
 import { PlannedElementType, type PlannedFileElement } from '../type';
 import { BoardImportFileTransferService } from './board-import-file-transfer.service';
@@ -90,6 +93,14 @@ describe(BoardImportFileTransferService.name, () => {
 				);
 			});
 
+			it('should resolve with true', async () => {
+				const { session, elementId, file, sourceType } = setup();
+
+				const result = await service.transfer(elementId, file, sourceType, session);
+
+				expect(result).toBe(true);
+			});
+
 			it('should close the stream of the source', async () => {
 				const { session, elementId, file, sourceType, data } = setup();
 
@@ -143,6 +154,47 @@ describe(BoardImportFileTransferService.name, () => {
 				expect(data.errored).toBeInstanceOf(Error);
 			});
 		});
+
+		describe('when the file storage refuses the file for good', () => {
+			const setup = () => {
+				const result = setupTransfer();
+				const error = axiosErrorFactory.build({
+					response: axiosResponseFactory.build({ status: HttpStatus.PAYLOAD_TOO_LARGE }),
+				});
+				httpClient.requestFile.mockResolvedValueOnce(result.data);
+				filesStorageClient.uploadStream.mockRejectedValueOnce(error);
+
+				return result;
+			};
+
+			it('should resolve with false', async () => {
+				const { session, elementId, file, sourceType } = setup();
+
+				const result = await service.transfer(elementId, file, sourceType, session);
+
+				expect(result).toBe(false);
+			});
+		});
+
+		describe.each([HttpStatus.REQUEST_TIMEOUT, HttpStatus.TOO_MANY_REQUESTS, HttpStatus.BAD_GATEWAY])(
+			'when the file storage answers with the temporary status %s',
+			(status) => {
+				const setup = () => {
+					const result = setupTransfer();
+					const error = axiosErrorFactory.build({ response: axiosResponseFactory.build({ status }) });
+					httpClient.requestFile.mockResolvedValueOnce(result.data);
+					filesStorageClient.uploadStream.mockRejectedValueOnce(error);
+
+					return { ...result, error };
+				};
+
+				it('should pass the error', async () => {
+					const { session, elementId, file, sourceType, error } = setup();
+
+					await expect(service.transfer(elementId, file, sourceType, session)).rejects.toBe(error);
+				});
+			}
+		);
 
 		describe('when the stream of the source fails during the upload', () => {
 			const setup = () => {

@@ -185,4 +185,27 @@ describe(CardClientAdapter.name, () => {
 			});
 		});
 	});
+
+	describe('deleteCardElement', () => {
+		describe('when deleting a card element', () => {
+			const setup = () => {
+				const elementId = faker.string.uuid();
+				const jwt = faker.internet.jwt();
+				boardElementApiMock.elementControllerDeleteElement.mockResolvedValueOnce(axiosResponseFactory.build());
+
+				return { elementId, jwt };
+			};
+
+			it('should call elementAPI.elementControllerDeleteElement', async () => {
+				const { elementId, jwt } = setup();
+
+				await sut.deleteCardElement(jwt, elementId);
+
+				expect(boardElementApiMock.elementControllerDeleteElement).toHaveBeenCalledWith(
+					elementId,
+					AdapterUtils.createAxiosConfigForJwt(jwt)
+				);
+			});
+		});
+	});
 });
