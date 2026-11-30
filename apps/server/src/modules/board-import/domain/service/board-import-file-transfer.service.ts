@@ -7,7 +7,6 @@ import { BoardImportSourceHttpClientService } from './board-import-source-http-c
 import { type BoardImportUserSession } from './board-import-user-session';
 
 // Sends a file of the source to the file storage as a file of a board element. See ADR 0019.
-// The content goes through the worker as a stream. The worker does not keep it in memory or on a disk.
 @Injectable()
 export class BoardImportFileTransferService {
 	constructor(
@@ -49,7 +48,11 @@ export class BoardImportFileTransferService {
 				signal
 			);
 		} catch (error) {
-			if (data.errored) {
+			const isStreamError = data.errored !== null;
+			// When the file storage answered before it read the whole file, only an error of the stream ends the upload
+			// request.
+			data.destroy(new Error('Upload of the file ended'));
+			if (isStreamError) {
 				// The error of the stream is not passed on, because it can contain the URL of the file.
 				throw new Error('File of the source not loaded');
 			}

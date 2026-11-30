@@ -134,6 +134,14 @@ describe(BoardImportFileTransferService.name, () => {
 
 				expect(data.destroyed).toBe(true);
 			});
+
+			it('should end the stream of the source with an error, so that the form data ends the upload request', async () => {
+				const { session, elementId, file, sourceType, data, error } = setup();
+
+				await expect(service.transfer(elementId, file, sourceType, session)).rejects.toBe(error);
+
+				expect(data.errored).toBeInstanceOf(Error);
+			});
 		});
 
 		describe('when the stream of the source fails during the upload', () => {
