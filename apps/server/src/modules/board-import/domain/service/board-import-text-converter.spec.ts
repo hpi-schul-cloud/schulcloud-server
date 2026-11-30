@@ -81,6 +81,11 @@ describe(convertBoardImportText.name, () => {
 				'<p><strong>a</strong></p><p><strong>b</strong></p><ul><li><strong>c</strong></li></ul>' +
 					'<h4><a href="https://example.org/" target="_blank" rel="noopener noreferrer">d</a></h4>',
 			],
+			[
+				'nested blocks in an inline format',
+				'<b><blockquote>a<div>b</div></blockquote></b>',
+				'<blockquote><p><strong>a</strong></p><p><strong>b</strong></p></blockquote>',
+			],
 			['a definition list', '<dl><dt>a</dt><dd>b</dd></dl>', '<p>a</p><p>b</p>'],
 			[
 				'tags with a style that switches off their format',
