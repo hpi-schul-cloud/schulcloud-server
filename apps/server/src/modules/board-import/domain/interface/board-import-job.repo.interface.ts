@@ -35,8 +35,7 @@ export interface BoardImportJobRepo {
 	// Removes the board and its checkpoints from the job. The plan stays.
 	resetBoard(id: EntityId, attempts: number): Promise<void>;
 
-	// Stores the plan and its notes in one database operation.
-	setPlan(id: EntityId, attempts: number, plan: BoardPlan, notes: BoardImportNote[]): Promise<void>;
+	setPlan(id: EntityId, attempts: number, plan: BoardPlan): Promise<void>;
 
 	// Adds the checkpoint of the next column of the plan.
 	addColumnCheckpoint(id: EntityId, attempts: number, columnId: EntityId): Promise<void>;

@@ -29,8 +29,6 @@ export interface BoardImportJobProps extends AuthorizableObject {
 
 	boardId?: EntityId;
 
-	notes: BoardImportNote[];
-
 	failureReason?: BoardImportJobLogReason;
 
 	plan?: BoardPlan;
@@ -71,10 +69,6 @@ export class BoardImportJob extends DomainObject<BoardImportJobProps> {
 		return this.props.boardId;
 	}
 
-	get planNotes(): BoardImportNote[] {
-		return this.props.notes;
-	}
-
 	get failureReason(): BoardImportJobLogReason | undefined {
 		return this.props.failureReason;
 	}
@@ -89,8 +83,9 @@ export class BoardImportJob extends DomainObject<BoardImportJobProps> {
 
 	// The notes of the plan, then the notes of the exporter in the order of the plan.
 	public getAllNotes(): BoardImportNote[] {
+		const planNotes = this.props.plan?.notes ?? [];
 		const exporterNotes = this.props.checkpoints.flatMap((checkpoint) => checkpoint.notes);
-		const notes = [...this.props.notes, ...exporterNotes];
+		const notes = [...planNotes, ...exporterNotes];
 
 		return notes;
 	}

@@ -16,7 +16,6 @@ export class BoardImportJobMapper {
 			attempts: entity.attempts ?? 0,
 			startedAt: entity.startedAt,
 			boardId: entity.boardId?.toHexString(),
-			notes: BoardImportJobMapper.mapNotesToDO(entity.notes),
 			failureReason: entity.failureReason,
 			plan: entity.plan,
 			checkpoints: (entity.checkpoints ?? []).map((checkpoint) => BoardImportJobMapper.mapCheckpointToDO(checkpoint)),
@@ -37,7 +36,6 @@ export class BoardImportJobMapper {
 			attempts: domainObject.attempts,
 			startedAt: domainObject.startedAt,
 			boardId: domainObject.boardId ? new ObjectId(domainObject.boardId) : undefined,
-			notes: BoardImportJobMapper.mapNotesToEmbeddables(domainObject.planNotes),
 			failureReason: domainObject.failureReason,
 			plan: domainObject.plan,
 			checkpoints: domainObject.checkpoints.map((checkpoint) =>

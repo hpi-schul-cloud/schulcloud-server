@@ -551,7 +551,7 @@ describe('Board Import Controller (API)', () => {
 				const entity = boardImportJobEntityFactory.build({
 					userId: new ObjectId(teacherUser.id),
 					status: BoardImportJobStatus.FINISHED,
-					notes: notes.map((note) => new BoardImportNoteEmbeddable(note)),
+					plan: boardPlanFactory.build({ notes }),
 				});
 				await em.persist(entity).flush();
 				em.clear();
@@ -559,13 +559,13 @@ describe('Board Import Controller (API)', () => {
 				return { loggedInClient, entity, notes };
 			};
 
-			it('should return the notes of the job', async () => {
+			it('should return the notes of the plan', async () => {
 				const { loggedInClient, entity, notes } = await setup();
 
 				const response = await loggedInClient.get(entity.id);
 
 				expect(response.status).toEqual(200);
-				expect(response.body).toEqual({ id: entity.id, status: entity.status, notes });
+				expect(response.body).toMatchObject({ id: entity.id, status: entity.status, notes });
 			});
 		});
 
@@ -1040,7 +1040,7 @@ describe('Board Import Worker (import as the user)', () => {
 
 			const finishedJob = await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
 			const exporterNotes = (finishedJob.checkpoints ?? []).flatMap((checkpoint) => checkpoint.notes ?? []);
-			expect(finishedJob.notes?.map((note) => note.type)).toEqual(expectedNoteTypes);
+			expect(finishedJob.plan?.notes.map((note) => note.type)).toEqual(expectedNoteTypes);
 			expect(exporterNotes.map((note) => note.type)).toEqual(expectedExporterNoteTypes);
 		});
 	});

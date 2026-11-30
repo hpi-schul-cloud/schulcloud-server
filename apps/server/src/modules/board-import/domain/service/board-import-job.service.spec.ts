@@ -79,7 +79,6 @@ describe(BoardImportJobService.name, () => {
 					status,
 					expiresAt,
 					attempts,
-					notes: [],
 					checkpoints: [],
 				});
 			});

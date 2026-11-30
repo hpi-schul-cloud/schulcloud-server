@@ -1,3 +1,5 @@
+import { type BoardImportNote } from './board-import-note';
+
 // A job stores its board plan. A change of the plan that a stored plan does not fit needs a new version.
 export const BOARD_PLAN_VERSION = 1;
 
@@ -43,4 +45,6 @@ export interface BoardPlan {
 	version: number;
 	title: string;
 	columns: PlannedColumn[];
+	// The notes of the planner. The exporter does not use them.
+	notes: BoardImportNote[];
 }

@@ -4,7 +4,6 @@ import { BaseEntityWithTimestamps } from '@shared/domain/entity';
 import { type EntityId } from '@shared/domain/types';
 import { BoardImportJobLogReason, BoardImportJobStatus, type BoardPlan, BoardImportTargetType } from '../../domain';
 import { BoardImportCheckpointEmbeddable } from './board-import-checkpoint.embeddable';
-import { BoardImportNoteEmbeddable } from './board-import-note.embeddable';
 
 export interface BoardImportJobEntityProps {
 	id?: EntityId;
@@ -28,8 +27,6 @@ export interface BoardImportJobEntityProps {
 	startedAt?: Date;
 
 	boardId?: ObjectId;
-
-	notes?: BoardImportNoteEmbeddable[];
 
 	failureReason?: BoardImportJobLogReason;
 
@@ -71,9 +68,6 @@ export class BoardImportJobEntity extends BaseEntityWithTimestamps {
 	@Property({ nullable: true })
 	boardId?: ObjectId;
 
-	@Embedded(() => BoardImportNoteEmbeddable, { array: true, nullable: true })
-	notes?: BoardImportNoteEmbeddable[];
-
 	@Enum({ items: () => BoardImportJobLogReason, nullable: true })
 	failureReason?: BoardImportJobLogReason;
 
@@ -98,7 +92,6 @@ export class BoardImportJobEntity extends BaseEntityWithTimestamps {
 		this.attempts = props.attempts;
 		this.startedAt = props.startedAt;
 		this.boardId = props.boardId;
-		this.notes = props.notes;
 		this.failureReason = props.failureReason;
 		this.plan = props.plan;
 		this.checkpoints = props.checkpoints;

@@ -122,10 +122,8 @@ export class BoardImportJobMikroOrmRepo
 		await this.updateInAttempt(id, attempts, { $unset: { boardId: '', checkpoints: '' } });
 	}
 
-	public async setPlan(id: EntityId, attempts: number, plan: BoardPlan, notes: BoardImportNote[]): Promise<void> {
-		const storedNotes = BoardImportJobMapper.mapNotesToEmbeddables(notes);
-
-		await this.updateInAttempt(id, attempts, { $set: { plan, notes: storedNotes } });
+	public async setPlan(id: EntityId, attempts: number, plan: BoardPlan): Promise<void> {
+		await this.updateInAttempt(id, attempts, { $set: { plan } });
 	}
 
 	public async addColumnCheckpoint(id: EntityId, attempts: number, columnId: EntityId): Promise<void> {

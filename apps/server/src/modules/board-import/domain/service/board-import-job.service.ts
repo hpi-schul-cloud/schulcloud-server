@@ -27,7 +27,6 @@ export class BoardImportJobService {
 			target,
 			expiresAt,
 			attempts: 0,
-			notes: [],
 			checkpoints: [],
 		});
 

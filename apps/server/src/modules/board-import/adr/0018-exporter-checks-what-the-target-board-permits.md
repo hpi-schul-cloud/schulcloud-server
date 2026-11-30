@@ -23,7 +23,8 @@ Rejected alternatives:
 - The exporter reads the board one time in each attempt, and only if the plan has an element that needs the check. It creates such an element only if the board has the feature and permits the operation to the user. If not, it leaves the element out.
 - The exporter writes the import note for such an element, because the result depends on the target. This changes [0015](0015-two-models-between-source-and-board.md): the planner writes the notes for the rules of the board, the exporter writes the notes for the facts of the target.
 - The notes of the exporter are stored in the checkpoint of the column, in the same write operation as the checkpoint of the card. Thus a new attempt does not write a note again, and the notes go away together with the checkpoints when the job starts again with a new board.
-- The import report contains the notes of the plan and the notes of the checkpoints.
+- The notes of the planner are a part of the stored board plan. The job has no notes of its own: each note is stored with the data that it belongs to.
+- The import report contains the notes of the plan, then the notes of the checkpoints.
 
 ## Consequences
 

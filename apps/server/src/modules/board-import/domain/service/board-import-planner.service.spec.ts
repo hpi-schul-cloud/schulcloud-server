@@ -49,6 +49,7 @@ describe(BoardImportPlannerService.name, () => {
 						},
 						{ title: 'Second', cards: [{ title: '', elements: [{ type: PlannedElementType.TEXT, html }] }] },
 					],
+					notes: [],
 				};
 
 				return { board, expectedPlan };
@@ -59,7 +60,7 @@ describe(BoardImportPlannerService.name, () => {
 
 				const result = service.plan(board);
 
-				expect(result.plan).toEqual(expectedPlan);
+				expect(result).toEqual(expectedPlan);
 			});
 
 			it('should write no notes', () => {
@@ -84,7 +85,7 @@ describe(BoardImportPlannerService.name, () => {
 
 				const result = service.plan(board);
 
-				expect(result.plan.title).toEqual(title);
+				expect(result.title).toEqual(title);
 				expect(result.notes).toEqual([]);
 			});
 		});
@@ -103,7 +104,7 @@ describe(BoardImportPlannerService.name, () => {
 
 				const result = service.plan(board);
 
-				expect(result.plan.title).toEqual(expectedTitle);
+				expect(result.title).toEqual(expectedTitle);
 			});
 
 			it('should write a note', () => {
@@ -128,7 +129,7 @@ describe(BoardImportPlannerService.name, () => {
 
 				const result = service.plan(board);
 
-				expect(result.plan.title).toEqual(expectedTitle);
+				expect(result.title).toEqual(expectedTitle);
 			});
 		});
 
@@ -144,7 +145,7 @@ describe(BoardImportPlannerService.name, () => {
 
 				const result = service.plan(board);
 
-				expect(result.plan.title).toEqual(BOARD_TITLE_FALLBACK);
+				expect(result.title).toEqual(BOARD_TITLE_FALLBACK);
 				expect(result.notes).toEqual([]);
 			});
 		});
@@ -162,7 +163,7 @@ describe(BoardImportPlannerService.name, () => {
 
 				const result = service.plan(board);
 
-				expect(result.plan.title).toEqual(BOARD_TITLE_FALLBACK);
+				expect(result.title).toEqual(BOARD_TITLE_FALLBACK);
 				expect(result.notes).toEqual(expectedNotes);
 			});
 		});
@@ -180,7 +181,7 @@ describe(BoardImportPlannerService.name, () => {
 
 				const result = service.plan(board);
 
-				expect(result.plan.title).toEqual(expectedTitle);
+				expect(result.title).toEqual(expectedTitle);
 				expect(result.notes).toEqual([]);
 			});
 		});
@@ -200,7 +201,7 @@ describe(BoardImportPlannerService.name, () => {
 
 				const result = service.plan(board);
 
-				expect(result.plan.title).toEqual(expectedTitle);
+				expect(result.title).toEqual(expectedTitle);
 				expect(result.notes).toEqual([]);
 			});
 		});
@@ -215,6 +216,7 @@ describe(BoardImportPlannerService.name, () => {
 					version: BOARD_PLAN_VERSION,
 					title: 'Board title',
 					columns: [{ title: 'Section title', cards: [{ title: 'Card title', elements: [] }] }],
+					notes: [],
 				};
 
 				return { board, expectedPlan };
@@ -225,7 +227,7 @@ describe(BoardImportPlannerService.name, () => {
 
 				const result = service.plan(board);
 
-				expect(result.plan).toEqual(expectedPlan);
+				expect(result).toEqual(expectedPlan);
 			});
 		});
 
@@ -242,7 +244,7 @@ describe(BoardImportPlannerService.name, () => {
 
 				const result = service.plan(board);
 
-				expect(result.plan.columns).toEqual([{ title, cards: [{ title, elements: [] }] }]);
+				expect(result.columns).toEqual([{ title, cards: [{ title, elements: [] }] }]);
 				expect(result.notes).toEqual([]);
 			});
 		});
@@ -289,7 +291,7 @@ describe(BoardImportPlannerService.name, () => {
 
 				const result = service.plan(board);
 
-				expect(result.plan.columns).toEqual(expectedColumns);
+				expect(result.columns).toEqual(expectedColumns);
 			});
 
 			it('should write no notes', () => {
@@ -341,7 +343,7 @@ describe(BoardImportPlannerService.name, () => {
 
 				const result = service.plan(board);
 
-				expect(result.plan.columns[0].cards).toEqual(expectedCards);
+				expect(result.columns[0].cards).toEqual(expectedCards);
 			});
 
 			it('should write no note', () => {
@@ -393,7 +395,7 @@ describe(BoardImportPlannerService.name, () => {
 
 				const result = service.plan(board);
 
-				expect(result.plan.columns).toEqual(expectedColumns);
+				expect(result.columns).toEqual(expectedColumns);
 			});
 
 			it('should write a note with the place for each element that it leaves out', () => {
@@ -451,7 +453,7 @@ describe(BoardImportPlannerService.name, () => {
 
 					const result = service.plan(board);
 
-					expect(result.plan.columns[0].cards[0].elements).toEqual(expectedElements);
+					expect(result.columns[0].cards[0].elements).toEqual(expectedElements);
 				});
 
 				it('should write no notes', () => {
@@ -491,7 +493,7 @@ describe(BoardImportPlannerService.name, () => {
 
 					const result = service.plan(board);
 
-					expect(result.plan.columns[0].cards[0].elements).toEqual([textElement]);
+					expect(result.columns[0].cards[0].elements).toEqual([textElement]);
 				});
 
 				it('should write a note with the place for each link', () => {

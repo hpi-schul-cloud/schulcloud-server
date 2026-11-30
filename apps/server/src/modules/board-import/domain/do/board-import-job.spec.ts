@@ -39,7 +39,6 @@ describe(BoardImportJob.name, () => {
 					expiresAt: job.expiresAt,
 					attempts: job.attempts,
 					startedAt: job.startedAt,
-					notes: job.planNotes,
 					failureReason: job.failureReason,
 					plan: job.plan,
 					checkpoints: job.checkpoints,
@@ -101,7 +100,7 @@ describe(BoardImportJob.name, () => {
 					{ columnId: newId(), cardIds: [newId()], notes: [firstNote] },
 					{ columnId: newId(), cardIds: [newId()], notes: [secondNote] },
 				];
-				const job = boardImportJobFactory.build({ notes: [planNote], checkpoints });
+				const job = boardImportJobFactory.build({ plan: boardPlanFactory.build({ notes: [planNote] }), checkpoints });
 				const expected = [planNote, firstNote, secondNote];
 
 				return { job, expected };
