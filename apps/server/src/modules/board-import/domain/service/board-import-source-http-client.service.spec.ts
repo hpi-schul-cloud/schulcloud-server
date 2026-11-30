@@ -607,18 +607,15 @@ describe(BoardImportSourceHttpClientService.name, () => {
 		});
 
 		describe('when the source answers with another status', () => {
-			it.each([204, 403, 404])(
-				'should close the answer and reject the file for status %s',
-				async (status: number) => {
-					const { request } = setupFileRequest();
-					mockFileLinkChecks(true);
-					const data = mockFileResponse(status);
+			it.each([204, 403, 404])('should close the answer and reject the file for status %s', async (status: number) => {
+				const { request } = setupFileRequest();
+				mockFileLinkChecks(true);
+				const data = mockFileResponse(status);
 
-					await expectFileRejected(request, BoardImportJobLogReason.SOURCE_FILE_NOT_READABLE);
+				await expectFileRejected(request, BoardImportJobLogReason.SOURCE_FILE_NOT_READABLE);
 
-					expect(data.destroyed).toBe(true);
-				}
-			);
+				expect(data.destroyed).toBe(true);
+			});
 		});
 
 		describe('when the source redirects to another file host', () => {

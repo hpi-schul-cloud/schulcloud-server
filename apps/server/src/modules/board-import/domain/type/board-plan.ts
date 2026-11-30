@@ -40,10 +40,7 @@ export interface PlannedFileElement {
 }
 
 export type PlannedElement =
-	| PlannedTextElement
-	| PlannedLinkElement
-	| PlannedVideoConferenceElement
-	| PlannedFileElement;
+	PlannedTextElement | PlannedLinkElement | PlannedVideoConferenceElement | PlannedFileElement;
 
 export interface PlannedCard {
 	title: string;

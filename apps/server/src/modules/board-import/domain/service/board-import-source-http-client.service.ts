@@ -77,8 +77,7 @@ export class BoardImportSourceHttpClientService {
 			headers: request.headers ?? {},
 			body: request.body,
 		};
-		const isPermitted = (url: string): boolean =>
-			this.boardImportSourceService.isLinkOfSource(url, request.sourceType);
+		const isPermitted = (url: string): boolean => this.boardImportSourceService.isLinkOfSource(url, request.sourceType);
 
 		const response = await this.followRedirects(firstHop, request.signal, isPermitted, (hop) =>
 			this.send(hop, request.signal)

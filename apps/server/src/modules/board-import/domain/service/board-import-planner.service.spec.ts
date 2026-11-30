@@ -440,7 +440,13 @@ describe(BoardImportPlannerService.name, () => {
 								{
 									title: 'Card',
 									elements: [
-										{ type: IntermediateElementType.FILE, name: 'photo.jpg', url, mimeType: 'image/jpeg', sizeInBytes: 1 },
+										{
+											type: IntermediateElementType.FILE,
+											name: 'photo.jpg',
+											url,
+											mimeType: 'image/jpeg',
+											sizeInBytes: 1,
+										},
 										{ type: IntermediateElementType.FILE, name: ' two\nlines.pdf ', url },
 										{ type: IntermediateElementType.FILE, name: 'no-address.pdf' },
 									],

@@ -93,14 +93,17 @@ describe(BoardImportSourceRegistryService.name, () => {
 		});
 
 		describe('when a file host is not a host name or a subdomain pattern', () => {
-			it.each(['https://files.example', '127.0.0.1', 'localhost'])('should throw an error for "%s"', (entry: string) => {
-				const { registry, definition } = setup();
+			it.each(['https://files.example', '127.0.0.1', 'localhost'])(
+				'should throw an error for "%s"',
+				(entry: string) => {
+					const { registry, definition } = setup();
 
-				expect(() => registry.registerSource({ ...definition, fileHosts: ['files.example', entry] })).toThrow(
-					`"${entry}"`
-				);
-				expect(registry.findByType(definition.type)).toBeUndefined();
-			});
+					expect(() => registry.registerSource({ ...definition, fileHosts: ['files.example', entry] })).toThrow(
+						`"${entry}"`
+					);
+					expect(registry.findByType(definition.type)).toBeUndefined();
+				}
+			);
 		});
 
 		describe('when the source changes its hosts after the registration', () => {
