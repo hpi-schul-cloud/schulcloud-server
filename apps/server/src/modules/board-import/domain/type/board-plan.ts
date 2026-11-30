@@ -4,6 +4,7 @@ export const BOARD_PLAN_VERSION = 1;
 export enum PlannedElementType {
 	TEXT = 'text',
 	LINK = 'link',
+	VIDEO_CONFERENCE = 'video-conference',
 }
 
 interface PlannedTextElement {
@@ -18,7 +19,14 @@ interface PlannedLinkElement {
 	url: string;
 }
 
-export type PlannedElement = PlannedTextElement | PlannedLinkElement;
+// The exporter creates the element only if the video conference is available in the board. It does not start a
+// conference.
+interface PlannedVideoConferenceElement {
+	type: PlannedElementType.VIDEO_CONFERENCE;
+	title: string;
+}
+
+export type PlannedElement = PlannedTextElement | PlannedLinkElement | PlannedVideoConferenceElement;
 
 export interface PlannedCard {
 	title: string;

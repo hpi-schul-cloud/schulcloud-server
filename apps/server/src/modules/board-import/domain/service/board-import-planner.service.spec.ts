@@ -301,6 +301,58 @@ describe(BoardImportPlannerService.name, () => {
 			});
 		});
 
+		describe('when cards have a video conference', () => {
+			const setup = () => {
+				const html = '<p>Text</p>';
+				const title = 'Card';
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{
+									title,
+									elements: [
+										{ type: IntermediateElementType.VIDEO_CONFERENCE },
+										{ type: IntermediateElementType.TEXT, html },
+									],
+								},
+								{ title: '', elements: [{ type: IntermediateElementType.VIDEO_CONFERENCE }] },
+							],
+						},
+					],
+				});
+				const expectedCards = [
+					{
+						title,
+						elements: [
+							{ type: PlannedElementType.VIDEO_CONFERENCE, title },
+							{ type: PlannedElementType.TEXT, html },
+						],
+					},
+					{ title: '', elements: [{ type: PlannedElementType.VIDEO_CONFERENCE, title: '' }] },
+				];
+
+				return { board, expectedCards };
+			};
+
+			it('should plan a video conference element with the title of the card, at the position of the source', () => {
+				const { board, expectedCards } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.plan.columns[0].cards).toEqual(expectedCards);
+			});
+
+			it('should write no note', () => {
+				const { board } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual([]);
+			});
+		});
+
 		describe('when cards have elements that the board cannot get', () => {
 			const setup = () => {
 				const html = '<p>Text</p>';
@@ -312,7 +364,6 @@ describe(BoardImportPlannerService.name, () => {
 								{
 									title: 'Card',
 									elements: [
-										{ type: IntermediateElementType.VIDEO_CONFERENCE },
 										{ type: IntermediateElementType.TEXT, html },
 										{ type: IntermediateElementType.FILE, name: 'file.pdf' },
 										{ type: IntermediateElementType.NOT_SUPPORTED, kind: 'contact' },
@@ -329,7 +380,6 @@ describe(BoardImportPlannerService.name, () => {
 				const place = { sectionTitle: 'Section', cardTitle: 'Card' };
 				const type = BoardImportNoteType.ELEMENT_LEFT_OUT;
 				const expectedNotes: BoardImportNote[] = [
-					{ type, ...place, elementType: IntermediateElementType.VIDEO_CONFERENCE },
 					{ type, ...place, elementType: IntermediateElementType.FILE },
 					{ type, ...place, elementType: IntermediateElementType.NOT_SUPPORTED, elementKind: 'contact' },
 					{ type, sectionTitle: 'Section', cardTitle: '', elementType: IntermediateElementType.FILE },
@@ -462,7 +512,7 @@ describe(BoardImportPlannerService.name, () => {
 					sections: [
 						{
 							title: 'Section',
-							cards: [{ title: 'Card', elements: [{ type: IntermediateElementType.VIDEO_CONFERENCE }] }],
+							cards: [{ title: 'Card', elements: [{ type: IntermediateElementType.FILE, name: 'file.pdf' }] }],
 						},
 					],
 				});

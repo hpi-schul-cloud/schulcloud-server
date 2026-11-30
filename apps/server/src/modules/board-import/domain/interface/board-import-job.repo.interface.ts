@@ -41,8 +41,15 @@ export interface BoardImportJobRepo {
 	// Adds the checkpoint of the next column of the plan.
 	addColumnCheckpoint(id: EntityId, attempts: number, columnId: EntityId): Promise<void>;
 
-	// Adds the next card to the checkpoint of the column at the given position.
-	addCardCheckpoint(id: EntityId, attempts: number, columnIndex: number, cardId: EntityId): Promise<void>;
+	// Adds the next card to the checkpoint of the column at the given position, together with the notes that the
+	// exporter wrote for the card, in one database operation.
+	addCardCheckpoint(
+		id: EntityId,
+		attempts: number,
+		columnIndex: number,
+		cardId: EntityId,
+		notes: BoardImportNote[]
+	): Promise<void>;
 }
 
 export const BOARD_IMPORT_JOB_REPO = 'BOARD_IMPORT_JOB_REPO';

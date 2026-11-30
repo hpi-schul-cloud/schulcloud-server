@@ -12,7 +12,7 @@ import {
 	BoardImportJobStatus,
 	BoardImportJobUnreadableError,
 } from '../../domain';
-import { BoardImportJobEntity, BoardImportNoteEmbeddable } from '../entity';
+import { BoardImportJobEntity } from '../entity';
 import { BoardImportJobMapper } from '../mapper';
 
 interface AttemptUpdate {
@@ -123,20 +123,31 @@ export class BoardImportJobMikroOrmRepo
 	}
 
 	public async setPlan(id: EntityId, attempts: number, plan: BoardPlan, notes: BoardImportNote[]): Promise<void> {
-		const storedNotes = notes.map((note) => new BoardImportNoteEmbeddable(note));
+		const storedNotes = BoardImportJobMapper.mapNotesToEmbeddables(notes);
 
 		await this.updateInAttempt(id, attempts, { $set: { plan, notes: storedNotes } });
 	}
 
 	public async addColumnCheckpoint(id: EntityId, attempts: number, columnId: EntityId): Promise<void> {
-		const checkpoint = BoardImportJobMapper.mapCheckpointToEmbeddable({ columnId, cardIds: [] });
+		const checkpoint = BoardImportJobMapper.mapCheckpointToEmbeddable({ columnId, cardIds: [], notes: [] });
 
 		await this.updateInAttempt(id, attempts, { $push: { checkpoints: checkpoint } });
 	}
 
-	public async addCardCheckpoint(id: EntityId, attempts: number, columnIndex: number, cardId: EntityId): Promise<void> {
+	public async addCardCheckpoint(
+		id: EntityId,
+		attempts: number,
+		columnIndex: number,
+		cardId: EntityId,
+		notes: BoardImportNote[]
+	): Promise<void> {
+		const storedNotes = BoardImportJobMapper.mapNotesToEmbeddables(notes);
+
 		await this.updateInAttempt(id, attempts, {
-			$push: { [`checkpoints.${columnIndex}.cardIds`]: new ObjectId(cardId) },
+			$push: {
+				[`checkpoints.${columnIndex}.cardIds`]: new ObjectId(cardId),
+				[`checkpoints.${columnIndex}.notes`]: { $each: storedNotes },
+			},
 		});
 	}
 

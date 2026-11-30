@@ -1,6 +1,6 @@
 import { type EntityData } from '@mikro-orm/core';
 import { ObjectId } from '@mikro-orm/mongodb';
-import { type BoardImportCheckpoint, BoardImportJob } from '../../domain';
+import { type BoardImportCheckpoint, BoardImportJob, type BoardImportNote } from '../../domain';
 import { BoardImportCheckpointEmbeddable, type BoardImportJobEntity, BoardImportNoteEmbeddable } from '../entity';
 
 export class BoardImportJobMapper {
@@ -16,9 +16,7 @@ export class BoardImportJobMapper {
 			attempts: entity.attempts ?? 0,
 			startedAt: entity.startedAt,
 			boardId: entity.boardId?.toHexString(),
-			notes: (entity.notes ?? []).map((note) => {
-				return { ...note };
-			}),
+			notes: BoardImportJobMapper.mapNotesToDO(entity.notes),
 			failureReason: entity.failureReason,
 			plan: entity.plan,
 			checkpoints: (entity.checkpoints ?? []).map((checkpoint) => BoardImportJobMapper.mapCheckpointToDO(checkpoint)),
@@ -39,7 +37,7 @@ export class BoardImportJobMapper {
 			attempts: domainObject.attempts,
 			startedAt: domainObject.startedAt,
 			boardId: domainObject.boardId ? new ObjectId(domainObject.boardId) : undefined,
-			notes: domainObject.notes.map((note) => new BoardImportNoteEmbeddable(note)),
+			notes: BoardImportJobMapper.mapNotesToEmbeddables(domainObject.planNotes),
 			failureReason: domainObject.failureReason,
 			plan: domainObject.plan,
 			checkpoints: domainObject.checkpoints.map((checkpoint) =>
@@ -54,15 +52,31 @@ export class BoardImportJobMapper {
 		const embeddable = new BoardImportCheckpointEmbeddable({
 			columnId: new ObjectId(checkpoint.columnId),
 			cardIds: checkpoint.cardIds.map((cardId) => new ObjectId(cardId)),
+			notes: BoardImportJobMapper.mapNotesToEmbeddables(checkpoint.notes),
 		});
 
 		return embeddable;
+	}
+
+	public static mapNotesToEmbeddables(notes: BoardImportNote[]): BoardImportNoteEmbeddable[] {
+		const embeddables = notes.map((note) => new BoardImportNoteEmbeddable(note));
+
+		return embeddables;
+	}
+
+	private static mapNotesToDO(notes: BoardImportNoteEmbeddable[] = []): BoardImportNote[] {
+		const domainNotes = notes.map((note) => {
+			return { ...note };
+		});
+
+		return domainNotes;
 	}
 
 	private static mapCheckpointToDO(checkpoint: BoardImportCheckpointEmbeddable): BoardImportCheckpoint {
 		const domainCheckpoint: BoardImportCheckpoint = {
 			columnId: checkpoint.columnId.toHexString(),
 			cardIds: checkpoint.cardIds.map((cardId) => cardId.toHexString()),
+			notes: BoardImportJobMapper.mapNotesToDO(checkpoint.notes),
 		};
 
 		return domainCheckpoint;

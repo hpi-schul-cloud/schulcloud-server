@@ -97,6 +97,10 @@ export class BoardImportPlannerService {
 			return [{ type: PlannedElementType.TEXT, html: element.html }];
 		}
 
+		if (element.type === IntermediateElementType.VIDEO_CONFERENCE) {
+			return [{ type: PlannedElementType.VIDEO_CONFERENCE, title: place.cardTitle }];
+		}
+
 		// The switch of the instance for the link element is not checked. The client shows no link element when it is off.
 		const url = element.type === IntermediateElementType.LINK ? this.toLinkUrl(element.url) : undefined;
 		if (url !== undefined) {

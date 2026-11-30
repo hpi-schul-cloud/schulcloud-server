@@ -71,7 +71,7 @@ export class BoardImportJob extends DomainObject<BoardImportJobProps> {
 		return this.props.boardId;
 	}
 
-	get notes(): BoardImportNote[] {
+	get planNotes(): BoardImportNote[] {
 		return this.props.notes;
 	}
 
@@ -85,6 +85,14 @@ export class BoardImportJob extends DomainObject<BoardImportJobProps> {
 
 	get checkpoints(): BoardImportCheckpoint[] {
 		return this.props.checkpoints;
+	}
+
+	// The notes of the plan, then the notes of the exporter in the order of the plan.
+	public getAllNotes(): BoardImportNote[] {
+		const exporterNotes = this.props.checkpoints.flatMap((checkpoint) => checkpoint.notes);
+		const notes = [...this.props.notes, ...exporterNotes];
+
+		return notes;
 	}
 
 	public getProgress(): BoardImportProgress | undefined {

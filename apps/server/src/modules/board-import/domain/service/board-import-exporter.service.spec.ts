@@ -1,6 +1,7 @@
 import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { ObjectId } from '@mikro-orm/mongodb';
 import {
+	BoardFeature,
 	type BoardResponse,
 	BoardsClientAdapter,
 	CardClientAdapter,
@@ -17,7 +18,7 @@ import { axiosErrorFactory } from '@testing/factory/axios-error.factory';
 import { axiosResponseFactory } from '@testing/factory/axios-response.factory';
 import { boardImportJobFactory, boardPlanFactory } from '../../testing';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
-import { BoardImportTargetType, PlannedElementType } from '../type';
+import { type BoardImportNote, BoardImportNoteType, BoardImportTargetType, PlannedElementType } from '../type';
 import { BoardImportExporterService } from './board-import-exporter.service';
 import { BoardImportLinkPreviewService } from './board-import-link-preview.service';
 import { type BoardImportUserSession } from './board-import-user-session';
@@ -228,9 +229,9 @@ describe(BoardImportExporterService.name, () => {
 					[job.id, job.attempts, secondColumn.id],
 				]);
 				expect(repo.addCardCheckpoint.mock.calls).toEqual([
-					[job.id, job.attempts, 0, card1.id],
-					[job.id, job.attempts, 0, card2.id],
-					[job.id, job.attempts, 1, card3.id],
+					[job.id, job.attempts, 0, card1.id, []],
+					[job.id, job.attempts, 0, card2.id, []],
+					[job.id, job.attempts, 1, card3.id, []],
 				]);
 			});
 
@@ -373,7 +374,7 @@ describe(BoardImportExporterService.name, () => {
 
 				await service.export(job, session, planWithLink);
 
-				expect(repo.addCardCheckpoint).toHaveBeenCalledWith(job.id, job.attempts, 0, card.id);
+				expect(repo.addCardCheckpoint).toHaveBeenCalledWith(job.id, job.attempts, 0, card.id, []);
 			});
 		});
 
@@ -444,6 +445,201 @@ describe(BoardImportExporterService.name, () => {
 			});
 		});
 
+		describe('when cards of the plan have a video conference', () => {
+			const cardTitle = 'Card';
+			const planWithVideoConference = boardPlanFactory.build({
+				columns: [
+					{
+						title: 'Column',
+						cards: [
+							{
+								title: cardTitle,
+								elements: [
+									{ type: PlannedElementType.VIDEO_CONFERENCE, title: cardTitle },
+									{ type: PlannedElementType.TEXT, html: text1 },
+								],
+							},
+							{ title: '', elements: [{ type: PlannedElementType.VIDEO_CONFERENCE, title: '' }] },
+						],
+					},
+				],
+			});
+
+			const availableBoardProps = {
+				features: [BoardFeature.VIDEOCONFERENCE],
+				allowedOperations: { manageVideoConference: true },
+			};
+
+			const buildNotes = (type: BoardImportNoteType): BoardImportNote[] => {
+				const elementType = PlannedElementType.VIDEO_CONFERENCE;
+				const notes: BoardImportNote[] = [
+					{ type, sectionTitle: 'Column', cardTitle, elementType },
+					{ type, sectionTitle: 'Column', cardTitle: '', elementType },
+				];
+
+				return notes;
+			};
+
+			describe('when the board has the video conference and the user can manage it', () => {
+				const setup = () => {
+					const { token, session } = setupSession();
+					const job = boardImportJobFactory.build();
+					const boardId = newId();
+					const board = createMock<BoardResponse>(availableBoardProps);
+					const column = buildColumn();
+					const card1 = buildCard(undefined, [newId(), newId()]);
+					const card2 = buildCard(undefined, [newId()]);
+					const [videoConferenceElement, textElement] = card1.elements;
+					const videoConferenceParams = {
+						data: { type: ContentElementType.VIDEO_CONFERENCE, content: { title: cardTitle } },
+					};
+					const [note1, note2] = buildNotes(BoardImportNoteType.ELEMENT_SIMPLIFIED);
+
+					boardsClient.createBoard.mockResolvedValueOnce({ id: boardId });
+					boardsClient.getBoardSkeletonById.mockResolvedValueOnce(board);
+					boardsClient.createBoardColumn.mockResolvedValueOnce(column);
+					columnClient.createCard.mockResolvedValueOnce(card1).mockResolvedValueOnce(card2);
+
+					return {
+						token,
+						session,
+						job,
+						boardId,
+						column,
+						card1,
+						card2,
+						videoConferenceElement,
+						textElement,
+						videoConferenceParams,
+						note1,
+						note2,
+					};
+				};
+
+				it('should read the board one time', async () => {
+					const { token, session, job, boardId } = setup();
+
+					await service.export(job, session, planWithVideoConference);
+
+					expect(boardsClient.getBoardSkeletonById.mock.calls).toEqual([[token, boardId]]);
+				});
+
+				it('should create the cards with an empty video conference element', async () => {
+					const { token, session, job, column } = setup();
+
+					await service.export(job, session, planWithVideoConference);
+
+					expect(columnClient.createCard.mock.calls).toEqual([
+						[
+							token,
+							column.id,
+							{ requiredEmptyElements: [ContentElementType.VIDEO_CONFERENCE, ContentElementType.RICH_TEXT] },
+						],
+						[token, column.id, { requiredEmptyElements: [ContentElementType.VIDEO_CONFERENCE] }],
+					]);
+				});
+
+				it('should write only a title that is not empty into the video conference element', async () => {
+					const { token, session, job, videoConferenceElement, textElement, videoConferenceParams } = setup();
+
+					await service.export(job, session, planWithVideoConference);
+
+					expect(cardClient.updateCardElement.mock.calls).toEqual([
+						[token, videoConferenceElement.id, videoConferenceParams],
+						[token, textElement.id, textParams(text1)],
+					]);
+				});
+
+				it('should store a note about the simplified element with the checkpoint of each card', async () => {
+					const { session, job, card1, card2, note1, note2 } = setup();
+
+					await service.export(job, session, planWithVideoConference);
+
+					expect(repo.addCardCheckpoint.mock.calls).toEqual([
+						[job.id, job.attempts, 0, card1.id, [note1]],
+						[job.id, job.attempts, 0, card2.id, [note2]],
+					]);
+				});
+			});
+
+			describe.each([
+				['the board has no video conference', { ...availableBoardProps, features: [] }],
+				[
+					'the user must not manage the video conference',
+					{ ...availableBoardProps, allowedOperations: { manageVideoConference: false } },
+				],
+				['the board gives no allowed operations', { features: availableBoardProps.features }],
+			])('when %s', (_description, boardProps) => {
+				const setup = () => {
+					const { token, session } = setupSession();
+					const job = boardImportJobFactory.build();
+					const column = buildColumn();
+					const card1 = buildCard(undefined, [newId()]);
+					const card2 = buildCard(undefined, []);
+					const [note1, note2] = buildNotes(BoardImportNoteType.ELEMENT_LEFT_OUT);
+
+					boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+					boardsClient.getBoardSkeletonById.mockResolvedValueOnce(createMock<BoardResponse>(boardProps));
+					boardsClient.createBoardColumn.mockResolvedValueOnce(column);
+					columnClient.createCard.mockResolvedValueOnce(card1).mockResolvedValueOnce(card2);
+
+					return { token, session, job, column, card1, card2, note1, note2 };
+				};
+
+				it('should create the cards without a video conference element', async () => {
+					const { token, session, job, column, card1 } = setup();
+
+					await service.export(job, session, planWithVideoConference);
+
+					expect(columnClient.createCard.mock.calls).toEqual([
+						[token, column.id, { requiredEmptyElements: [ContentElementType.RICH_TEXT] }],
+						[token, column.id, { requiredEmptyElements: [] }],
+					]);
+					expect(cardClient.updateCardElement.mock.calls).toEqual([[token, card1.elements[0].id, textParams(text1)]]);
+				});
+
+				it('should store a note about the element that is left out with the checkpoint of each card', async () => {
+					const { session, job, card1, card2, note1, note2 } = setup();
+
+					await service.export(job, session, planWithVideoConference);
+
+					expect(repo.addCardCheckpoint.mock.calls).toEqual([
+						[job.id, job.attempts, 0, card1.id, [note1]],
+						[job.id, job.attempts, 0, card2.id, [note2]],
+					]);
+				});
+			});
+
+			describe('when the job has a board already', () => {
+				const setup = () => {
+					const { token, session } = setupSession();
+					const boardId = newId();
+					const job = boardImportJobFactory.build({
+						boardId,
+						checkpoints: [{ columnId: newId(), cardIds: [newId()], notes: [] }],
+					});
+					const board = createMock<BoardResponse>(availableBoardProps);
+					const card = buildCard(undefined, [newId()]);
+
+					boardsClient.getBoardSkeletonById.mockResolvedValueOnce(board);
+					columnClient.createCard.mockResolvedValueOnce(card);
+
+					return { token, session, job, boardId };
+				};
+
+				it('should use the board that it read for the check of the board', async () => {
+					const { token, session, job, boardId } = setup();
+
+					await service.export(job, session, planWithVideoConference);
+
+					expect(boardsClient.getBoardSkeletonById.mock.calls).toEqual([[token, boardId]]);
+					expect(columnClient.createCard).toHaveBeenCalledWith(token, expect.anything(), {
+						requiredEmptyElements: [ContentElementType.VIDEO_CONFERENCE],
+					});
+				});
+			});
+		});
+
 		describe('when the plan has no columns', () => {
 			const setup = () => {
 				const { session } = setupSession();
@@ -472,7 +668,7 @@ describe(BoardImportExporterService.name, () => {
 				const firstColumnId = newId();
 				const job = boardImportJobFactory.build({
 					boardId,
-					checkpoints: [{ columnId: firstColumnId, cardIds: [newId()] }],
+					checkpoints: [{ columnId: firstColumnId, cardIds: [newId()], notes: [] }],
 				});
 				const card2 = buildCard(undefined, []);
 				const secondColumn = buildColumn();
@@ -529,8 +725,8 @@ describe(BoardImportExporterService.name, () => {
 				await service.export(job, session, plan);
 
 				expect(repo.addCardCheckpoint.mock.calls).toEqual([
-					[job.id, job.attempts, 0, card2.id],
-					[job.id, job.attempts, 1, card3.id],
+					[job.id, job.attempts, 0, card2.id, []],
+					[job.id, job.attempts, 1, card3.id, []],
 				]);
 				expect(repo.addColumnCheckpoint.mock.calls).toEqual([[job.id, job.attempts, secondColumn.id]]);
 			});
@@ -542,7 +738,7 @@ describe(BoardImportExporterService.name, () => {
 				const boardId = newId();
 				const job = boardImportJobFactory.build({
 					boardId,
-					checkpoints: [{ columnId: newId(), cardIds: [newId(), newId()] }],
+					checkpoints: [{ columnId: newId(), cardIds: [newId(), newId()], notes: [] }],
 				});
 				const secondColumn = buildColumn();
 				const card3 = buildCard(undefined, [newId()]);
@@ -572,8 +768,8 @@ describe(BoardImportExporterService.name, () => {
 				const job = boardImportJobFactory.build({
 					boardId: newId(),
 					checkpoints: [
-						{ columnId: newId(), cardIds: [newId(), newId()] },
-						{ columnId: newId(), cardIds: [newId()] },
+						{ columnId: newId(), cardIds: [newId(), newId()], notes: [] },
+						{ columnId: newId(), cardIds: [newId()], notes: [] },
 					],
 				});
 
@@ -603,7 +799,7 @@ describe(BoardImportExporterService.name, () => {
 				const { session } = setupSession();
 				const job = boardImportJobFactory.build({
 					boardId: newId(),
-					checkpoints: [{ columnId: newId(), cardIds: [newId(), newId()] }],
+					checkpoints: [{ columnId: newId(), cardIds: [newId(), newId()], notes: [] }],
 				});
 				const boardId = newId();
 				const error = axiosErrorFactory.build({
