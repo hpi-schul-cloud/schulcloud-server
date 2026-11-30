@@ -111,12 +111,11 @@ const parseStyle = (style: string | undefined): Map<string, string> => {
 class TextPreparation {
 	public hasLostFormatting = false;
 
-	constructor(private readonly $: CheerioAPI) {}
+	constructor(private readonly document: CheerioAPI) {}
 
 	public prepare(): void {
-		const { $ } = this;
-		$(IGNORED_ELEMENTS.join(',')).remove();
-		$('figure').contents().unwrap();
+		this.document(IGNORED_ELEMENTS.join(',')).remove();
+		this.document('figure').contents().unwrap();
 		for (const pre of this.findElements('pre')) {
 			this.keepLinesOfCode(pre);
 		}
@@ -128,17 +127,17 @@ class TextPreparation {
 		for (const container of this.findElements(INLINE_CONTAINERS.join(',')).reverse()) {
 			if (container.children.some((child) => isBlock(child))) {
 				this.wrapInlineContent(container, HEADINGS.includes(container.name) ? container.name : PARAGRAPH);
-				$(container).replaceWith($(container).contents());
+				this.document(container).replaceWith(this.document(container).contents());
 			}
 		}
-		for (const parent of [...this.findElements('blockquote'), ...$.root().toArray()]) {
+		for (const parent of [...this.findElements('blockquote'), ...this.document.root().toArray()]) {
 			this.wrapInlineContent(parent, PARAGRAPH);
 		}
-		$('table').wrap('<figure class="table"></figure>');
+		this.document('table').wrap('<figure class="table"></figure>');
 	}
 
 	private findElements(selector: string): SourceElement[] {
-		const elements = this.$(selector)
+		const elements = this.document(selector)
 			.toArray()
 			.filter((node) => isElement(node));
 
@@ -147,28 +146,27 @@ class TextPreparation {
 
 	// HTML outside of pre collapses spaces and line breaks, so they become tags and spaces that do not break.
 	private keepLinesOfCode(pre: SourceElement): void {
-		const { $ } = this;
-		const textNodes = $(pre)
+		const textNodes = this.document(pre)
 			.find('*')
 			.addBack()
 			.contents()
 			.toArray()
 			.filter((node) => node.nodeType === 3);
 		for (const textNode of textNodes) {
-			const lines = $(textNode)
+			const lines = this.document(textNode)
 				.text()
 				.split(/\r?\n/)
 				.map((line) =>
 					line.replaceAll('\t', '    ').replace(INDENTATION, (spaces) => NO_BREAK_SPACE.repeat(spaces.length))
 				);
-			$(textNode).replaceWith(lines.map((line) => encode(line)).join('<br>'));
+			this.document(textNode).replaceWith(lines.map((line) => encode(line)).join('<br>'));
 		}
 	}
 
 	// Puts the formats of the tag, the attributes and the inline style around the content, as tags of the editor.
 	private convertFormats(element: SourceElement): void {
 		const { name, attribs } = element;
-		const $element = this.$(element);
+		const selection = this.document(element);
 		if (name === 'a') {
 			this.convertLink(element);
 		}
@@ -212,24 +210,24 @@ class TextPreparation {
 			LOST_ALIGNMENTS.has(style.get('text-align') ?? '') ||
 			LOST_STYLES.some((lostStyle) => style.has(lostStyle));
 
-		$element.removeAttr('style');
+		selection.removeAttr('style');
 		if (element.children.length > 0) {
 			for (const wrapper of wrappers.reverse()) {
-				$element.wrapInner(wrapper);
+				selection.wrapInner(wrapper);
 			}
 		}
 		if (name === 'span') {
-			$element.replaceWith($element.contents());
+			selection.replaceWith(selection.contents());
 		}
 	}
 
 	private convertLink(link: SourceElement): void {
-		const $link = this.$(link);
+		const selection = this.document(link);
 		const href = toSafeLinkUrl(link.attribs.href ?? '');
 		if (href === undefined) {
-			$link.replaceWith($link.contents());
+			selection.replaceWith(selection.contents());
 		} else {
-			$link.attr({ href, target: '_blank', rel: 'noopener noreferrer' });
+			selection.attr({ href, target: '_blank', rel: 'noopener noreferrer' });
 		}
 	}
 
@@ -242,17 +240,16 @@ class TextPreparation {
 
 	// Puts each sequence of inline content that is next to a block into a block of its own.
 	private wrapInlineContent(parent: SourceParent | SourceElement, wrapper: string): void {
-		const { $ } = this;
 		let inlineNodes: SourceNode[] = [];
 		const wrap = (): void => {
 			// A browser does not show a line break at the end of a block.
 			while (isLineBreak(inlineNodes.at(-1))) {
-				$(inlineNodes.pop()).remove();
+				this.document(inlineNodes.pop()).remove();
 			}
 			if (inlineNodes.some((node) => hasContent(node))) {
-				$(inlineNodes).wrapAll(`<${wrapper}>`);
+				this.document(inlineNodes).wrapAll(`<${wrapper}>`);
 			} else {
-				$(inlineNodes).remove();
+				this.document(inlineNodes).remove();
 			}
 			inlineNodes = [];
 		};
@@ -270,8 +267,8 @@ class TextPreparation {
 
 // The editor has two heading levels. The highest level of the source becomes the first one, each other level
 // becomes the second one.
-const mapHeadingTags = ($: CheerioAPI): Record<string, string> => {
-	const sourceTags = HEADINGS.filter((heading) => $(heading).length > 0);
+const mapHeadingTags = (document: CheerioAPI): Record<string, string> => {
+	const sourceTags = HEADINGS.filter((heading) => document(heading).length > 0);
 	const tags: Record<string, string> = {};
 	for (const [index, tag] of sourceTags.entries()) {
 		tags[tag] = index === 0 ? EDITOR_FIRST_HEADING : EDITOR_NEXT_HEADING;
@@ -283,18 +280,18 @@ const mapHeadingTags = ($: CheerioAPI): Record<string, string> => {
 // Converts the HTML of a source to the HTML that the text element of a board keeps. The result contains only the
 // tags and attributes that the editor of the client writes. The text itself stays complete.
 export const convertBoardImportText = (sourceHtml: string): ConvertedText => {
-	const $ = load(sourceHtml, null, false);
-	const preparation = new TextPreparation($);
+	const document = load(sourceHtml, null, false);
+	const preparation = new TextPreparation(document);
 	preparation.prepare();
-	const headingTags = mapHeadingTags($);
+	const headingTags = mapHeadingTags(document);
 
-	const html = sanitizeHtml($.html(), {
+	const html = sanitizeHtml(document.html(), {
 		allowedTags: EDITOR_TAGS,
 		allowedAttributes: { a: ['href', 'target', 'rel'], figure: ['class'], span: ['style'] },
 		transformTags: { ...EDITOR_TAG_OF_SOURCE_TAG, ...headingTags },
 	});
 	const convertedText: ConvertedText = {
-		html: $.root().text().trim() === '' ? '' : html,
+		html: document.root().text().trim() === '' ? '' : html,
 		hasLostFormatting: preparation.hasLostFormatting || Object.keys(headingTags).length > 2,
 	};
 
