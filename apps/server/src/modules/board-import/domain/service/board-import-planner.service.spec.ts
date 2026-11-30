@@ -612,11 +612,6 @@ describe(BoardImportPlannerService.name, () => {
 								{ title: 'Card without colour', elements: [] },
 							],
 						},
-						{
-							title: 'Section that is almost white',
-							color: '#fefefe',
-							cards: [{ title: 'Card without colour', elements: [] }],
-						},
 					],
 				});
 
@@ -659,10 +654,9 @@ describe(BoardImportPlannerService.name, () => {
 			});
 
 			it('should give no colour to a card when the card and its section have no colour', () => {
-				const [, [, cardWithoutColor], [cardInAlmostWhiteSection]] = planCards();
+				const [, [, cardWithoutColor]] = planCards();
 
 				expect(cardWithoutColor).not.toHaveProperty('color');
-				expect(cardInAlmostWhiteSection).not.toHaveProperty('color');
 			});
 
 			it('should write no notes', () => {

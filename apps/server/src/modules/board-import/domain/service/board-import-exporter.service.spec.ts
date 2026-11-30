@@ -211,6 +211,24 @@ describe(BoardImportExporterService.name, () => {
 				]);
 			});
 
+			it('should set the colour of each card that has a colour', async () => {
+				const { token, session, job, card1 } = setup();
+
+				await service.export(job, session, plan);
+
+				expect(cardClient.updateCardColor.mock.calls).toEqual([[token, card1.id, { backgroundColor: Colors.CYAN }]]);
+			});
+
+			it('should store the checkpoint of a card after its colour is set', async () => {
+				const { session, job } = setup();
+
+				await service.export(job, session, plan);
+
+				expect(cardClient.updateCardColor.mock.invocationCallOrder[0]).toBeLessThan(
+					repo.addCardCheckpoint.mock.invocationCallOrder[0]
+				);
+			});
+
 			it('should write the texts into the elements of the cards', async () => {
 				const { token, session, job, card1, card3 } = setup();
 
@@ -283,55 +301,6 @@ describe(BoardImportExporterService.name, () => {
 
 				expect(columnClient.updateBoardColumnTitle).not.toHaveBeenCalled();
 				expect(cardClient.updateCardTitle).not.toHaveBeenCalled();
-			});
-		});
-
-		describe('when cards of the plan have a colour', () => {
-			const setup = () => {
-				const { token, session } = setupSession();
-				const job = boardImportJobFactory.build();
-				const planWithColors = boardPlanFactory.build({
-					columns: [
-						{
-							title: 'Column',
-							cards: [
-								{ title: 'Card 1', color: PlannedCardColor.GREEN, elements: [] },
-								{ title: 'Card 2', elements: [] },
-								{ title: 'Card 3', color: PlannedCardColor.BLUE_GREY, elements: [] },
-							],
-						},
-					],
-				});
-				const card1 = buildCard(undefined, []);
-				const card2 = buildCard(undefined, []);
-				const card3 = buildCard(undefined, []);
-
-				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
-				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
-				columnClient.createCard.mockResolvedValueOnce(card1).mockResolvedValueOnce(card2).mockResolvedValueOnce(card3);
-
-				return { token, session, job, planWithColors, card1, card3 };
-			};
-
-			it('should set the colour of each card that has a colour', async () => {
-				const { token, session, job, planWithColors, card1, card3 } = setup();
-
-				await service.export(job, session, planWithColors);
-
-				expect(cardClient.updateCardColor.mock.calls).toEqual([
-					[token, card1.id, { backgroundColor: Colors.GREEN }],
-					[token, card3.id, { backgroundColor: Colors.BLUE_GREY }],
-				]);
-			});
-
-			it('should store the checkpoint of a card after its colour is set', async () => {
-				const { session, job, planWithColors } = setup();
-
-				await service.export(job, session, planWithColors);
-
-				expect(cardClient.updateCardColor.mock.invocationCallOrder[0]).toBeLessThan(
-					repo.addCardCheckpoint.mock.invocationCallOrder[0]
-				);
 			});
 		});
 

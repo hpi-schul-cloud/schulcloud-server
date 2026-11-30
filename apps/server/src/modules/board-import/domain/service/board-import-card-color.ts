@@ -152,7 +152,6 @@ const isAlmostWhite = (color: RgbColor): boolean => {
 	return isAlmostWhite;
 };
 
-// Gives the card colour that is nearest to the colour of the source, or undefined for a card without colour.
 export const toCardColor = (sourceColor: RgbColor): PlannedCardColor | undefined => {
 	if (sourceColor.alpha === 0 || isAlmostWhite(sourceColor)) {
 		return undefined;

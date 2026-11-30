@@ -60,7 +60,6 @@ export enum PlannedCardColor {
 
 export interface PlannedCard {
 	title: string;
-	// A card without colour has no value.
 	color?: PlannedCardColor;
 	elements: PlannedElement[];
 }
