@@ -8,6 +8,8 @@ Accepted (2026-11-24)
 
 [0013](0013-checked-requests-to-the-sources.md) adds errors of the source requests that set a job to `failed` in each attempt (2026-11-27).
 
+[0015](0015-two-models-between-source-and-board.md) adds boards with a structure that the source module cannot map. They set a job to `failed` in each attempt (2026-11-27).
+
 ## Context
 
 A job that the broker delivers again must not run without end. The import uses no delayed queues and no dead-letter queues (see [0002](0002-asynchronous-import-through-rabbitmq.md)).
