@@ -516,6 +516,50 @@ describe(FilesStorageClientAdapter.name, () => {
 		});
 	});
 
+	describe('uploadFromUrl', () => {
+		describe('when the file storage loads the file', () => {
+			const setup = () => {
+				const jwt = faker.internet.jwt();
+				const storageLocationId = faker.string.uuid();
+				const storageLocation = StorageLocation.SCHOOL;
+				const parentId = faker.string.uuid();
+				const parentType = FileRecordParentType.BOARDNODES;
+				const fileUrlParams = { url: faker.internet.url(), fileName: faker.system.fileName() };
+				const timeoutMs = faker.number.int({ min: 1000, max: 30000 });
+
+				const fileRecord = fileRecordResponseFactory.build();
+				fileApiMock.uploadFromUrl.mockResolvedValueOnce(axiosResponseFactory.build({ data: fileRecord }));
+
+				return { jwt, storageLocationId, storageLocation, parentId, parentType, fileUrlParams, timeoutMs, fileRecord };
+			};
+
+			it('should delegate to FileApi', async () => {
+				const { jwt, storageLocationId, storageLocation, parentId, parentType, fileUrlParams, timeoutMs, fileRecord } =
+					setup();
+
+				const result = await filesStorageClientAdapter.uploadFromUrl(
+					jwt,
+					storageLocationId,
+					storageLocation,
+					parentId,
+					parentType,
+					fileUrlParams,
+					timeoutMs
+				);
+
+				expect(fileApiMock.uploadFromUrl).toHaveBeenCalledWith(
+					storageLocationId,
+					storageLocation,
+					parentId,
+					parentType,
+					fileUrlParams,
+					{ ...AdapterUtils.createAxiosConfigForJwt(jwt), timeout: timeoutMs }
+				);
+				expect(result).toStrictEqual(fileRecord);
+			});
+		});
+	});
+
 	describe('deleteFile', () => {
 		describe('when deleting a file', () => {
 			const setup = () => {
