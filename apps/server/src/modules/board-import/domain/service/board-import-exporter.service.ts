@@ -180,9 +180,7 @@ export class BoardImportExporterService {
 	): Promise<void> {
 		// The file storage needs the element as the parent of the file, so the file comes after the element.
 		if (plannedElement.type === PlannedElementType.FILE) {
-			const { url, name, mimeType } = plannedElement;
-
-			await this.fileTransferService.transfer({ elementId, url, name, mimeType, sourceType }, session);
+			await this.fileTransferService.transfer(elementId, plannedElement, sourceType, session);
 		}
 
 		const data = await this.buildElementData(elementId, plannedElement, session);

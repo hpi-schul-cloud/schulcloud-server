@@ -4,7 +4,8 @@ import { FileRecordParentType, FilesStorageClientAdapter, StorageLocation } from
 import { ObjectId } from '@mikro-orm/mongodb';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { Readable } from 'node:stream';
-import { type BoardImportFileTransfer, BoardImportFileTransferService } from './board-import-file-transfer.service';
+import { PlannedElementType, type PlannedFileElement } from '../type';
+import { BoardImportFileTransferService } from './board-import-file-transfer.service';
 import { BoardImportSourceHttpClientService } from './board-import-source-http-client.service';
 import { type BoardImportUserSession } from './board-import-user-session';
 
@@ -37,79 +38,64 @@ describe(BoardImportFileTransferService.name, () => {
 		jest.resetAllMocks();
 	});
 
-	const setupTransfer = (props: Partial<BoardImportFileTransfer> = {}) => {
+	const setupTransfer = () => {
 		const token = 'token';
 		const schoolId = new ObjectId().toHexString();
 		jest.spyOn(JwtPayloadVo, 'fromJwtToken').mockReturnValue(createMock<JwtPayloadVo>({ schoolId }));
-		const jobSignal = new AbortController();
-		const session = createMock<BoardImportUserSession>({ signal: jobSignal.signal });
+		const session = createMock<BoardImportUserSession>({ signal: new AbortController().signal });
 		session.call.mockImplementation((request) => request(token));
-		const transfer: BoardImportFileTransfer = {
-			elementId: new ObjectId().toHexString(),
-			url: 'https://files.source.example/attachments/1',
+		const elementId = new ObjectId().toHexString();
+		const file: PlannedFileElement = {
+			type: PlannedElementType.FILE,
+			url: 'https://files.source.example/attachments/1?signature=secret',
 			name: 'photo.jpg',
 			mimeType: 'image/jpeg',
-			sourceType: 'test-source',
-			...props,
 		};
+		const sourceType = 'test-source';
 		const data = Readable.from(['content']);
-		httpClient.requestFile.mockResolvedValueOnce(data);
 
-		return { token, schoolId, session, jobSignal, transfer, data };
+		return { token, schoolId, session, elementId, file, sourceType, data };
 	};
 
 	describe('transfer', () => {
 		describe('when the source gives the file and the file storage accepts it', () => {
 			const setup = () => {
 				const result = setupTransfer();
+				httpClient.requestFile.mockResolvedValueOnce(result.data);
 
 				return result;
 			};
 
 			it('should load the file from the source of the job', async () => {
-				const { session, transfer } = setup();
+				const { session, elementId, file, sourceType } = setup();
 
-				await service.transfer(transfer, session);
+				await service.transfer(elementId, file, sourceType, session);
 
-				expect(httpClient.requestFile).toHaveBeenCalledWith({
-					url: transfer.url,
-					sourceType: transfer.sourceType,
-					signal: session.signal,
-				});
+				expect(httpClient.requestFile).toHaveBeenCalledWith({ url: file.url, sourceType, signal: session.signal });
 			});
 
 			it('should send the stream of the source as a file of the element in the school of the user', async () => {
-				const { token, schoolId, session, transfer, data } = setup();
+				const { token, schoolId, session, elementId, file, sourceType, data } = setup();
 
-				await service.transfer(transfer, session);
+				await service.transfer(elementId, file, sourceType, session);
 
 				expect(filesStorageClient.uploadStream).toHaveBeenCalledWith(
 					token,
 					schoolId,
 					StorageLocation.SCHOOL,
-					transfer.elementId,
+					elementId,
 					FileRecordParentType.BOARDNODES,
-					{ data, name: transfer.name, mimeType: transfer.mimeType },
-					expect.any(AbortSignal)
+					{ data, name: file.name, mimeType: file.mimeType },
+					session.signal
 				);
 			});
 
 			it('should close the stream of the source', async () => {
-				const { session, transfer, data } = setup();
+				const { session, elementId, file, sourceType, data } = setup();
 
-				await service.transfer(transfer, session);
+				await service.transfer(elementId, file, sourceType, session);
 
 				expect(data.destroyed).toBe(true);
-			});
-		});
-
-		describe('when the file has no name', () => {
-			it('should send the file with a fallback name', async () => {
-				const { session, transfer } = setupTransfer({ name: '' });
-
-				await service.transfer(transfer, session);
-
-				expect(filesStorageClient.uploadStream.mock.calls[0][5].name).toEqual('file');
 			});
 		});
 
@@ -117,16 +103,15 @@ describe(BoardImportFileTransferService.name, () => {
 			const setup = () => {
 				const result = setupTransfer();
 				const error = new Error('rejected');
-				httpClient.requestFile.mockReset();
 				httpClient.requestFile.mockRejectedValueOnce(error);
 
 				return { ...result, error };
 			};
 
 			it('should pass the error and send nothing to the file storage', async () => {
-				const { session, transfer, error } = setup();
+				const { session, elementId, file, sourceType, error } = setup();
 
-				await expect(service.transfer(transfer, session)).rejects.toBe(error);
+				await expect(service.transfer(elementId, file, sourceType, session)).rejects.toBe(error);
 
 				expect(filesStorageClient.uploadStream).not.toHaveBeenCalled();
 			});
@@ -136,15 +121,16 @@ describe(BoardImportFileTransferService.name, () => {
 			const setup = () => {
 				const result = setupTransfer();
 				const error = new Error('upload failed');
+				httpClient.requestFile.mockResolvedValueOnce(result.data);
 				filesStorageClient.uploadStream.mockRejectedValueOnce(error);
 
 				return { ...result, error };
 			};
 
 			it('should pass the error and close the stream of the source', async () => {
-				const { session, transfer, data, error } = setup();
+				const { session, elementId, file, sourceType, data, error } = setup();
 
-				await expect(service.transfer(transfer, session)).rejects.toBe(error);
+				await expect(service.transfer(elementId, file, sourceType, session)).rejects.toBe(error);
 
 				expect(data.destroyed).toBe(true);
 			});
@@ -153,26 +139,23 @@ describe(BoardImportFileTransferService.name, () => {
 		describe('when the stream of the source fails during the upload', () => {
 			const setup = () => {
 				const result = setupTransfer();
-				const secretUrl = 'https://files.source.example/attachments/1?signature=secret';
-				// The upload waits for the end of the stream, as the HTTP client does.
-				filesStorageClient.uploadStream.mockImplementationOnce(
-					(_token, _schoolId, _location, _parentId, _parentType, _file, signal) =>
-						new Promise((_resolve, reject) => {
-							signal?.addEventListener('abort', () => reject(new Error('canceled')));
-							result.data.destroy(new Error(`request to ${secretUrl} failed`));
-						})
-				);
+				httpClient.requestFile.mockResolvedValueOnce(result.data);
+				filesStorageClient.uploadStream.mockImplementationOnce(() => {
+					result.data.destroy(new Error(`request to ${result.file.url} failed`));
 
-				return { ...result, secretUrl };
+					return Promise.reject(new Error('canceled'));
+				});
+
+				return result;
 			};
 
-			it('should stop the upload and reject with an error that does not contain the address', async () => {
-				const { session, transfer, secretUrl } = setup();
+			it('should reject with an error that does not contain the address of the file', async () => {
+				const { session, elementId, file, sourceType } = setup();
 
-				const result = service.transfer(transfer, session);
+				const result = service.transfer(elementId, file, sourceType, session);
 
 				await expect(result).rejects.toThrow('File of the source not loaded');
-				await expect(result).rejects.not.toThrow(secretUrl);
+				await expect(result).rejects.not.toThrow(file.url);
 			});
 		});
 
@@ -180,7 +163,7 @@ describe(BoardImportFileTransferService.name, () => {
 			const setup = () => {
 				const result = setupTransfer();
 				const secondData = Readable.from(['content']);
-				httpClient.requestFile.mockResolvedValueOnce(secondData);
+				httpClient.requestFile.mockResolvedValueOnce(result.data).mockResolvedValueOnce(secondData);
 				result.session.call.mockImplementation(async (request) => {
 					await request('first-token').catch(() => undefined);
 					const response = await request('second-token');
@@ -193,33 +176,11 @@ describe(BoardImportFileTransferService.name, () => {
 			};
 
 			it('should load the file from the source again for the second upload', async () => {
-				const { session, transfer, data, secondData } = setup();
+				const { session, elementId, file, sourceType, data, secondData } = setup();
 
-				await service.transfer(transfer, session);
+				await service.transfer(elementId, file, sourceType, session);
 
 				expect(filesStorageClient.uploadStream.mock.calls.map((call) => call[5].data)).toEqual([data, secondData]);
-			});
-		});
-
-		describe('when the signal of the job aborts during the upload', () => {
-			const setup = () => {
-				const result = setupTransfer();
-				const error = new Error('canceled');
-				filesStorageClient.uploadStream.mockImplementationOnce(
-					(_token, _schoolId, _location, _parentId, _parentType, _file, signal) =>
-						new Promise((_resolve, reject) => {
-							signal?.addEventListener('abort', () => reject(error));
-							result.jobSignal.abort();
-						})
-				);
-
-				return { ...result, error };
-			};
-
-			it('should stop the upload and pass its error', async () => {
-				const { session, transfer, error } = setup();
-
-				await expect(service.transfer(transfer, session)).rejects.toBe(error);
 			});
 		});
 	});

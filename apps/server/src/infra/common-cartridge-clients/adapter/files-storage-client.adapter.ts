@@ -21,6 +21,8 @@ import {
 import { GenericFileStorageLoggable } from '../loggables';
 import { AdapterUtils } from './adapter.utils';
 
+const FILE_NAME_FALLBACK = 'file';
+
 @Injectable()
 export class FilesStorageClientAdapter {
 	constructor(
@@ -196,7 +198,8 @@ export class FilesStorageClientAdapter {
 		}
 	}
 
-	// Sends the file as a stream and does not keep it in memory. Rejects when the upload fails.
+	// Sends the file as a stream and does not keep it in memory. Rejects when the upload fails, also when the stream
+	// of the file fails.
 	public async uploadStream(
 		jwt: string,
 		storageLocationId: string,
@@ -207,7 +210,13 @@ export class FilesStorageClientAdapter {
 		signal?: AbortSignal
 	): Promise<FileRecordResponse> {
 		const formData = new FormDataReadable();
-		formData.append('file', file.data, { filename: file.name, contentType: file.mimeType });
+		// The file storage takes a file part without a name as a text field.
+		const filename = file.name === '' ? FILE_NAME_FALLBACK : file.name;
+		formData.append('file', file.data, { filename, contentType: file.mimeType });
+		// The form data does not pass on an error of the stream, so the request would wait for more data.
+		const streamFailure = new AbortController();
+		file.data.once('error', () => streamFailure.abort());
+		const signals = signal ? [signal, streamFailure.signal] : [streamFailure.signal];
 
 		const url = new URL(
 			`/api/v3/file/upload/${storageLocation}/${storageLocationId}/${parentType}/${parentId}`,
@@ -221,8 +230,7 @@ export class FilesStorageClientAdapter {
 			},
 			// A redirect needs the body a second time, so axios would keep the body in memory.
 			maxRedirects: 0,
-			maxBodyLength: Infinity,
-			signal,
+			signal: AbortSignal.any(signals),
 		});
 		const response = await lastValueFrom(observable);
 

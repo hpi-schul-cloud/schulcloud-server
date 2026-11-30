@@ -18,7 +18,13 @@ import { axiosErrorFactory } from '@testing/factory/axios-error.factory';
 import { axiosResponseFactory } from '@testing/factory/axios-response.factory';
 import { boardImportJobFactory, boardPlanFactory } from '../../testing';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
-import { type BoardImportNote, BoardImportNoteType, BoardImportTargetType, PlannedElementType } from '../type';
+import {
+	type BoardImportNote,
+	BoardImportNoteType,
+	BoardImportTargetType,
+	PlannedElementType,
+	type PlannedFileElement,
+} from '../type';
 import { BoardImportExporterService } from './board-import-exporter.service';
 import { BoardImportFileTransferService } from './board-import-file-transfer.service';
 import { BoardImportLinkPreviewService } from './board-import-link-preview.service';
@@ -422,8 +428,14 @@ describe(BoardImportExporterService.name, () => {
 			const setup = () => {
 				const { token, session } = setupSession();
 				const job = boardImportJobFactory.build();
-				const namedFile = { url: 'https://files.example/1', name: 'photo.jpg', mimeType: 'image/jpeg' };
-				const fileWithoutName = { url: 'https://files.example/2', name: '' };
+				const type = PlannedElementType.FILE;
+				const namedFile: PlannedFileElement = {
+					type,
+					url: 'https://files.example/1',
+					name: 'photo.jpg',
+					mimeType: 'image/jpeg',
+				};
+				const fileWithoutName: PlannedFileElement = { type, url: 'https://files.example/2', name: '' };
 				const planWithFiles = boardPlanFactory.build({
 					columns: [
 						{
@@ -431,10 +443,7 @@ describe(BoardImportExporterService.name, () => {
 							cards: [
 								{
 									title: 'Card',
-									elements: [
-										{ type: PlannedElementType.FILE, ...namedFile },
-										{ type: PlannedElementType.FILE, ...fileWithoutName },
-									],
+									elements: [namedFile, fileWithoutName],
 								},
 							],
 						},
@@ -445,8 +454,8 @@ describe(BoardImportExporterService.name, () => {
 				const [namedElement, elementWithoutName] = card.elements;
 				const sourceType = job.source.type;
 				const expectedTransfers = [
-					[{ elementId: namedElement.id, ...namedFile, sourceType }, session],
-					[{ elementId: elementWithoutName.id, ...fileWithoutName, mimeType: undefined, sourceType }, session],
+					[namedElement.id, namedFile, sourceType, session],
+					[elementWithoutName.id, fileWithoutName, sourceType, session],
 				];
 				const captionParams = {
 					data: { type: ContentElementType.FILE, content: { caption: namedFile.name, alternativeText: '' } },

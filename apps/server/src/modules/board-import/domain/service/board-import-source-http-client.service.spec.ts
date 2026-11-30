@@ -550,6 +550,7 @@ describe(BoardImportSourceHttpClientService.name, () => {
 				expect(getSentConfig(0)).toEqual({
 					method: 'GET',
 					url: request.url,
+					headers: {},
 					httpsAgent: expect.any(RequestFilteringHttpsAgent),
 					maxRedirects: 0,
 					proxy: false,
