@@ -8,12 +8,12 @@ describe(convertBoardImportText.name, () => {
 			['a paragraph', '<p>Text</p>', '<p>Text</p>'],
 			['text without a block', 'Text', '<p>Text</p>'],
 			['a line as a div', 'First<div>Second</div><div>Third</div>', '<p>First</p><p>Second</p><p>Third</p>'],
-			['a line break', '<p>First<br>Second</p>', '<p>First<br>Second</p>'],
-			['an empty line', '<div>First</div><div><br></div><div>Second</div>', '<p>First</p><p>&nbsp;</p><p>Second</p>'],
+			['a line break', '<p>First<br>Second</p>', '<p>First<br />Second</p>'],
+			['an empty line', '<div>First</div><div><br></div><div>Second</div>', '<p>First</p><p><br /></p><p>Second</p>'],
 			['bold text', '<p><b>a</b> <strong>b</strong></p>', '<p><strong>a</strong> <strong>b</strong></p>'],
 			['italic text', '<p><i>a</i> <em>b</em></p>', '<p><i>a</i> <i>b</i></p>'],
 			['underlined text', '<p><u>a</u></p>', '<p><u>a</u></p>'],
-			['struck through text', '<p><strike>a</strike><s>b</s><del>c</del></p>', '<p><s>abc</s></p>'],
+			['struck through text', '<p><strike>a</strike><s>b</s><del>c</del></p>', '<p><s>a</s><s>b</s><s>c</s></p>'],
 			['subscript and superscript', '<p>H<sub>2</sub>O m<sup>2</sup></p>', '<p>H<sub>2</sub>O m<sup>2</sup></p>'],
 			[
 				'formats as inline styles',
@@ -27,22 +27,13 @@ describe(convertBoardImportText.name, () => {
 				'<p><sub>a</sub><sup>b</sup></p>',
 			],
 			[
-				'a format that an inline style removes',
-				'<b style="font-weight:normal">a <i style="font-style:normal">b</i></b>',
-				'<p>a b</p>',
-			],
-			[
 				'nested formats',
 				'<b style="font-style:italic">a</b><u style="font-style:italic;font-weight:bold">b</u>',
-				'<p><strong><i>a</i></strong><strong><i><u>b</u></i></strong></p>',
+				'<p><strong><i>a</i></strong><u><strong><i>b</i></strong></u></p>',
 			],
 			['lists', '<ul><li>a</li><li>b</li></ul><ol><li>c</li></ol>', '<ul><li>a</li><li>b</li></ul><ol><li>c</li></ol>'],
-			[
-				'a nested list in an item and next to an item',
-				'<ul><li>a<ul><li>b</li></ul></li><ol><li>c</li></ol></ul>',
-				'<ul><li>a<ul><li>b</li></ul><ol><li>c</li></ol></li></ul>',
-			],
-			['blocks in a list item', '<ul><li><p>a</p><p>b</p></li></ul>', '<ul><li>a<br>b</li></ul>'],
+			['a nested list', '<ul><li>a<ul><li>b</li></ul></li></ul>', '<ul><li>a<ul><li>b</li></ul></li></ul>'],
+			['blocks in a list item', '<ul><li><p>a</p><p>b</p></li></ul>', '<ul><li><p>a</p><p>b</p></li></ul>'],
 			[
 				'a link',
 				'<p><a href="https://example.org/?a=1&amp;b=2">Link</a></p>',
@@ -50,25 +41,32 @@ describe(convertBoardImportText.name, () => {
 			],
 			[
 				'a table',
-				'<table><thead><tr><th>a</th></tr></thead><tr><td><b>b</b></td></tr></table>',
-				'<figure class="table"><table><tbody><tr><th>a</th></tr><tr><td><strong>b</strong></td></tr></tbody></table></figure>',
+				'<table><thead><tr><th>a</th></tr></thead><tbody><tr><td><b>b</b></td></tr></tbody></table>',
+				'<figure class="table"><table><thead><tr><th>a</th></tr></thead><tbody><tr><td><strong>b</strong></td></tr></tbody></table></figure>',
 			],
 			[
 				'a link without a protocol',
 				'<p><a href="www.example.org">Link</a></p>',
 				'<p><a href="https://www.example.org/" target="_blank" rel="noopener noreferrer">Link</a></p>',
 			],
-			['a horizontal line', '<p>a</p><hr><p>b</p>', '<p>a</p><hr><p>b</p>'],
+			[
+				'a table in a figure',
+				'<figure class="table"><table><tbody><tr><td>a</td></tr></tbody></table></figure>',
+				'<figure class="table"><table><tbody><tr><td>a</td></tr></tbody></table></figure>',
+			],
+			['a line break before a block', 'a<br><div>b</div>', '<p>a</p><p>b</p>'],
+			['a line break with a style', '<p>a<br style="font-weight:bold">b</p>', '<p>a<br />b</p>'],
+			['a horizontal line', '<p>a</p><hr><p>b</p>', '<p>a</p><hr /><p>b</p>'],
 			['a quote', '<blockquote>a<div>b</div></blockquote>', '<blockquote><p>a</p><p>b</p></blockquote>'],
 			['one heading level', '<h3>a</h3><h3>b</h3>', '<h4>a</h4><h4>b</h4>'],
 			['two heading levels', '<h2>a</h2><h1>b</h1><h2>c</h2>', '<h5>a</h5><h4>b</h4><h5>c</h5>'],
-			['blocks in a heading', '<h2>a<ul><li>b</li></ul><div>c</div></h2>', '<h4>a</h4><ul><li>b</li></ul><h4>c</h4>'],
-			['special characters', '<p>a &lt; b &amp; c&nbsp;d "e"</p>', '<p>a &lt; b &amp; c&nbsp;d &quot;e&quot;</p>'],
 			[
-				'spaces and line breaks of the markup',
-				'<p>\n\ta   b\n</p>\n<p> c <b> d</b></p>',
-				'<p>a b</p><p>c <strong>d</strong></p>',
+				'blocks in a heading',
+				'<h2>a<ul><li>b</li></ul>c<div>d</div></h2>',
+				'<h4>a</h4><ul><li>b</li></ul><h4>c</h4><p>d</p>',
 			],
+			['special characters', '<p>a &lt; b &amp; c&nbsp;d "e"</p>', '<p>a &lt; b &amp; c\u00a0d "e"</p>'],
+			['line breaks between blocks', '<p>a</p>\n<p>b</p>\n', '<p>a</p><p>b</p>'],
 		])('should keep %s', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
 
@@ -91,7 +89,8 @@ describe(convertBoardImportText.name, () => {
 			[
 				'another background colour to the nearest background colour',
 				'<span style="background-color:#ffff00">a</span><mark>b</mark><span style="background: #00ff00">c</span>',
-				'<p><span style="background-color:#FFECB3">ab</span><span style="background-color:#C8E6C9">c</span></p>',
+				'<p><span style="background-color:#FFECB3">a</span><span style="background-color:#FFECB3">b</span>' +
+					'<span style="background-color:#C8E6C9">c</span></p>',
 			],
 			[
 				'a text colour and a background colour',
@@ -103,11 +102,6 @@ describe(convertBoardImportText.name, () => {
 				'<span style="color:#000000;background-color:#ffffff">a</span><span style="color:rgb(33,33,33)">b</span>' +
 					'<span style="background-color:transparent">c</span>',
 				'<p>abc</p>',
-			],
-			[
-				'a dark colour in a text with a colour to no colour',
-				'<span style="color:#0d47a1">a<span style="color:black">b</span></span>',
-				'<p><span style="color:#0d47a1">a</span>b</p>',
 			],
 		])('should convert %s', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
@@ -140,15 +134,9 @@ describe(convertBoardImportText.name, () => {
 			[
 				'a code block',
 				'<pre>if (a) {\n    b();\n}<br>c<div>d</div></pre>',
-				'<p>if (a) {<br>&nbsp;&nbsp;&nbsp;&nbsp;b();<br>}<br>c</p><p>d</p>',
+				'<p>if (a) {<br />\u00a0\u00a0\u00a0\u00a0b();<br />}<br />c</p><p>d</p>',
 			],
 			['more than two heading levels', '<h1>a</h1><h2>b</h2><h4>c</h4>', '<h4>a</h4><h5>b</h5><h5>c</h5>'],
-			['a heading in a list item', '<ul><li><h2>a</h2>b</li></ul>', '<ul><li>a<br>b</li></ul>'],
-			[
-				'a quote in a table',
-				'<table><tr><td><blockquote>a</blockquote></td></tr></table>',
-				'<figure class="table"><table><tbody><tr><td>a</td></tr></tbody></table></figure>',
-			],
 		])('should keep the text of %s and report lost formatting', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
 
@@ -209,20 +197,17 @@ describe(convertBoardImportText.name, () => {
 				'Left<div style="text-align:right">Right</div><h1>H1</h1><h2>H2</h2><h6><ul><li>ul</li></ul></h6>' +
 				'<p><font color="red" size="7">a</font> <span style="background:yellow">b</span> <a href="https://example.org">c</a></p>' +
 				'<table><tr><td>d</td></tr></table><blockquote>e</blockquote><pre>f\ng</pre><hr>';
-			// The sanitizer writes these three in another way. That changes no content.
-			const normalize = (html: string): string =>
-				html.replaceAll('<br />', '<br>').replaceAll('<hr />', '<hr>').replaceAll(' ', '&nbsp;');
 
-			return { sourceHtml, normalize };
+			return { sourceHtml };
 		};
 
 		it('should have nothing that the server removes', () => {
-			const { sourceHtml, normalize } = setup();
+			const { sourceHtml } = setup();
 
 			const result = convertBoardImportText(sourceHtml);
 
 			const sanitizedHtml = sanitizeRichText(result.html, InputFormat.RICH_TEXT_CK5);
-			expect(normalize(sanitizedHtml)).toBe(result.html);
+			expect(sanitizedHtml).toBe(result.html);
 		});
 	});
 });

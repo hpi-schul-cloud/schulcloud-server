@@ -1,15 +1,9 @@
 import { type CheerioAPI, load } from 'cheerio';
-import { mapHeadingTags, type Marks, NO_MARKS, readElementMarks } from './board-import-source-formats';
-import {
-	appendLineBreak,
-	appendText,
-	collapseSpaces,
-	isLineBreak,
-	type Run,
-	serializeRuns,
-	toPreformattedLines,
-	trimRuns,
-} from './board-import-text-runs';
+import { encode } from 'html-entities';
+import sanitizeHtml from 'sanitize-html';
+import { EDITOR_FIRST_HEADING, EDITOR_NEXT_HEADING } from './board-import-editor-formats';
+import { toSafeLinkUrl } from './board-import-link-url';
+import { type EditorColor, toEditorBackgroundColor, toEditorTextColor } from './board-import-text-color';
 
 export interface ConvertedText {
 	// Empty when the source has no text.
@@ -17,282 +11,291 @@ export interface ConvertedText {
 	hasLostFormatting: boolean;
 }
 
-type SourceNode = ReturnType<ReturnType<CheerioAPI['root']>['contents']>[number];
+type SourceParent = ReturnType<CheerioAPI['root']>[number];
+type SourceNode = SourceParent['children'][number];
 type SourceElement = Extract<SourceNode, { attribs: unknown }>;
 
-interface Scope {
-	marks: Marks;
-	isPreformatted: boolean;
-}
-
-// Collects the output of one container. Without a wrapper the container holds only inline content, as a list item
-// does, and a block of the source ends with a line break.
-interface Target {
-	parts: string[];
-	runs: Run[];
-	wrapper?: string;
-}
-
 const PARAGRAPH = 'p';
-
-const HEADINGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
-const LISTS = new Set(['ul', 'ol']);
-const IGNORED_ELEMENTS = new Set(['script', 'style', 'textarea', 'option', 'template', 'noscript', 'head', 'title']);
-const BLOCK_ELEMENTS = new Set([
-	...HEADINGS,
+const HEADINGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
+const IGNORED_ELEMENTS = ['script', 'style', 'textarea', 'option', 'template', 'noscript', 'head', 'title'];
+// Blocks without a format of their own. Each one becomes a paragraph.
+const PLAIN_BLOCKS = [
 	'address',
 	'article',
 	'aside',
-	'blockquote',
-	'caption',
 	'center',
-	'dd',
 	'details',
 	'div',
-	'dl',
-	'dt',
-	'fieldset',
 	'figcaption',
-	'figure',
 	'footer',
 	'form',
 	'header',
-	'hr',
-	'li',
 	'main',
 	'nav',
-	'p',
+	'pre',
 	'section',
 	'summary',
+];
+const BLOCKS = new Set([...HEADINGS, ...PLAIN_BLOCKS, 'blockquote', 'figure', 'hr', 'ol', 'p', 'table', 'ul']);
+// The editor gives these blocks only inline content. A block in them moves one level up.
+const INLINE_CONTAINERS = [...HEADINGS, ...PLAIN_BLOCKS, 'p'];
+const LOST_ELEMENTS = new Set(['big', 'center', 'code', 'kbd', 'pre', 'samp', 'small', 'tt']);
+const LOST_ALIGNMENTS = new Set(['center', 'end', 'justify', 'right']);
+const LOST_STYLES = ['font-family', 'font-size'];
+const BOLD_FONT_WEIGHT = 600;
+const MARK_COLOR = '#ffff00';
+const INDENTATION = /(^ +)|( {2,})/g;
+const NO_BREAK_SPACE = ' ';
+
+const EDITOR_TAGS = [
+	EDITOR_FIRST_HEADING,
+	EDITOR_NEXT_HEADING,
+	'a',
+	'blockquote',
+	'br',
+	'figure',
+	'hr',
+	'i',
+	'li',
+	'ol',
+	'p',
+	's',
+	'span',
+	'strong',
+	'sub',
+	'sup',
 	'table',
 	'tbody',
 	'td',
-	'tfoot',
 	'th',
 	'thead',
 	'tr',
-]);
-const FLOW_ELEMENTS = new Set([...HEADINGS, 'blockquote', 'hr', 'table']);
+	'u',
+	'ul',
+];
+const EDITOR_TAG_OF_SOURCE_TAG: Record<string, string> = {
+	...Object.fromEntries(PLAIN_BLOCKS.map((block) => [block, PARAGRAPH])),
+	b: 'strong',
+	del: 's',
+	em: 'i',
+	ins: 'u',
+	strike: 's',
+};
 
-const isElement = (node: SourceNode): node is SourceElement => 'attribs' in node;
+const isElement = (node: SourceNode | SourceParent): node is SourceElement => 'attribs' in node;
 
-class TextConversion {
+const isBlock = (node: SourceNode): boolean => isElement(node) && BLOCKS.has(node.name);
+
+const isLineBreak = (node: SourceNode | undefined): boolean =>
+	node !== undefined && isElement(node) && node.name === 'br';
+
+const hasContent = (node: SourceNode): boolean => isElement(node) || (node.nodeType === 3 && node.data.trim() !== '');
+
+const parseStyle = (style: string | undefined): Map<string, string> => {
+	const declarations = new Map<string, string>();
+	for (const declaration of (style ?? '').split(';')) {
+		const separator = declaration.indexOf(':');
+		if (separator > 0) {
+			const name = declaration.slice(0, separator).trim().toLowerCase();
+			const value = declaration
+				.slice(separator + 1)
+				.trim()
+				.toLowerCase();
+			declarations.set(name, value);
+		}
+	}
+
+	return declarations;
+};
+
+class TextPreparation {
 	public hasLostFormatting = false;
 
-	public hasText = false;
+	constructor(private readonly $: CheerioAPI) {}
 
-	private readonly headingTags: Map<string, string>;
+	public prepare(): void {
+		const { $ } = this;
+		$(IGNORED_ELEMENTS.join(',')).remove();
+		$('figure').contents().unwrap();
+		for (const pre of this.findElements('pre')) {
+			this.keepLinesOfCode(pre);
+		}
+		for (const element of this.findElements('*')) {
+			this.convertFormats(element);
+		}
 
-	constructor(private readonly $: CheerioAPI) {
-		const sourceTags = $([...HEADINGS].join(','))
+		// From the inside to the outside, so that a block moves up through each container around it.
+		for (const container of this.findElements(INLINE_CONTAINERS.join(',')).reverse()) {
+			if (container.children.some((child) => isBlock(child))) {
+				this.wrapInlineContent(container, HEADINGS.includes(container.name) ? container.name : PARAGRAPH);
+				$(container).replaceWith($(container).contents());
+			}
+		}
+		for (const parent of [...this.findElements('blockquote'), ...$.root().toArray()]) {
+			this.wrapInlineContent(parent, PARAGRAPH);
+		}
+		$('table').wrap('<figure class="table"></figure>');
+	}
+
+	private findElements(selector: string): SourceElement[] {
+		const elements = this.$(selector)
 			.toArray()
-			.filter((node) => isElement(node))
-			.map((heading) => heading.name);
-		const headings = mapHeadingTags(sourceTags);
-		this.headingTags = headings.tags;
-		this.hasLostFormatting = headings.hasLostFormatting;
+			.filter((node) => isElement(node));
+
+		return elements;
 	}
 
-	public convert(): string {
-		const nodes = this.$.root().contents().toArray();
-		const html = this.convertNodes(nodes, { marks: NO_MARKS, isPreformatted: false }, PARAGRAPH);
-
-		return html;
+	// HTML outside of pre collapses spaces and line breaks, so they become tags and spaces that do not break.
+	private keepLinesOfCode(pre: SourceElement): void {
+		const { $ } = this;
+		const textNodes = $(pre)
+			.find('*')
+			.addBack()
+			.contents()
+			.toArray()
+			.filter((node) => node.nodeType === 3);
+		for (const textNode of textNodes) {
+			const lines = $(textNode)
+				.text()
+				.split(/\r?\n/)
+				.map((line) =>
+					line.replaceAll('\t', '    ').replace(INDENTATION, (spaces) => NO_BREAK_SPACE.repeat(spaces.length))
+				);
+			$(textNode).replaceWith(lines.map((line) => encode(line)).join('<br>'));
+		}
 	}
 
-	// Without a wrapper the result has only inline content and lists.
-	private convertNodes(nodes: SourceNode[], scope: Scope, wrapper?: string): string {
-		const target: Target = { parts: [], runs: [], wrapper };
-		this.walk(nodes, scope, target);
-		this.flush(target);
-		const html = target.parts.join('');
+	// Puts the formats of the tag, the attributes and the inline style around the content, as tags of the editor.
+	private convertFormats(element: SourceElement): void {
+		const { name, attribs } = element;
+		const $element = this.$(element);
+		if (name === 'a') {
+			this.convertLink(element);
+		}
 
-		return html;
-	}
+		const style = parseStyle(attribs.style);
+		// From the outside to the inside.
+		const wrappers: string[] = [];
+		const color = style.get('color') ?? (name === 'font' ? attribs.color : undefined);
+		if (color !== undefined) {
+			this.addColor(wrappers, 'color', toEditorTextColor(color));
+		}
+		const backgroundColor =
+			style.get('background-color') ?? style.get('background') ?? (name === 'mark' ? MARK_COLOR : undefined);
+		if (backgroundColor !== undefined) {
+			this.addColor(wrappers, 'background-color', toEditorBackgroundColor(backgroundColor));
+		}
+		const fontWeight = style.get('font-weight') ?? '';
+		if (fontWeight.startsWith('bold') || Number.parseInt(fontWeight, 10) >= BOLD_FONT_WEIGHT) {
+			wrappers.push('<strong>');
+		}
+		const fontStyle = style.get('font-style') ?? '';
+		if (fontStyle.startsWith('italic') || fontStyle.startsWith('oblique')) {
+			wrappers.push('<i>');
+		}
+		const decoration = `${style.get('text-decoration') ?? ''} ${style.get('text-decoration-line') ?? ''}`;
+		if (decoration.includes('underline')) {
+			wrappers.push('<u>');
+		}
+		if (decoration.includes('line-through')) {
+			wrappers.push('<s>');
+		}
+		const verticalAlign = style.get('vertical-align');
+		if (verticalAlign === 'sub' || verticalAlign === 'super') {
+			wrappers.push(verticalAlign === 'sub' ? '<sub>' : '<sup>');
+		}
 
-	private walk(nodes: SourceNode[], scope: Scope, target: Target): void {
-		for (const node of nodes) {
-			if (isElement(node)) {
-				this.walkElement(node, scope, target);
-			} else if (node.nodeType === 3) {
-				this.addText(node.data, scope, target);
+		this.hasLostFormatting ||=
+			LOST_ELEMENTS.has(name) ||
+			(name === 'font' && (attribs.face !== undefined || attribs.size !== undefined)) ||
+			LOST_ALIGNMENTS.has((attribs.align ?? '').toLowerCase()) ||
+			LOST_ALIGNMENTS.has(style.get('text-align') ?? '') ||
+			LOST_STYLES.some((lostStyle) => style.has(lostStyle));
+
+		$element.removeAttr('style');
+		if (element.children.length > 0) {
+			for (const wrapper of wrappers.reverse()) {
+				$element.wrapInner(wrapper);
 			}
 		}
+		if (name === 'span') {
+			$element.replaceWith($element.contents());
+		}
 	}
 
-	private walkElement(element: SourceElement, parentScope: Scope, target: Target): void {
-		const { name } = element;
-		if (IGNORED_ELEMENTS.has(name)) {
-			return;
-		}
-
-		const scope: Scope = { ...parentScope, marks: this.readMarks(element, parentScope.marks) };
-		const isFlow = target.wrapper !== undefined;
-		if (name === 'br') {
-			appendLineBreak(target.runs);
-		} else if (LISTS.has(name)) {
-			this.addPart(this.convertList(element, scope), target);
-		} else if (name === 'pre') {
-			this.hasLostFormatting = true;
-			this.walkBlock(element, { ...scope, isPreformatted: true }, target, isFlow ? PARAGRAPH : undefined);
-		} else if (isFlow && FLOW_ELEMENTS.has(name)) {
-			this.walkFlowElement(element, scope, target);
-		} else if (BLOCK_ELEMENTS.has(name)) {
-			// A container for inline content cannot hold a heading or a quote. Their text stays as a line.
-			this.hasLostFormatting ||= name === 'blockquote' || HEADINGS.has(name);
-			this.walkBlock(element, scope, target, target.wrapper);
+	private convertLink(link: SourceElement): void {
+		const $link = this.$(link);
+		const href = toSafeLinkUrl(link.attribs.href ?? '');
+		if (href === undefined) {
+			$link.replaceWith($link.contents());
 		} else {
-			this.walk(element.children, scope, target);
+			$link.attr({ href, target: '_blank', rel: 'noopener noreferrer' });
 		}
 	}
 
-	private walkFlowElement(element: SourceElement, scope: Scope, target: Target): void {
-		const { name } = element;
-		if (name === 'hr') {
-			this.addPart('<hr>', target);
-		} else if (name === 'table') {
-			this.addPart(this.convertTable(element, scope), target);
-		} else if (name === 'blockquote') {
-			const content = this.convertNodes(element.children, scope, PARAGRAPH);
-			this.addPart(content === '' ? '' : `<blockquote>${content}</blockquote>`, target);
-		} else {
-			this.walkBlock(element, scope, target, this.headingTags.get(name));
+	private addColor(wrappers: string[], property: string, color: EditorColor): void {
+		if (color.value !== undefined) {
+			wrappers.push(`<span style="${property}:${color.value}">`);
 		}
+		this.hasLostFormatting ||= color.isLost;
 	}
 
-	private addPart(html: string, target: Target): void {
-		this.flush(target);
-		target.parts.push(html);
-	}
-
-	private walkBlock(element: SourceElement, scope: Scope, target: Target, wrapper: string | undefined): void {
-		const outerWrapper = target.wrapper;
-		this.endBlock(target);
-		target.wrapper = wrapper;
-		this.walk(element.children, scope, target);
-		this.endBlock(target);
-		target.wrapper = outerWrapper;
-	}
-
-	private endBlock(target: Target): void {
-		if (target.wrapper !== undefined) {
-			this.flush(target);
-		} else if (target.runs.length > 0 && !isLineBreak(target.runs.at(-1))) {
-			appendLineBreak(target.runs);
-		}
-	}
-
-	private flush(target: Target): void {
-		const runs = trimRuns(target.runs);
-		const hasOnlyLineBreaks = runs.length === 0 && target.runs.some((run) => isLineBreak(run));
-		target.runs = [];
-
-		const html = serializeRuns(runs);
-		if (target.wrapper === undefined) {
-			target.parts.push(html);
-		} else if (html !== '') {
-			target.parts.push(`<${target.wrapper}>${html}</${target.wrapper}>`);
-		} else if (hasOnlyLineBreaks && target.wrapper === PARAGRAPH) {
-			// The source has an empty line here. The editor writes an empty paragraph in this way.
-			target.parts.push('<p>&nbsp;</p>');
-		}
-	}
-
-	private addText(sourceText: string, scope: Scope, target: Target): void {
-		if (scope.isPreformatted) {
-			for (const [index, line] of toPreformattedLines(sourceText).entries()) {
-				if (index > 0) {
-					appendLineBreak(target.runs);
-				}
-				this.addRun(line, scope.marks, target);
+	// Puts each sequence of inline content that is next to a block into a block of its own.
+	private wrapInlineContent(parent: SourceParent | SourceElement, wrapper: string): void {
+		const { $ } = this;
+		let inlineNodes: SourceNode[] = [];
+		const wrap = (): void => {
+			// A browser does not show a line break at the end of a block.
+			while (isLineBreak(inlineNodes.at(-1))) {
+				$(inlineNodes.pop()).remove();
 			}
-
-			return;
-		}
-
-		this.addRun(collapseSpaces(sourceText, target.runs), scope.marks, target);
-	}
-
-	private addRun(text: string, marks: Marks, target: Target): void {
-		if (text.trim() !== '') {
-			this.hasText = true;
-		}
-		appendText(target.runs, text, marks);
-	}
-
-	private convertList(list: SourceElement, scope: Scope): string {
-		const items: string[] = [];
-		for (const child of list.children) {
-			const isNestedList = isElement(child) && LISTS.has(child.name);
-			if (isNestedList && items.length > 0) {
-				// An editor of a source can put a nested list next to the item that it is part of.
-				items[items.length - 1] += this.convertList(child, scope);
+			if (inlineNodes.some((node) => hasContent(node))) {
+				$(inlineNodes).wrapAll(`<${wrapper}>`);
 			} else {
-				const item = this.convertListItem(child, scope);
-				if (item !== '') {
-					items.push(item);
-				}
+				$(inlineNodes).remove();
+			}
+			inlineNodes = [];
+		};
+
+		for (const child of [...parent.children]) {
+			if (isBlock(child)) {
+				wrap();
+			} else {
+				inlineNodes.push(child);
 			}
 		}
-
-		const itemsHtml = items.map((item) => `<li>${item}</li>`).join('');
-		const html = itemsHtml === '' ? '' : `<${list.name}>${itemsHtml}</${list.name}>`;
-
-		return html;
-	}
-
-	// Content that is not in an item becomes an item.
-	private convertListItem(node: SourceNode, scope: Scope): string {
-		if (!isElement(node) || node.name !== 'li') {
-			return this.convertNodes([node], scope);
-		}
-
-		const itemScope: Scope = { ...scope, marks: this.readMarks(node, scope.marks) };
-		const item = this.convertNodes(node.children, itemScope);
-
-		return item;
-	}
-
-	private convertTable(table: SourceElement, scope: Scope): string {
-		const isNamed = (node: SourceNode, names: string[]): node is SourceElement =>
-			isElement(node) && names.includes(node.name);
-		const sections = table.children.filter((child) => isNamed(child, ['thead', 'tbody', 'tfoot']));
-		const rows = [table, ...sections].flatMap((parent) => parent.children.filter((child) => isNamed(child, ['tr'])));
-		const rowsHtml = rows
-			.map((row) => {
-				const cells = row.children
-					.filter((child) => isNamed(child, ['td', 'th']))
-					.map((cell) => {
-						const cellScope = { ...scope, marks: this.readMarks(cell, scope.marks) };
-						const content = this.convertNodes(cell.children, cellScope);
-
-						return `<${cell.name}>${content}</${cell.name}>`;
-					});
-
-				return cells.length === 0 ? '' : `<tr>${cells.join('')}</tr>`;
-			})
-			.join('');
-		const html = rowsHtml === '' ? '' : `<figure class="table"><table><tbody>${rowsHtml}</tbody></table></figure>`;
-
-		return html;
-	}
-
-	private readMarks(element: SourceElement, parentMarks: Marks): Marks {
-		const { marks, hasLostFormatting } = readElementMarks(element, parentMarks);
-		this.hasLostFormatting ||= hasLostFormatting;
-
-		return marks;
+		wrap();
 	}
 }
+
+// The editor has two heading levels. The highest level of the source becomes the first one, each other level
+// becomes the second one.
+const mapHeadingTags = ($: CheerioAPI): Record<string, string> => {
+	const sourceTags = HEADINGS.filter((heading) => $(heading).length > 0);
+	const tags: Record<string, string> = {};
+	for (const [index, tag] of sourceTags.entries()) {
+		tags[tag] = index === 0 ? EDITOR_FIRST_HEADING : EDITOR_NEXT_HEADING;
+	}
+
+	return tags;
+};
 
 // Converts the HTML of a source to the HTML that the text element of a board keeps. The result contains only the
 // tags and attributes that the editor of the client writes. The text itself stays complete.
 export const convertBoardImportText = (sourceHtml: string): ConvertedText => {
-	const conversion = new TextConversion(load(sourceHtml, null, false));
-	const html = conversion.convert();
+	const $ = load(sourceHtml, null, false);
+	const preparation = new TextPreparation($);
+	preparation.prepare();
+	const headingTags = mapHeadingTags($);
+
+	const html = sanitizeHtml($.html(), {
+		allowedTags: EDITOR_TAGS,
+		allowedAttributes: { a: ['href', 'target', 'rel'], figure: ['class'], span: ['style'] },
+		transformTags: { ...EDITOR_TAG_OF_SOURCE_TAG, ...headingTags },
+	});
 	const convertedText: ConvertedText = {
-		html: conversion.hasText ? html : '',
-		hasLostFormatting: conversion.hasLostFormatting,
+		html: $.root().text().trim() === '' ? '' : html,
+		hasLostFormatting: preparation.hasLostFormatting || Object.keys(headingTags).length > 2,
 	};
 
 	return convertedText;
