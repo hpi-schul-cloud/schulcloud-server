@@ -52,9 +52,10 @@ const SECRET_QUERY_PARAMS = [
 // punctuation around a URL (brackets, comma, semicolon, pipe). Used where a URL starts and for the host.
 const STOP = String.raw`\s"'\x60\\<>()\[\]{},;|^`;
 
-// Characters that end a secret value. Express route params and query values take punctuation like , : ; = too,
-// so only whitespace, quotes and the backslash end them (these never belong to a real token, and keep JSON valid).
-const VALUE_STOP = String.raw`\s"'\\`;
+// Characters that end a secret value. Express route params and query values take punctuation like , : ; = ' too
+// (a password may contain an apostrophe, and browsers send it unencoded), so only whitespace, the double quote and
+// the backslash end them: clients send these percent-encoded, and in a JSON log line they end or escape the string.
+const VALUE_STOP = String.raw`\s"\\`;
 
 // The same route is reached under several mount paths: Nest under /api/v3, Feathers under /, /api, /api/v1 and
 // /legacy/v1 (see server.app.ts and legacyForward.js). Express also routes /api/v3//sharetoken/x, so slashes may repeat.
@@ -85,9 +86,10 @@ const toPathPattern = (route: SecretPathRoute): RegExp => {
 const SECRET_PATH_PATTERNS = SECRET_PATH_ROUTES.map(toPathPattern);
 
 // name=value in a query string. The name may have the array forms of the qs parser: name[]=, name[0]=, name%5B0%5D=.
+// The name may be percent-encoded (?%70in=1 arrives in the handler as pin), see decodeQueryParamName.
 // Values end at the next & or # or a stop character.
 const QUERY_PARAM_PATTERN = new RegExp(
-	String.raw`([?&]([\w.-]{1,128})(?:\[[^\]?&#=${STOP}]{0,32}\]|%5B(?:(?!%5D)[^?&#=${STOP}]){0,32}%5D)*=)[^&#${VALUE_STOP}]*`,
+	String.raw`([?&]((?:[\w.-]|%[0-9a-f]{2}){1,128})(?:\[[^\]?&#=${STOP}]{0,32}\]|%5B(?:(?!%5D)[^?&#=${STOP}]){0,32}%5D)*=)[^&#${VALUE_STOP}]*`,
 	'gi'
 );
 
@@ -95,6 +97,25 @@ const SECRET_QUERY_PARAM_NAMES = new Set(SECRET_QUERY_PARAMS);
 
 const isSecretQueryParam = (name: string): boolean =>
 	SECRET_QUERY_PARAM_NAMES.has(name) || isSensitiveQueryParamName(name);
+
+const ARRAY_SUFFIX = /(?:\[[^\]]*\])+$/;
+
+/**
+ * The name as the handler reads it: Express (qs) decodes a query name once, so ?%70in=1 is the param pin.
+ * An encoded array suffix (name%5B0%5D) is part of the matched name and is cut off after decoding.
+ * A name that cannot be decoded is kept as it is, as qs does.
+ */
+const decodeQueryParamName = (name: string): string => {
+	if (!name.includes('%')) {
+		return name;
+	}
+
+	try {
+		return decodeURIComponent(name).replace(ARRAY_SUFFIX, '');
+	} catch {
+		return name;
+	}
+};
 
 const SECRET_PARAM_NAMES = new Set(SECRET_PATH_ROUTES.flatMap((route) => route.params));
 
@@ -129,7 +150,7 @@ export const redactSecretsInText = <T>(text: T): T => {
 	);
 
 	return redactedPaths.replace(QUERY_PARAM_PATTERN, (match: string, keep: string, name: string) =>
-		isSecretQueryParam(name) ? `${keep}${REDACTED}` : match
+		isSecretQueryParam(decodeQueryParamName(name)) ? `${keep}${REDACTED}` : match
 	) as T;
 };
 

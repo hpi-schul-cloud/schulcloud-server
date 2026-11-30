@@ -393,6 +393,37 @@ describe('errorHandler', () => {
 			expect(req.originalUrl).to.equal('/passwordRecovery/secretRecoveryToken?page=2');
 		});
 
+		it('should mask the non-enumerable cause of a nested error', () => {
+			const MESSAGE = Symbol.for('message');
+			const cause = new Error('inner');
+			cause.data = { email: 'someone@example.com', ticket: 'secretTicketValue', schoolId: 'school' };
+			const nested = new Error('outer', { cause });
+			const error = new Error('test');
+			error.details = { nested };
+
+			const { entry } = runErrorHandler(error, createRequest());
+			const output = getProductionFormat().transform({ level: 'error', ...entry })[MESSAGE];
+			const line = JSON.parse(output);
+
+			expect(line.maskingFailed).to.equal(undefined);
+			expect(output).not.to.include('someone@example.com');
+			expect(output).not.to.include('secretTicketValue');
+			expect(line.details.nested.cause.data).to.deep.equal({
+				email: 'som****@example.com',
+				ticket: '<secret>',
+				schoolId: 'school',
+			});
+			expect(line.details.nested.cause.message).to.equal('inner');
+			// The copy keeps the cause as the original has it: not enumerable.
+			expect(Object.keys(entry.details.nested)).not.to.include('cause');
+			expect(nested.cause).to.equal(cause);
+			expect(cause.data).to.deep.equal({
+				email: 'someone@example.com',
+				ticket: 'secretTicketValue',
+				schoolId: 'school',
+			});
+		});
+
 		it('should not reuse a copy cut at the depth limit for a shallower path', () => {
 			const shared = { password: 'real-password', inner: { value: 'kept' } };
 			let chain = shared;

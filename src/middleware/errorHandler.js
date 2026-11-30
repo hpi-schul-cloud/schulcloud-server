@@ -148,14 +148,17 @@ const filterSecretValue = (key, value) => {
 	return '<secret>';
 };
 
-// Same prototype, own enumerable fields; an Error also keeps its name, message and stack.
+// Same prototype, own enumerable fields; an Error also keeps its name, message, stack and cause.
 const shallowCopy = (value) => {
 	if (Array.isArray(value)) {
 		return [...value];
 	}
 
 	const copy = Object.create(Object.getPrototypeOf(value));
-	const keys = value instanceof Error ? ['name', 'message', 'stack', ...Object.keys(value)] : Object.keys(value);
+	const keys =
+		value instanceof Error
+			? [...new Set(['name', 'message', 'stack', 'cause', ...Object.keys(value)])]
+			: Object.keys(value);
 	keys.forEach((key) => {
 		const descriptor = Object.getOwnPropertyDescriptor(value, key);
 		if (descriptor) {
@@ -173,6 +176,21 @@ const shallowCopy = (value) => {
 };
 
 const DEPTH_MARKER = '<max level exceeded>';
+
+// The fields that are masked. The cause of new Error(message, { cause }) is not enumerable,
+// but the logger writes it, so it is masked like an enumerable field.
+const getMaskedEntries = (value) => {
+	const entries = Object.entries(value);
+	const hasHiddenCause =
+		value instanceof Error &&
+		Object.prototype.hasOwnProperty.call(value, 'cause') &&
+		!Object.prototype.propertyIsEnumerable.call(value, 'cause');
+	if (hasHiddenCause) {
+		entries.push(['cause', value.cause]);
+	}
+
+	return entries;
+};
 
 const isPlainObject = (value) => {
 	const prototype = Object.getPrototypeOf(value);
@@ -248,7 +266,7 @@ const maskValue = (value, level, state) => {
 	state.inProgress.set(value, pending);
 	const changes = [];
 	let truncated = false;
-	Object.entries(value).forEach(([key, item]) => {
+	getMaskedEntries(value).forEach(([key, item]) => {
 		const maskedItem = filterSecretValue(key, item);
 		const newItem = maskedItem !== item ? maskedItem : maskValue(item, level + 1, state);
 		if (typeof item === 'object' && item !== null && (newItem === DEPTH_MARKER || state.truncated.has(item))) {

@@ -16,6 +16,21 @@ describe('url-path-secrets', () => {
 			['/legacy/v1/passwordRecovery/tok', '/legacy/v1/passwordRecovery/***'],
 			['/users/linkImport/hash?x=1', '/users/linkImport/***?x=1'],
 			['/registrationPins?email=a&pin=1234', '/registrationPins?email=a&pin=***'],
+			['/registrationPins?%70in=918273', '/registrationPins?%70in=***'],
+			['/registrationPins?email=a&p%69n=918273', '/registrationPins?email=a&p%69n=***'],
+			['/rooms?%61ccessToken=secretValue', '/rooms?%61ccessToken=***'],
+			[
+				'/room-invitation-links?roomInvitationLink%49ds=secretValue',
+				'/room-invitation-links?roomInvitationLink%49ds=***',
+			],
+			[
+				'/room-invitation-links?roomInvitationLink%49ds%5B0%5D=secretValue',
+				'/room-invitation-links?roomInvitationLink%49ds%5B0%5D=***',
+			],
+			['/registrationPins?%70in[]=918273', '/registrationPins?%70in[]=***'],
+			["/login?password='mypassword", '/login?password=***'],
+			["/login?password=my'pass'word&page=2", '/login?password=***&page=2'],
+			["/sharetoken/abc'123/import", '/sharetoken/***/import'],
 			[
 				'https://s3.example.com/b/f?X-Amz-Credential=AKIA%2Fx&X-Amz-Signature=deadbeef&X-Amz-Expires=60',
 				'https://s3.example.com/b/f?X-Amz-Credential=***&X-Amz-Signature=***&X-Amz-Expires=60',
@@ -156,13 +171,18 @@ describe('url-path-secrets', () => {
 			expect(redactSecretsInText(text)).toBe(expected);
 		});
 
-		it('should keep a JSON line valid and stop at a quote or backslash inside a secret', () => {
+		it('should keep a JSON line valid and stop at a double quote or backslash inside a secret', () => {
 			const line = JSON.stringify({ message: 'Cannot GET /sharetoken/a"b\\c', url: '/x?token=a"b' });
 
 			const parsed = JSON.parse(redactSecretsInText(line)) as Record<string, string>;
 
-			// Real tokens never contain quotes or backslashes; the part after them stays visible.
+			// Clients send double quotes and backslashes percent-encoded; the part after a raw one stays visible.
 			expect(parsed).toEqual({ message: 'Cannot GET /sharetoken/***"b\\c', url: '/x?token=***"b' });
+		});
+
+		it('should classify a query name that cannot be decoded as it is written', () => {
+			// decodeURIComponent throws on %E0%A4; the undecoded name still ends in "pin" and is masked, "page" is not.
+			expect(redactSecretsInText('/rooms?%E0%A4pin=1&%E0%A4page=2')).toBe('/rooms?%E0%A4pin=***&%E0%A4page=2');
 		});
 
 		it.each([
@@ -170,6 +190,10 @@ describe('url-path-secrets', () => {
 			'Cannot GET /other/sharetoken/abc',
 			'see sharetoken/abc',
 			'/rooms?page=2&limit=10',
+			'/rooms?%70age=2&l%69mit=10',
+			'/rooms?%zzpin=1',
+			'/rooms?%E0%A4%A=1',
+			"/rooms?name=O'Brien&page=2",
 			'a & b=c',
 			'Mapped {/api/v3/sharetoken/:token, GET} route',
 			'Mapped {/api/v3/sharetoken/:token/import, POST} route',
@@ -193,6 +217,9 @@ describe('url-path-secrets', () => {
 			['scheme with a long host', `a://${fill('b')}`],
 			['repeated scheme and host', fill('a://b')],
 			['encoded brackets', fill('?a%5B')],
+			['encoded names', fill('?%61')],
+			['encoded characters', fill('%61')],
+			['apostrophes in a value', `/x?pin=${fill("'a")}`],
 			['json escapes and slashes', fill('\\n/')],
 			['mount prefix with slash runs', `/api/v3${fill('/')}`],
 			['repeated prefix', fill('/sharetoken/')],
