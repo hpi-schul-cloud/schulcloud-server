@@ -1,10 +1,12 @@
 import { PlannedCardColor } from '../type';
 import {
+	blendOver,
 	type ColorPaletteEntry,
 	createColorPaletteEntry,
 	findNearestPaletteValue,
 	type RgbColor,
 	toLabColor,
+	WHITE,
 } from './board-import-color';
 
 // The shades of each card colour in the colour set of Vuetify, from light to dark. The client shows a card in a light
@@ -152,12 +154,14 @@ const isAlmostWhite = (color: RgbColor): boolean => {
 	return isAlmostWhite;
 };
 
+// A colour that is not opaque is compared as it looks on a white page.
 export const toCardColor = (sourceColor: RgbColor): PlannedCardColor | undefined => {
-	if (sourceColor.alpha === 0 || isAlmostWhite(sourceColor)) {
+	const visibleColor = blendOver(sourceColor, WHITE);
+	if (isAlmostWhite(visibleColor)) {
 		return undefined;
 	}
 
-	const cardColor = findNearestPaletteValue(toLabColor(sourceColor), CARD_COLOR_PALETTE);
+	const cardColor = findNearestPaletteValue(toLabColor(visibleColor), CARD_COLOR_PALETTE);
 
 	return cardColor;
 };

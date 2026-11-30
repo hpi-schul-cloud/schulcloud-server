@@ -1,4 +1,10 @@
-import { createColorPaletteEntry, findNearestPaletteValue, parseCssColor, toLabColor } from './board-import-color';
+import {
+	blendOver,
+	createColorPaletteEntry,
+	findNearestPaletteValue,
+	parseCssColor,
+	toLabColor,
+} from './board-import-color';
 
 describe('board-import-color', () => {
 	describe(parseCssColor.name, () => {
@@ -28,6 +34,29 @@ describe('board-import-color', () => {
 				expect(color).toBeUndefined();
 			}
 		);
+	});
+
+	describe(blendOver.name, () => {
+		it.each([
+			[
+				{ red: 255, green: 0, blue: 0, alpha: 1 },
+				{ red: 255, green: 0, blue: 0, alpha: 1 },
+			],
+			[
+				{ red: 255, green: 0, blue: 0, alpha: 0 },
+				{ red: 0, green: 0, blue: 255, alpha: 1 },
+			],
+			[
+				{ red: 255, green: 0, blue: 0, alpha: 0.5 },
+				{ red: 127.5, green: 0, blue: 127.5, alpha: 1 },
+			],
+		])('should blend %o over blue to %o', (color, expectedColor) => {
+			const blue = { red: 0, green: 0, blue: 255, alpha: 1 };
+
+			const result = blendOver(color, blue);
+
+			expect(result).toEqual(expectedColor);
+		});
 	});
 
 	describe(toLabColor.name, () => {

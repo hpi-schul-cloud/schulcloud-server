@@ -12,6 +12,7 @@ import {
 	type RichTextElementContentBody,
 	type VideoConferenceElementContentBody,
 } from '@infra/common-cartridge-clients';
+import { Logger } from '@infra/logger';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { type EntityId, InputFormat } from '@shared/domain/types';
 import { isAxiosError } from 'axios';
@@ -68,7 +69,8 @@ export class BoardImportExporterService {
 		private readonly columnClient: ColumnClientAdapter,
 		private readonly cardClient: CardClientAdapter,
 		private readonly linkPreviewService: BoardImportLinkPreviewService,
-		private readonly fileTransferService: BoardImportFileTransferService
+		private readonly fileTransferService: BoardImportFileTransferService,
+		private readonly logger: Logger
 	) {}
 
 	public async export(job: BoardImportJob, session: BoardImportUserSession, plan: BoardPlan): Promise<void> {
@@ -166,8 +168,7 @@ export class BoardImportExporterService {
 			await session.call((token) => this.cardClient.updateCardTitle(token, card.id, { title: plannedCard.title }));
 		}
 		if (plannedCard.color !== undefined) {
-			const backgroundColor = CARD_COLORS[plannedCard.color];
-			await session.call((token) => this.cardClient.updateCardColor(token, card.id, { backgroundColor }));
+			await this.setCardColor(card.id, plannedCard.color, session);
 		}
 
 		const cardNotes = [...notes];
@@ -187,6 +188,26 @@ export class BoardImportExporterService {
 		}
 
 		await this.boardImportJobRepo.addCardCheckpoint(job.id, job.attempts, columnIndex, card.id, cardNotes);
+	}
+
+	// The colour is optional: a card without it is complete. A 401 is not optional, see ADR 0011.
+	private async setCardColor(
+		cardId: EntityId,
+		color: PlannedCardColor,
+		session: BoardImportUserSession
+	): Promise<void> {
+		const backgroundColor = CARD_COLORS[color];
+		try {
+			await session.call((token) => this.cardClient.updateCardColor(token, cardId, { backgroundColor }));
+		} catch (error) {
+			if (!isAxiosError(error) || error.response?.status === HttpStatus.UNAUTHORIZED) {
+				throw error;
+			}
+			this.logger.warning('Board import card colour request failed', {
+				status: error.response?.status,
+				code: error.code,
+			});
+		}
 	}
 
 	private async createElement(

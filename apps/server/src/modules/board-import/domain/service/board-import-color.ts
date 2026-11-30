@@ -22,6 +22,8 @@ export interface ColorPaletteEntry<T> {
 	lab: LabColor;
 }
 
+export const WHITE: RgbColor = { red: 255, green: 255, blue: 255, alpha: 1 };
+
 const toColor = (color: RgbColor): ReturnType<typeof Color> => Color.rgb(color.red, color.green, color.blue);
 
 // Reads a colour of CSS or of an HTML attribute.
@@ -35,6 +37,20 @@ export const parseCssColor = (value: string): RgbColor | undefined => {
 	} catch {
 		return undefined;
 	}
+};
+
+// Gives the opaque colour that a person sees when the colour lies on the opaque background.
+export const blendOver = (color: RgbColor, background: RgbColor): RgbColor => {
+	const blendChannel = (channel: number, backgroundChannel: number): number =>
+		channel * color.alpha + backgroundChannel * (1 - color.alpha);
+	const blended: RgbColor = {
+		red: blendChannel(color.red, background.red),
+		green: blendChannel(color.green, background.green),
+		blue: blendChannel(color.blue, background.blue),
+		alpha: 1,
+	};
+
+	return blended;
 };
 
 // The alpha value is not used.

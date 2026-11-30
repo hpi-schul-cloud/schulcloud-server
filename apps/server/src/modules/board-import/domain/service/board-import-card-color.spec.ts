@@ -77,4 +77,18 @@ describe('toCardColor', () => {
 			expect(result).toBeUndefined();
 		});
 	});
+
+	describe('when the colour is semi-transparent', () => {
+		it('should give the card colour of the colour that it shows on white', () => {
+			const result = toCardColor(toRgbColor('rgba(33, 150, 243, 0.5)'));
+
+			expect(result).toBe(PlannedCardColor.BLUE);
+		});
+
+		it('should give no colour when the colour is almost white on white', () => {
+			const result = toCardColor(toRgbColor('rgba(255, 0, 0, 0.02)'));
+
+			expect(result).toBeUndefined();
+		});
+	});
 });

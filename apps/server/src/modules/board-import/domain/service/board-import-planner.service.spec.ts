@@ -603,6 +603,8 @@ describe(BoardImportPlannerService.name, () => {
 								{ title: 'Card without colour', elements: [] },
 								{ title: 'Card that is almost white', color: '#fafafa', elements: [] },
 								{ title: 'Card with a colour that is not readable', color: 'no colour', elements: [] },
+								{ title: 'Card that is transparent', color: 'transparent', elements: [] },
+								{ title: 'Card that is semi-transparent', color: 'rgba(33, 150, 243, 0.5)', elements: [] },
 							],
 						},
 						{
@@ -645,6 +647,18 @@ describe(BoardImportPlannerService.name, () => {
 				const [[, , , cardWithUnreadableColor]] = planCards();
 
 				expect(cardWithUnreadableColor.color).toBe(PlannedCardColor.GREEN);
+			});
+
+			it('should give a transparent card the colour of its section', () => {
+				const [[, , , , transparentCard]] = planCards();
+
+				expect(transparentCard.color).toBe(PlannedCardColor.GREEN);
+			});
+
+			it('should give a semi-transparent card the card colour of the colour that it shows on its section', () => {
+				const [[, , , , , semiTransparentCard]] = planCards();
+
+				expect(semiTransparentCard.color).toBe(PlannedCardColor.CYAN);
 			});
 
 			it('should give no colour to a card that is almost white', () => {

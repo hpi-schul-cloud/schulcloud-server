@@ -12,6 +12,7 @@ import {
 	type ColumnResponse,
 	ContentElementType,
 } from '@infra/common-cartridge-clients';
+import { Logger } from '@infra/logger';
 import { HttpStatus } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { InputFormat } from '@shared/domain/types';
@@ -41,6 +42,7 @@ describe(BoardImportExporterService.name, () => {
 	let cardClient: DeepMocked<CardClientAdapter>;
 	let linkPreviewService: DeepMocked<BoardImportLinkPreviewService>;
 	let fileTransferService: DeepMocked<BoardImportFileTransferService>;
+	let logger: DeepMocked<Logger>;
 
 	beforeAll(async () => {
 		module = await Test.createTestingModule({
@@ -52,6 +54,7 @@ describe(BoardImportExporterService.name, () => {
 				{ provide: CardClientAdapter, useValue: createMock<CardClientAdapter>() },
 				{ provide: BoardImportLinkPreviewService, useValue: createMock<BoardImportLinkPreviewService>() },
 				{ provide: BoardImportFileTransferService, useValue: createMock<BoardImportFileTransferService>() },
+				{ provide: Logger, useValue: createMock<Logger>() },
 			],
 		}).compile();
 
@@ -62,6 +65,7 @@ describe(BoardImportExporterService.name, () => {
 		cardClient = module.get(CardClientAdapter);
 		linkPreviewService = module.get(BoardImportLinkPreviewService);
 		fileTransferService = module.get(BoardImportFileTransferService);
+		logger = module.get(Logger);
 	});
 
 	afterAll(async () => {
@@ -305,28 +309,65 @@ describe(BoardImportExporterService.name, () => {
 		});
 
 		describe('when the colour of a card cannot be set', () => {
-			const setup = () => {
+			const setup = (error: unknown) => {
 				const { session } = setupSession();
 				const job = boardImportJobFactory.build();
-				const error = new Error('request failed');
+				const card = buildCard(undefined, []);
 				const planWithColor = boardPlanFactory.build({
 					columns: [{ title: 'Column', cards: [{ title: 'Card', color: PlannedCardColor.PINK, elements: [] }] }],
 				});
 
 				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
 				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
-				columnClient.createCard.mockResolvedValueOnce(buildCard(undefined, []));
+				columnClient.createCard.mockResolvedValueOnce(card);
 				cardClient.updateCardColor.mockRejectedValueOnce(error);
 
-				return { session, job, error, planWithColor };
+				return { session, job, card, planWithColor };
 			};
 
-			it('should pass the error and store no checkpoint for the card', async () => {
-				const { session, job, error, planWithColor } = setup();
+			describe('when the API rejects the request', () => {
+				const setupRejected = () => {
+					const error = axiosErrorFactory.build({
+						response: axiosResponseFactory.build({ status: HttpStatus.BAD_REQUEST }),
+					});
 
-				await expect(service.export(job, session, planWithColor)).rejects.toBe(error);
+					return { ...setup(error), error };
+				};
 
-				expect(repo.addCardCheckpoint).not.toHaveBeenCalled();
+				it('should store the checkpoint of the card without its colour', async () => {
+					const { session, job, card, planWithColor } = setupRejected();
+
+					await service.export(job, session, planWithColor);
+
+					expect(repo.addCardCheckpoint).toHaveBeenCalledWith(job.id, job.attempts, 0, card.id);
+				});
+
+				it('should log a warning with the status', async () => {
+					const { session, job, planWithColor, error } = setupRejected();
+
+					await service.export(job, session, planWithColor);
+
+					expect(logger.warning).toHaveBeenCalledWith('Board import card colour request failed', {
+						status: error.response?.status,
+						code: error.code,
+					});
+				});
+			});
+
+			describe.each([
+				[
+					'the token is not valid',
+					axiosErrorFactory.build({ response: axiosResponseFactory.build({ status: HttpStatus.UNAUTHORIZED }) }),
+				],
+				['the request fails without a response of the API', new Error('request failed')],
+			])('when %s', (_, error) => {
+				it('should pass the error and store no checkpoint for the card', async () => {
+					const { session, job, planWithColor } = setup(error);
+
+					await expect(service.export(job, session, planWithColor)).rejects.toBe(error);
+
+					expect(repo.addCardCheckpoint).not.toHaveBeenCalled();
+				});
 			});
 		});
 
