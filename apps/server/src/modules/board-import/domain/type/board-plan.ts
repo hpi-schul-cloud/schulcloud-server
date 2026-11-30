@@ -13,7 +13,7 @@ export enum PlannedElementType {
 
 interface PlannedTextElement {
 	type: PlannedElementType.TEXT;
-	// The server sanitizes the HTML when it stores the element.
+	// Has only the formats that the editor of the client writes. The server sanitizes the HTML when it stores the element.
 	html: string;
 }
 
