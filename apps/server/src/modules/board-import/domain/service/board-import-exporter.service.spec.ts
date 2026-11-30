@@ -568,7 +568,10 @@ describe(BoardImportExporterService.name, () => {
 					'the user must not manage the video conference',
 					{ ...availableBoardProps, allowedOperations: { manageVideoConference: false } },
 				],
-				['the board gives no allowed operations', { features: availableBoardProps.features }],
+				[
+					'the board gives no allowed operations',
+					{ features: availableBoardProps.features, allowedOperations: undefined },
+				],
 			])('when %s', (_description, boardProps) => {
 				const setup = () => {
 					const { token, session } = setupSession();

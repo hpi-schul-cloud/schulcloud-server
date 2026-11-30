@@ -93,7 +93,10 @@ export class BoardImportPlannerService {
 		}
 
 		if (element.type === IntermediateElementType.VIDEO_CONFERENCE) {
-			return [{ type: PlannedElementType.VIDEO_CONFERENCE, title: place.cardTitle }];
+			// The board API removes HTML from the title of a card, but not from the title of a video conference element.
+			const title = sanitizeRichText(place.cardTitle);
+
+			return [{ type: PlannedElementType.VIDEO_CONFERENCE, title }];
 		}
 
 		// The switch of the instance for the link element is not checked. The client shows no link element when it is off.

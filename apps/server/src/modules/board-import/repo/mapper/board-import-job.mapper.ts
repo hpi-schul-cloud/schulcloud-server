@@ -62,7 +62,7 @@ export class BoardImportJobMapper {
 		return embeddables;
 	}
 
-	private static mapNotesToDO(notes: BoardImportNoteEmbeddable[] = []): BoardImportNote[] {
+	private static mapNotesToDO(notes: BoardImportNoteEmbeddable[]): BoardImportNote[] {
 		const domainNotes = notes.map((note) => {
 			return { ...note };
 		});
@@ -74,7 +74,7 @@ export class BoardImportJobMapper {
 		const domainCheckpoint: BoardImportCheckpoint = {
 			columnId: checkpoint.columnId.toHexString(),
 			cardIds: checkpoint.cardIds.map((cardId) => cardId.toHexString()),
-			notes: BoardImportJobMapper.mapNotesToDO(checkpoint.notes),
+			notes: BoardImportJobMapper.mapNotesToDO(checkpoint.notes ?? []),
 		};
 
 		return domainCheckpoint;

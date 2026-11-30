@@ -355,6 +355,28 @@ describe(BoardImportPlannerService.name, () => {
 			});
 		});
 
+		describe('when a card with a video conference has HTML in its title', () => {
+			const setup = () => {
+				const title = 'Tom &amp; <b>Jerry</b>';
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{ title: 'Section', cards: [{ title, elements: [{ type: IntermediateElementType.VIDEO_CONFERENCE }] }] },
+					],
+				});
+				const expectedElements = [{ type: PlannedElementType.VIDEO_CONFERENCE, title: 'Tom & Jerry' }];
+
+				return { board, title, expectedElements };
+			};
+
+			it('should keep the title of the card and plan the video conference with the title that the board shows', () => {
+				const { board, title, expectedElements } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards).toEqual([{ title, elements: expectedElements }]);
+			});
+		});
+
 		describe('when cards have elements that the board cannot get', () => {
 			const setup = () => {
 				const html = '<p>Text</p>';

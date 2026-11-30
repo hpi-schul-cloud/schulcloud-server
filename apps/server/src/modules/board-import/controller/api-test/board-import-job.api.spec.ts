@@ -48,7 +48,7 @@ import {
 import { BoardImportSourceReaderRegistryService } from '../../domain/service/board-import-source-reader-registry.service';
 import { BoardImportRunnerService } from '../../domain/service/board-import-runner.service';
 import { BoardImportSourceHttpClientService } from '../../domain/service/board-import-source-http-client.service';
-import { BoardImportJobEntity, BoardImportNoteEmbeddable } from '../../repo/entity';
+import { BoardImportJobEntity } from '../../repo/entity';
 import { type BoardImportJobResponse } from '../dto';
 import { boardImportJobEntityFactory, boardImportJobFactory, boardPlanFactory } from '../../testing';
 
@@ -589,7 +589,7 @@ describe('Board Import Controller (API)', () => {
 					status: BoardImportJobStatus.RUNNING,
 					plan,
 					checkpoints: [
-						{ columnId: new ObjectId(), cardIds: [new ObjectId()], notes: [new BoardImportNoteEmbeddable(note)] },
+						{ columnId: new ObjectId(), cardIds: [new ObjectId()], notes: [note] },
 						{ columnId: new ObjectId(), cardIds: [] },
 					],
 				});

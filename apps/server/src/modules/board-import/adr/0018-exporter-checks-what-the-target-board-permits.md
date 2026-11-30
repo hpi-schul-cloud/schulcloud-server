@@ -28,7 +28,7 @@ Rejected alternatives:
 
 ## Consequences
 
-- A board plan with such an element needs one more request in each attempt.
+- A board plan with such an element needs one more request in the attempt that creates the board. A later attempt uses the board that it reads to find out if the board exists.
 - The facts of the target can change between two attempts. Each card has the note that fits the elements that the exporter created for it.
 - The exporter cannot leave out a card, because the position of a checkpoint links it to the plan. A card without a title that has only such an element stays in the board as an empty card when the element is left out.
 - Other content that depends on the target, for example a file that the target does not accept, can use the same way.
