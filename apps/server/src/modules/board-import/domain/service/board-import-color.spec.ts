@@ -1,12 +1,4 @@
-import {
-	createColorPaletteEntry,
-	findNearestPaletteValue,
-	findPaletteValueWithNearestHue,
-	getChroma,
-	getHue,
-	parseCssColor,
-	toLabColor,
-} from './board-import-color';
+import { createColorPaletteEntry, findNearestPaletteValue, parseCssColor, toLabColor } from './board-import-color';
 
 describe('board-import-color', () => {
 	describe(parseCssColor.name, () => {
@@ -45,36 +37,16 @@ describe('board-import-color', () => {
 			['#ff0000', { lightness: 53.24, a: 80.09, b: 67.2 }],
 			['#0000ff', { lightness: 32.3, a: 79.19, b: -107.86 }],
 		])('should convert %s', (value, expectedColor) => {
-			const color = createColorPaletteEntry(value, value).lab;
+			const rgbColor = parseCssColor(value);
+			if (rgbColor === undefined) {
+				throw new Error(`The colour ${value} is not readable.`);
+			}
+
+			const color = toLabColor(rgbColor);
 
 			expect(color.lightness).toBeCloseTo(expectedColor.lightness, 1);
 			expect(color.a).toBeCloseTo(expectedColor.a, 1);
 			expect(color.b).toBeCloseTo(expectedColor.b, 1);
-		});
-	});
-
-	describe(getChroma.name, () => {
-		it('should give a small value for a grey and a large value for a strong colour', () => {
-			const grey = createColorPaletteEntry('grey', '#808080').lab;
-			const red = createColorPaletteEntry('red', '#ff0000').lab;
-
-			expect(getChroma(grey)).toBeLessThan(1);
-			expect(getChroma(red)).toBeGreaterThan(100);
-		});
-	});
-
-	describe(getHue.name, () => {
-		it.each([
-			['#ff0000', 0],
-			['#ffff00', 60],
-			['#00ff00', 120],
-			['#0000ff', 240],
-			['#ff00ff', 300],
-			['#808080', 0],
-		])('should give the angle of %s', (value, expectedHue) => {
-			const { hue } = createColorPaletteEntry(value, value);
-
-			expect(hue).toBeCloseTo(expectedHue);
 		});
 	});
 
@@ -119,33 +91,6 @@ describe('board-import-color', () => {
 				const nearest = findNearestPaletteValue(color, []);
 
 				expect(nearest).toBeUndefined();
-			});
-		});
-	});
-	describe(findPaletteValueWithNearestHue.name, () => {
-		describe('when the palette has one dark entry for each value', () => {
-			const setup = () => {
-				const palette = [
-					createColorPaletteEntry('red', '#af1b1b'),
-					createColorPaletteEntry('green', '#1b5e20'),
-					createColorPaletteEntry('blue', '#0d47a1'),
-				];
-
-				return { palette };
-			};
-
-			it.each([
-				['#ffcdd2', 'red'],
-				['#ff00aa', 'red'],
-				['#00ff00', 'green'],
-				['#0000ff', 'blue'],
-			])('should give the value with the nearest hue for %s', (value, expectedValue) => {
-				const { palette } = setup();
-				const { hue } = createColorPaletteEntry(value, value);
-
-				const nearest = findPaletteValueWithNearestHue(hue, palette);
-
-				expect(nearest).toBe(expectedValue);
 			});
 		});
 	});
