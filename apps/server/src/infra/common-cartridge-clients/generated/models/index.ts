@@ -16,6 +16,7 @@ export * from './card-response';
 export * from './card-response-elements-inner';
 export * from './card-skeleton-response';
 export * from './collaborative-text-editor-element-response';
+export * from './color-body-params';
 export * from './colors';
 export * from './column-response';
 export * from './component-etherpad-props-impl';
