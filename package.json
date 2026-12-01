@@ -198,6 +198,7 @@
 		"cheerio": "^1.2.0",
 		"class-transformer": "^0.5.1",
 		"class-validator": "^0.15.1",
+		"color": "^5.0.3",
 		"commander": "^13.1.0",
 		"compression": "^1.8.2",
 		"cookie": "^1.0.2",

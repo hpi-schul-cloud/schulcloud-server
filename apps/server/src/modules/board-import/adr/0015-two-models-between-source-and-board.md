@@ -10,6 +10,8 @@ Accepted (2026-11-27)
 
 [0018](0018-exporter-checks-what-the-target-board-permits.md) lets the exporter write the import notes that depend on the target (2026-11-30).
 
+The planner converts a colour of the source to the nearest card colour and writes no import note for it (2026-12-01). The user sees the converted colour on the board, and a note for almost each card is of no use.
+
 ## Context
 
 Each source has its own data format ([0014](0014-one-module-for-each-source.md)). The board of the server has limits and rules: a maximum length of the board title, a fixed set of element types, a fixed set of card colours. Content of a source that does not fit must be shortened, replaced or left out, and the user must learn about it.

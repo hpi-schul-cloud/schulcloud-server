@@ -7,10 +7,12 @@ import {
 	CardClientAdapter,
 	type CardControllerCreateElement201Response,
 	type CardResponse,
+	Colors,
 	ColumnClientAdapter,
 	type ColumnResponse,
 	ContentElementType,
 } from '@infra/common-cartridge-clients';
+import { Logger } from '@infra/logger';
 import { HttpStatus } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { InputFormat } from '@shared/domain/types';
@@ -22,6 +24,7 @@ import {
 	type BoardImportNote,
 	BoardImportNoteType,
 	BoardImportTargetType,
+	PlannedCardColor,
 	PlannedElementType,
 	type PlannedFileElement,
 } from '../type';
@@ -39,6 +42,7 @@ describe(BoardImportExporterService.name, () => {
 	let cardClient: DeepMocked<CardClientAdapter>;
 	let linkPreviewService: DeepMocked<BoardImportLinkPreviewService>;
 	let fileTransferService: DeepMocked<BoardImportFileTransferService>;
+	let logger: DeepMocked<Logger>;
 
 	beforeAll(async () => {
 		module = await Test.createTestingModule({
@@ -50,6 +54,7 @@ describe(BoardImportExporterService.name, () => {
 				{ provide: CardClientAdapter, useValue: createMock<CardClientAdapter>() },
 				{ provide: BoardImportLinkPreviewService, useValue: createMock<BoardImportLinkPreviewService>() },
 				{ provide: BoardImportFileTransferService, useValue: createMock<BoardImportFileTransferService>() },
+				{ provide: Logger, useValue: createMock<Logger>() },
 			],
 		}).compile();
 
@@ -60,6 +65,7 @@ describe(BoardImportExporterService.name, () => {
 		cardClient = module.get(CardClientAdapter);
 		linkPreviewService = module.get(BoardImportLinkPreviewService);
 		fileTransferService = module.get(BoardImportFileTransferService);
+		logger = module.get(Logger);
 	});
 
 	afterAll(async () => {
@@ -111,6 +117,7 @@ describe(BoardImportExporterService.name, () => {
 				cards: [
 					{
 						title: 'Card 1',
+						color: PlannedCardColor.CYAN,
 						elements: [
 							{ type: PlannedElementType.TEXT, html: text1 },
 							{ type: PlannedElementType.TEXT, html: text2 },
@@ -208,6 +215,24 @@ describe(BoardImportExporterService.name, () => {
 				]);
 			});
 
+			it('should set the colour of each card that has a colour', async () => {
+				const { token, session, job, card1 } = setup();
+
+				await service.export(job, session, plan);
+
+				expect(cardClient.updateCardColor.mock.calls).toEqual([[token, card1.id, { backgroundColor: Colors.CYAN }]]);
+			});
+
+			it('should store the checkpoint of a card after its colour is set', async () => {
+				const { session, job } = setup();
+
+				await service.export(job, session, plan);
+
+				expect(cardClient.updateCardColor.mock.invocationCallOrder[0]).toBeLessThan(
+					repo.addCardCheckpoint.mock.invocationCallOrder[0]
+				);
+			});
+
 			it('should write the texts into the elements of the cards', async () => {
 				const { token, session, job, card1, card3 } = setup();
 
@@ -280,6 +305,82 @@ describe(BoardImportExporterService.name, () => {
 
 				expect(columnClient.updateBoardColumnTitle).not.toHaveBeenCalled();
 				expect(cardClient.updateCardTitle).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the colour of a card cannot be set', () => {
+			const setup = (error: unknown) => {
+				const { session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const card = buildCard(undefined, []);
+				const planWithColor = boardPlanFactory.build({
+					columns: [{ title: 'Column', cards: [{ title: 'Card', color: PlannedCardColor.PINK, elements: [] }] }],
+				});
+
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
+				columnClient.createCard.mockResolvedValueOnce(card);
+				cardClient.updateCardColor.mockRejectedValueOnce(error);
+
+				return { session, job, card, planWithColor };
+			};
+
+			describe('when the API rejects the request', () => {
+				const setupRejected = () => {
+					const error = axiosErrorFactory.build({
+						response: axiosResponseFactory.build({ status: HttpStatus.BAD_REQUEST }),
+					});
+
+					return { ...setup(error), error };
+				};
+
+				it('should store the checkpoint of the card without its colour', async () => {
+					const { session, job, card, planWithColor } = setupRejected();
+
+					await service.export(job, session, planWithColor);
+
+					expect(repo.addCardCheckpoint).toHaveBeenCalledWith(job.id, job.attempts, 0, card.id, []);
+				});
+
+				it('should log a warning with the status', async () => {
+					const { session, job, planWithColor, error } = setupRejected();
+
+					await service.export(job, session, planWithColor);
+
+					expect(logger.warning).toHaveBeenCalledWith('Board import card colour request failed', {
+						status: error.response?.status,
+						code: error.code,
+					});
+				});
+			});
+
+			describe.each([
+				[
+					'the token is not valid',
+					axiosErrorFactory.build({ response: axiosResponseFactory.build({ status: HttpStatus.UNAUTHORIZED }) }),
+				],
+				[
+					'the request fails without a response of the API',
+					axiosErrorFactory.build({ response: undefined, code: 'ECONNABORTED' }),
+				],
+				[
+					'the API is not available',
+					axiosErrorFactory.build({
+						response: axiosResponseFactory.build({ status: HttpStatus.SERVICE_UNAVAILABLE }),
+					}),
+				],
+				[
+					'the API limits the requests',
+					axiosErrorFactory.build({ response: axiosResponseFactory.build({ status: HttpStatus.TOO_MANY_REQUESTS }) }),
+				],
+			])('when %s', (_, error) => {
+				it('should pass the error and store no checkpoint for the card', async () => {
+					const { session, job, planWithColor } = setup(error);
+
+					await expect(service.export(job, session, planWithColor)).rejects.toBe(error);
+
+					expect(repo.addCardCheckpoint).not.toHaveBeenCalled();
+				});
 			});
 		});
 
@@ -922,6 +1023,7 @@ describe(BoardImportExporterService.name, () => {
 					[token, card3.id, { title: plannedCard3.title }],
 				]);
 				expect(cardClient.updateCardElement.mock.calls).toEqual([[token, card3.elements[0].id, textParams(text3)]]);
+				expect(cardClient.updateCardColor).not.toHaveBeenCalled();
 			});
 
 			it('should store a checkpoint for each new column and card', async () => {

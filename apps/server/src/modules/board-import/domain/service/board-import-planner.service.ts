@@ -11,10 +11,13 @@ import {
 	IntermediateElementType,
 	type IntermediateSection,
 	type PlannedCard,
+	type PlannedCardColor,
 	type PlannedColumn,
 	type PlannedElement,
 	PlannedElementType,
 } from '../type';
+import { toCardColor } from './board-import-card-color';
+import { blendOver, parseCssColor, type RgbColor, WHITE } from './board-import-color';
 
 // The limit of the board API for the title of a board.
 export const BOARD_TITLE_MAX_LENGTH = 100;
@@ -71,20 +74,47 @@ export class BoardImportPlannerService {
 	private planColumn(section: IntermediateSection, notes: BoardImportNote[]): PlannedColumn {
 		const title = this.toSingleLine(section.title);
 		const cards = section.cards
-			.map((card) => this.planCard(card, title, notes))
+			.map((card) => this.planCard(card, title, section.color, notes))
 			.filter((card) => card.title !== '' || card.elements.length > 0);
 		const column: PlannedColumn = { title, cards };
 
 		return column;
 	}
 
-	private planCard(card: IntermediateCard, sectionTitle: string, notes: BoardImportNote[]): PlannedCard {
+	private planCard(
+		card: IntermediateCard,
+		sectionTitle: string,
+		sectionColor: string | undefined,
+		notes: BoardImportNote[]
+	): PlannedCard {
 		const title = this.toSingleLine(card.title);
 		const place: NotePlace = { sectionTitle, cardTitle: title };
 		const elements = card.elements.flatMap((element) => this.planElement(element, place, notes));
 		const plannedCard: PlannedCard = { title, elements };
+		const color = this.planCardColor(card.color, sectionColor);
+		if (color !== undefined) {
+			plannedCard.color = color;
+		}
 
 		return plannedCard;
+	}
+
+	// A column of the board has no colour. Thus the card gets the colour that it shows on its section in the source:
+	// a card without an opaque colour of its own shows the colour of its section through it.
+	private planCardColor(cardColor: string | undefined, sectionColor: string | undefined): PlannedCardColor | undefined {
+		const sectionBackground = this.blendOverBackground(sectionColor, WHITE);
+		const visibleColor = this.blendOverBackground(cardColor, sectionBackground);
+		const plannedColor = toCardColor(visibleColor);
+
+		return plannedColor;
+	}
+
+	// A missing or unreadable colour shows only the background.
+	private blendOverBackground(sourceColor: string | undefined, background: RgbColor): RgbColor {
+		const color = sourceColor === undefined ? undefined : parseCssColor(sourceColor);
+		const visibleColor = color === undefined ? background : blendOver(color, background);
+
+		return visibleColor;
 	}
 
 	private planElement(element: IntermediateElement, place: NotePlace, notes: BoardImportNote[]): PlannedElement[] {

@@ -8,6 +8,7 @@ import {
 	BoardElementApi,
 	type CardListResponse,
 	type CardResponse,
+	Colors,
 	ContentElementType,
 } from '../generated';
 import { AdapterUtils } from './adapter.utils';
@@ -138,6 +139,36 @@ describe(CardClientAdapter.name, () => {
 				expect(cardApiMock.cardControllerUpdateCardTitle).toHaveBeenCalledWith(
 					cardId,
 					renameBodyParams,
+					AdapterUtils.createAxiosConfigForJwt(jwt)
+				);
+			});
+		});
+	});
+
+	describe('updateCardColor', () => {
+		describe('when updating a card color', () => {
+			const setup = () => {
+				const cardId = faker.string.uuid();
+				const colorBodyParams = {
+					backgroundColor: Colors.GREEN,
+				};
+				const jwt = faker.internet.jwt();
+
+				return {
+					cardId,
+					colorBodyParams,
+					jwt,
+				};
+			};
+
+			it('should call cardApi.cardControllerUpdateCardColor', async () => {
+				const { cardId, colorBodyParams, jwt } = setup();
+
+				await sut.updateCardColor(jwt, cardId, colorBodyParams);
+
+				expect(cardApiMock.cardControllerUpdateCardColor).toHaveBeenCalledWith(
+					cardId,
+					colorBodyParams,
 					AdapterUtils.createAxiosConfigForJwt(jwt)
 				);
 			});

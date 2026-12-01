@@ -4,6 +4,7 @@ import {
 	BoardElementApi,
 	CardControllerCreateElement201Response,
 	CardListResponse,
+	ColorBodyParams,
 	CreateContentElementBodyParams,
 	ElementControllerUpdateElement200Response,
 	RenameBodyParams,
@@ -45,6 +46,14 @@ export class CardClientAdapter {
 		await this.cardApi.cardControllerUpdateCardTitle(
 			cardId,
 			renameBodyParams,
+			AdapterUtils.createAxiosConfigForJwt(jwt)
+		);
+	}
+
+	public async updateCardColor(jwt: string, cardId: string, colorBodyParams: ColorBodyParams): Promise<void> {
+		await this.cardApi.cardControllerUpdateCardColor(
+			cardId,
+			colorBodyParams,
 			AdapterUtils.createAxiosConfigForJwt(jwt)
 		);
 	}

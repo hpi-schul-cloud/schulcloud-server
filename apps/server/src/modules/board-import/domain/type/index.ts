@@ -7,6 +7,7 @@ export {
 	BOARD_PLAN_VERSION,
 	BoardPlan,
 	PlannedCard,
+	PlannedCardColor,
 	PlannedColumn,
 	PlannedElement,
 	PlannedElementType,
