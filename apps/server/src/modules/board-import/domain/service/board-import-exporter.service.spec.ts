@@ -359,7 +359,20 @@ describe(BoardImportExporterService.name, () => {
 					'the token is not valid',
 					axiosErrorFactory.build({ response: axiosResponseFactory.build({ status: HttpStatus.UNAUTHORIZED }) }),
 				],
-				['the request fails without a response of the API', new Error('request failed')],
+				[
+					'the request fails without a response of the API',
+					axiosErrorFactory.build({ response: undefined, code: 'ECONNABORTED' }),
+				],
+				[
+					'the API is not available',
+					axiosErrorFactory.build({
+						response: axiosResponseFactory.build({ status: HttpStatus.SERVICE_UNAVAILABLE }),
+					}),
+				],
+				[
+					'the API limits the requests',
+					axiosErrorFactory.build({ response: axiosResponseFactory.build({ status: HttpStatus.TOO_MANY_REQUESTS }) }),
+				],
 			])('when %s', (_, error) => {
 				it('should pass the error and store no checkpoint for the card', async () => {
 					const { session, job, planWithColor } = setup(error);

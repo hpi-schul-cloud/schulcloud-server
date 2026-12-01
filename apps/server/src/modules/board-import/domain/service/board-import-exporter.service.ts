@@ -15,7 +15,7 @@ import {
 import { Logger } from '@infra/logger';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { type EntityId, InputFormat } from '@shared/domain/types';
-import { isAxiosError } from 'axios';
+import { type AxiosError, isAxiosError } from 'axios';
 import { type BoardImportJob } from '../do';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import {
@@ -191,6 +191,7 @@ export class BoardImportExporterService {
 	}
 
 	// The colour is optional: a card without it is complete. A 401 is not optional, see ADR 0011.
+	// A failure that a later attempt can repair stops the attempt.
 	private async setCardColor(
 		cardId: EntityId,
 		color: PlannedCardColor,
@@ -200,7 +201,7 @@ export class BoardImportExporterService {
 		try {
 			await session.call((token) => this.cardClient.updateCardColor(token, cardId, { backgroundColor }));
 		} catch (error) {
-			if (!isAxiosError(error) || error.response?.status === HttpStatus.UNAUTHORIZED) {
+			if (!this.isRejectedColor(error)) {
 				throw error;
 			}
 			this.logger.warning('Board import card colour request failed', {
@@ -208,6 +209,18 @@ export class BoardImportExporterService {
 				code: error.code,
 			});
 		}
+	}
+
+	private isRejectedColor(error: unknown): error is AxiosError {
+		const status: HttpStatus | undefined = isAxiosError(error) ? error.response?.status : undefined;
+		const isRejected =
+			status !== undefined &&
+			status >= HttpStatus.BAD_REQUEST &&
+			status < HttpStatus.INTERNAL_SERVER_ERROR &&
+			status !== HttpStatus.UNAUTHORIZED &&
+			status !== HttpStatus.TOO_MANY_REQUESTS;
+
+		return isRejected;
 	}
 
 	private async createElement(
