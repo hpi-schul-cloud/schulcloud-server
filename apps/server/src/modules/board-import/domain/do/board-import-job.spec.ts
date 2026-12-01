@@ -203,18 +203,17 @@ describe(BoardImportJob.name, () => {
 					},
 				],
 			});
-			// 1 column, 3 cards and 6 files.
-			const total = 10;
-
 			describe('when the job has no checkpoints', () => {
 				const setup = () => {
 					const job = boardImportJobFactory.build({ plan: planWithFiles });
+					// 1 column, 3 cards and 6 files.
+					const total = 10;
 
-					return { job };
+					return { job, total };
 				};
 
 				it('should count the files of the plan in the total', () => {
-					const { job } = setup();
+					const { job, total } = setup();
 
 					const result = job.getProgress();
 
@@ -227,14 +226,15 @@ describe(BoardImportJob.name, () => {
 					const openCard = { cardId: newId(), elementIds: [newId(), newId(), newId(), newId()], writtenElements: 3 };
 					const checkpoints: BoardImportCheckpoint[] = [{ columnId: newId(), cardIds: [newId()], notes: [], openCard }];
 					const job = boardImportJobFactory.build({ plan: planWithFiles, checkpoints });
+					const total = 10;
 					// The column, the closed card with its 2 files, and the 2 files in the written elements of the open card.
 					const imported = 6;
 
-					return { job, imported };
+					return { job, total, imported };
 				};
 
 				it('should count the files of the closed card and the written files of the open card as imported', () => {
-					const { job, imported } = setup();
+					const { job, total, imported } = setup();
 
 					const result = job.getProgress();
 

@@ -771,7 +771,7 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 	});
 
 	describe('writes for the cards of a column', () => {
-		const setup = async (hasOpenCard: boolean) => {
+		const setupColumn = async (hasOpenCard: boolean) => {
 			const firstColumnId = new ObjectId();
 			const secondColumnId = new ObjectId();
 			const firstCardId = new ObjectId();
@@ -810,42 +810,58 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 		};
 
 		describe('setOpenCard', () => {
-			it('should store the open card and add its notes to the column', async () => {
-				const { id, columnIndex, openCard, note, firstCheckpoint, secondCheckpoint } = await setup(false);
+			describe('when the column has no open card', () => {
+				const setup = () => setupColumn(false);
 
-				await repo.setOpenCard(id, runningAttempt.attempts, columnIndex, openCard, [note]);
+				it('should store the open card and add its notes to the column', async () => {
+					const { id, columnIndex, openCard, note, firstCheckpoint, secondCheckpoint } = await setup();
 
-				const job = await repo.findById(id);
-				expect(job?.checkpoints).toEqual([firstCheckpoint, { ...secondCheckpoint, notes: [note], openCard }]);
+					await repo.setOpenCard(id, runningAttempt.attempts, columnIndex, openCard, [note]);
+
+					const job = await repo.findById(id);
+					expect(job?.checkpoints).toEqual([firstCheckpoint, { ...secondCheckpoint, notes: [note], openCard }]);
+				});
 			});
 		});
 
 		describe('setWrittenElements', () => {
-			it('should set the number of written elements of the open card and add the notes to the column', async () => {
-				const { id, columnIndex, openCard, note, firstCheckpoint, secondCheckpoint } = await setup(true);
-				const writtenElements = 2;
+			describe('when the column has an open card', () => {
+				const setup = async () => {
+					const result = await setupColumn(true);
+					const writtenElements = 2;
 
-				await repo.setWrittenElements(id, runningAttempt.attempts, columnIndex, writtenElements, [note]);
+					return { ...result, writtenElements };
+				};
 
-				const job = await repo.findById(id);
-				expect(job?.checkpoints).toEqual([
-					firstCheckpoint,
-					{ ...secondCheckpoint, notes: [note], openCard: { ...openCard, writtenElements } },
-				]);
+				it('should set the number of written elements of the open card and add the notes to the column', async () => {
+					const { id, columnIndex, openCard, note, firstCheckpoint, secondCheckpoint, writtenElements } = await setup();
+
+					await repo.setWrittenElements(id, runningAttempt.attempts, columnIndex, writtenElements, [note]);
+
+					const job = await repo.findById(id);
+					expect(job?.checkpoints).toEqual([
+						firstCheckpoint,
+						{ ...secondCheckpoint, notes: [note], openCard: { ...openCard, writtenElements } },
+					]);
+				});
 			});
 		});
 
 		describe('closeOpenCard', () => {
-			it('should add the card to the checkpoint of the column, after its other cards, and remove the open card', async () => {
-				const { id, columnIndex, cardId, firstCheckpoint, secondCheckpoint } = await setup(true);
+			describe('when the column has an open card', () => {
+				const setup = () => setupColumn(true);
 
-				await repo.closeOpenCard(id, runningAttempt.attempts, columnIndex, cardId);
+				it('should add the card to the checkpoint of the column, after its other cards, and remove the open card', async () => {
+					const { id, columnIndex, cardId, firstCheckpoint, secondCheckpoint } = await setup();
 
-				const job = await repo.findById(id);
-				expect(job?.checkpoints).toEqual([
-					firstCheckpoint,
-					{ ...secondCheckpoint, cardIds: [...secondCheckpoint.cardIds, cardId], openCard: undefined },
-				]);
+					await repo.closeOpenCard(id, runningAttempt.attempts, columnIndex, cardId);
+
+					const job = await repo.findById(id);
+					expect(job?.checkpoints).toEqual([
+						firstCheckpoint,
+						{ ...secondCheckpoint, cardIds: [...secondCheckpoint.cardIds, cardId], openCard: undefined },
+					]);
+				});
 			});
 		});
 	});

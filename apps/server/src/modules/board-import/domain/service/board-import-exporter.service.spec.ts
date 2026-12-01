@@ -1138,7 +1138,9 @@ describe(BoardImportExporterService.name, () => {
 				columnClient.createCard.mockResolvedValueOnce(card2);
 				fileTransferService.transferIfMissing.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
 
-				return { token, session, job, columnId, cardId, elementIds, card2, sourceType };
+				const openPlannedCard = planWithFiles.columns[0].cards[0];
+
+				return { token, session, job, columnId, cardId, elementIds, card2, sourceType, openPlannedCard };
 			};
 
 			it('should not create the open card again', async () => {
@@ -1151,11 +1153,11 @@ describe(BoardImportExporterService.name, () => {
 			});
 
 			it('should set the title and the colour of the open card', async () => {
-				const { token, session, job, cardId } = setup();
+				const { token, session, job, cardId, openPlannedCard } = setup();
 
 				await service.export(job, session, planWithFiles);
 
-				expect(cardClient.updateCardTitle).toHaveBeenCalledWith(token, cardId, { title: 'Card 1' });
+				expect(cardClient.updateCardTitle).toHaveBeenCalledWith(token, cardId, { title: openPlannedCard.title });
 				expect(cardClient.updateCardColor).toHaveBeenCalledWith(token, cardId, { backgroundColor: Colors.CYAN });
 			});
 
