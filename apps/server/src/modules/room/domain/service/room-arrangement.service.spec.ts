@@ -347,6 +347,7 @@ describe(RoomArrangementService.name, () => {
 			const setup = () => {
 				const arrangement = roomArrangementFactory.build({
 					groups: [roomGroupPropsFactory.build({ collapsed: true })],
+					ungroupedCollapsed: true,
 				});
 				repo.findOrCreateByUserId.mockResolvedValueOnce(arrangement);
 

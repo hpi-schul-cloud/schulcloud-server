@@ -98,10 +98,11 @@ export class RoomArrangementService {
 		userId: EntityId,
 		expectedRevision: number,
 		accessibleRooms: RoomArrangementRoomInfo[],
-		groupIds: EntityId[]
+		groupIds: EntityId[],
+		ungroupedIndex?: number
 	): Promise<RoomArrangement> {
 		const arrangement = await this.updateArrangement(userId, expectedRevision, accessibleRooms, (item) =>
-			item.reorderGroups(groupIds)
+			item.reorderGroups(groupIds, ungroupedIndex)
 		);
 
 		return arrangement;

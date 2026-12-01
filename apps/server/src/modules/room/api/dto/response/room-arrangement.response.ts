@@ -22,6 +22,10 @@ export class RoomGroupResponse {
 }
 
 export class RoomArrangementResponse {
+	@ApiProperty()
+	ungroupedCollapsed?: boolean;
+	@ApiProperty({ minimum: 0 })
+	ungroupedIndex?: number;
 	@ApiProperty({ description: 'Revision to send as expectedRevision with the next change.', minimum: 0 })
 	revision: number;
 
@@ -39,6 +43,8 @@ export class RoomArrangementResponse {
 
 	constructor(props: RoomArrangementResponse) {
 		this.revision = props.revision;
+		this.ungroupedCollapsed = props.ungroupedCollapsed ?? false;
+		this.ungroupedIndex = props.ungroupedIndex ?? 0;
 		this.ungroupedRoomIds = props.ungroupedRoomIds;
 		this.groups = props.groups;
 		this.confirmGroupDeletion = props.confirmGroupDeletion;

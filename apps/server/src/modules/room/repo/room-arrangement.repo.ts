@@ -15,6 +15,8 @@ interface RoomArrangementDocument {
 	groups?: RoomGroupProps[];
 	confirmGroupDeletion?: boolean;
 	groupingHintDismissed?: boolean;
+	ungroupedCollapsed?: boolean;
+	ungroupedIndex?: number;
 	items?: RoomArrangementItem[];
 	createdAt?: Date;
 	updatedAt?: Date;
@@ -74,6 +76,8 @@ export class RoomArrangementRepo {
 					groups: arrangement.groups,
 					confirmGroupDeletion: arrangement.confirmGroupDeletion,
 					groupingHintDismissed: arrangement.groupingHintDismissed,
+					ungroupedCollapsed: arrangement.ungroupedCollapsed,
+					ungroupedIndex: arrangement.ungroupedIndex,
 					items: arrangement.getAllRoomIds().map((id) => {
 						return { id };
 					}),
@@ -184,6 +188,8 @@ export class RoomArrangementRepo {
 			}),
 			confirmGroupDeletion: document.confirmGroupDeletion ?? true,
 			groupingHintDismissed: document.groupingHintDismissed ?? false,
+			ungroupedCollapsed: document.ungroupedCollapsed ?? false,
+			ungroupedIndex: document.ungroupedIndex ?? 0,
 		});
 
 		return arrangement;

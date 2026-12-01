@@ -182,6 +182,8 @@ describe('RoomArrangement', () => {
 
 			expect(result).toEqual({
 				revision: arrangement.revision,
+				ungroupedCollapsed: false,
+				ungroupedIndex: 0,
 				ungroupedRoomIds: [visible2.id, visible1.id],
 				groups: [
 					{ id: group.id, name: group.name, collapsed: true, roomIds: [visible3.id] },
@@ -733,12 +735,12 @@ describe('RoomArrangement', () => {
 		});
 
 		describe('when there are no groups', () => {
-			it('should return false', () => {
+			it('should update the ungrouped section', () => {
 				const arrangement = roomArrangementFactory.build();
 
 				const result = arrangement.setAllGroupsCollapsed(true);
 
-				expect(result).toBe(false);
+				expect(result).toBe(true);
 			});
 		});
 	});
@@ -919,5 +921,46 @@ describe('RoomArrangement', () => {
 
 			expect(arrangement.revision).toBe(4);
 		});
+	});
+});
+
+describe('ungrouped section preferences', () => {
+	it('defaults old records to expanded and first', () => {
+		const arrangement = roomArrangementFactory.build();
+		expect(arrangement.ungroupedCollapsed).toBe(false);
+		expect(arrangement.ungroupedIndex).toBe(0);
+	});
+	it('saves collapse and moves a named group above ungrouped atomically', () => {
+		const groups = roomGroupPropsFactory.buildList(2);
+		const arrangement = roomArrangementFactory.build({ groups });
+		arrangement.updatePreferences({ ungroupedCollapsed: true });
+		expect(
+			arrangement.reorderGroups(
+				groups.map((group) => group.id),
+				1
+			)
+		).toBe(true);
+		expect(arrangement.ungroupedCollapsed).toBe(true);
+		expect(arrangement.ungroupedIndex).toBe(1);
+		expect(
+			arrangement.reorderGroups(
+				groups.map((group) => group.id),
+				1
+			)
+		).toBe(false);
+	});
+	it('rejects invalid positions without changing the order', () => {
+		const groups = roomGroupPropsFactory.buildList(2);
+		const arrangement = roomArrangementFactory.build({ groups });
+		expect(() => arrangement.reorderGroups(groups.map((group) => group.id).reverse(), 3)).toThrow(
+			RoomArrangementInvalidGroupOrderError
+		);
+		expect(arrangement.groups).toEqual(groups);
+	});
+	it('keeps the ungrouped section beside its neighbours after deleting an earlier group', () => {
+		const groups = roomGroupPropsFactory.buildList(3);
+		const arrangement = roomArrangementFactory.build({ groups, ungroupedIndex: 2 });
+		arrangement.deleteGroup(groups[0].id, false);
+		expect(arrangement.ungroupedIndex).toBe(1);
 	});
 });

@@ -36,6 +36,8 @@ export interface RoomArrangementEntityProps {
 	groups?: RoomGroupProps[];
 	confirmGroupDeletion?: boolean;
 	groupingHintDismissed?: boolean;
+	ungroupedCollapsed?: boolean;
+	ungroupedIndex?: number;
 }
 
 /**
@@ -66,6 +68,12 @@ export class RoomArrangementEntity extends BaseEntityWithTimestamps implements R
 
 	@Property({ nullable: true })
 	groupingHintDismissed?: boolean;
+
+	@Property({ nullable: true })
+	ungroupedCollapsed?: boolean;
+
+	@Property({ nullable: true })
+	ungroupedIndex?: number;
 
 	@Embedded(() => RoomArrangementItemEmbeddable, { array: true, nullable: false })
 	items: RoomArrangementItemEmbeddable[] = [];

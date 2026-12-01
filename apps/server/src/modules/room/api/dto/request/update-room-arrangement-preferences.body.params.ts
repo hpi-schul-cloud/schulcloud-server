@@ -1,13 +1,27 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, ValidateIf } from 'class-validator';
+import { IsBoolean, IsInt, Min, ValidateIf } from 'class-validator';
 import { RoomArrangementRevisionBodyParams } from './room-arrangement-revision.body.params';
 
 export class UpdateRoomArrangementPreferencesBodyParams extends RoomArrangementRevisionBodyParams {
+	@ValidateIf((_params: unknown, value: unknown) => value !== undefined)
+	@IsBoolean()
+	@ApiPropertyOptional()
+	ungroupedCollapsed?: boolean;
+
+	@ValidateIf((_params: unknown, value: unknown) => value !== undefined)
+	@IsInt()
+	@Min(0)
+	@ApiPropertyOptional({ minimum: 0 })
+	ungroupedIndex?: number;
+
 	// may be omitted, but an explicit null is rejected; required when groupingHintDismissed is missing,
 	// so that a request without any preference fails with a validation error
 	@ValidateIf(
 		(params: UpdateRoomArrangementPreferencesBodyParams) =>
-			params.confirmGroupDeletion !== undefined || params.groupingHintDismissed === undefined
+			params.confirmGroupDeletion !== undefined ||
+			(params.groupingHintDismissed === undefined &&
+				params.ungroupedCollapsed === undefined &&
+				params.ungroupedIndex === undefined)
 	)
 	@IsBoolean()
 	@ApiPropertyOptional({

@@ -12,6 +12,8 @@ export class RoomArrangementMapper {
 	public static mapToRoomArrangementResponse(arrangement: VisibleRoomArrangement): RoomArrangementResponse {
 		const response = new RoomArrangementResponse({
 			revision: arrangement.revision,
+			ungroupedCollapsed: arrangement.ungroupedCollapsed,
+			ungroupedIndex: arrangement.ungroupedIndex,
 			ungroupedRoomIds: [...arrangement.ungroupedRoomIds],
 			groups: RoomArrangementMapper.mapToRoomGroupResponses(arrangement),
 			confirmGroupDeletion: arrangement.confirmGroupDeletion,
@@ -26,6 +28,8 @@ export class RoomArrangementMapper {
 	): RoomGroupCreatedResponse {
 		const response = new RoomGroupCreatedResponse({
 			revision: arrangement.revision,
+			ungroupedCollapsed: arrangement.ungroupedCollapsed,
+			ungroupedIndex: arrangement.ungroupedIndex,
 			ungroupedRoomIds: [...arrangement.ungroupedRoomIds],
 			groups: RoomArrangementMapper.mapToRoomGroupResponses(arrangement),
 			confirmGroupDeletion: arrangement.confirmGroupDeletion,

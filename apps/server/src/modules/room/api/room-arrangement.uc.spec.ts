@@ -253,6 +253,8 @@ describe(RoomArrangementUc.name, () => {
 
 			expect(result).toEqual({
 				revision: arrangement.revision,
+				ungroupedCollapsed: false,
+				ungroupedIndex: 0,
 				ungroupedRoomIds: [room.id],
 				groups: [],
 				confirmGroupDeletion: true,
@@ -336,7 +338,7 @@ describe(RoomArrangementUc.name, () => {
 
 			await uc.updateGroupOrder(user.id, 2, groupIds);
 
-			expect(roomArrangementService.reorderGroups).toHaveBeenCalledWith(user.id, 2, [], groupIds);
+			expect(roomArrangementService.reorderGroups).toHaveBeenCalledWith(user.id, 2, [], groupIds, undefined);
 		});
 	});
 

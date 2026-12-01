@@ -29,6 +29,8 @@ export interface RoomGroupUpdate {
 export interface RoomArrangementPreferencesUpdate {
 	confirmGroupDeletion?: boolean;
 	groupingHintDismissed?: boolean;
+	ungroupedCollapsed?: boolean;
+	ungroupedIndex?: number;
 }
 
 export interface RoomPositionCommand {

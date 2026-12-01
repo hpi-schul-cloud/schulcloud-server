@@ -26,6 +26,8 @@ export interface RoomArrangementProps extends AuthorizableObject {
 	groups: RoomGroupProps[];
 	confirmGroupDeletion: boolean;
 	groupingHintDismissed: boolean;
+	ungroupedCollapsed?: boolean;
+	ungroupedIndex?: number;
 }
 
 const compareByCreatedAtAndId = (a: RoomArrangementRoomInfo, b: RoomArrangementRoomInfo): number => {
@@ -77,6 +79,13 @@ export class RoomArrangement extends DomainObject<RoomArrangementProps> {
 		return this.props.groupingHintDismissed;
 	}
 
+	get ungroupedCollapsed(): boolean {
+		return this.props.ungroupedCollapsed ?? false;
+	}
+	get ungroupedIndex(): number {
+		return Math.min(this.props.ungroupedIndex ?? 0, this.props.groups.length);
+	}
+
 	public hasGroups(): boolean {
 		return this.props.groups.length > 0;
 	}
@@ -85,9 +94,11 @@ export class RoomArrangement extends DomainObject<RoomArrangementProps> {
 		this.props.revision += 1;
 	}
 
-	/** All stored room ids: ungrouped first, then every group in order. */
+	/** All stored room ids in section order. */
 	public getAllRoomIds(): EntityId[] {
-		const roomIds = [...this.props.ungroupedRoomIds, ...this.props.groups.flatMap((group) => group.roomIds)];
+		const sections = this.props.groups.map((group) => group.roomIds);
+		sections.splice(this.ungroupedIndex, 0, this.props.ungroupedRoomIds);
+		const roomIds = sections.flat();
 
 		return roomIds;
 	}
@@ -150,12 +161,14 @@ export class RoomArrangement extends DomainObject<RoomArrangementProps> {
 			}),
 			confirmGroupDeletion: this.props.confirmGroupDeletion,
 			groupingHintDismissed: this.props.groupingHintDismissed,
+			ungroupedCollapsed: this.ungroupedCollapsed,
+			ungroupedIndex: this.ungroupedIndex,
 		};
 
 		return visibleArrangement;
 	}
 
-	/** Visible room ids in overview order: ungrouped first, then every group in order. */
+	/** Visible room ids in saved overview order. */
 	public getVisibleRoomIdsInOrder(rooms: RoomArrangementRoomInfo[]): EntityId[] {
 		const visibleRoomIds = this.getVisibleRoomIdSet(rooms);
 		const orderedRoomIds = this.getAllRoomIds().filter((roomId) => visibleRoomIds.has(roomId));
@@ -194,6 +207,8 @@ export class RoomArrangement extends DomainObject<RoomArrangementProps> {
 	public deleteGroup(groupId: EntityId, disableFutureConfirmation: boolean): void {
 		const group = this.getGroupOrFail(groupId);
 
+		if (this.props.groups.findIndex((item) => item.id === groupId) < this.ungroupedIndex)
+			this.props.ungroupedIndex = this.ungroupedIndex - 1;
 		this.props.groups = this.props.groups.filter((item) => item.id !== groupId);
 		this.props.ungroupedRoomIds.push(...group.roomIds);
 
@@ -202,21 +217,22 @@ export class RoomArrangement extends DomainObject<RoomArrangementProps> {
 		}
 	}
 
-	public reorderGroups(groupIds: EntityId[]): boolean {
+	public reorderGroups(groupIds: EntityId[], ungroupedIndex = this.ungroupedIndex): boolean {
 		const currentGroupIds = this.props.groups.map((group) => group.id);
 		const isPermutation =
 			groupIds.length === currentGroupIds.length &&
 			new Set(groupIds).size === groupIds.length &&
 			groupIds.every((groupId) => currentGroupIds.includes(groupId));
 
-		if (!isPermutation) {
+		if (!isPermutation || !Number.isInteger(ungroupedIndex) || ungroupedIndex < 0 || ungroupedIndex > groupIds.length) {
 			throw new RoomArrangementInvalidGroupOrderError();
 		}
 
-		if (isEqual(groupIds, currentGroupIds)) {
+		if (isEqual(groupIds, currentGroupIds) && ungroupedIndex === this.ungroupedIndex) {
 			return false;
 		}
 
+		this.props.ungroupedIndex = ungroupedIndex;
 		this.props.groups = groupIds.map((groupId) => this.getGroupOrFail(groupId));
 
 		return true;
@@ -285,7 +301,9 @@ export class RoomArrangement extends DomainObject<RoomArrangementProps> {
 	}
 
 	public setAllGroupsCollapsed(collapsed: boolean): boolean {
-		const changed = this.props.groups.some((group) => group.collapsed !== collapsed);
+		const changed =
+			this.ungroupedCollapsed !== collapsed || this.props.groups.some((group) => group.collapsed !== collapsed);
+		this.props.ungroupedCollapsed = collapsed;
 
 		this.props.groups.forEach((group) => {
 			group.collapsed = collapsed;
@@ -339,6 +357,22 @@ export class RoomArrangement extends DomainObject<RoomArrangementProps> {
 	/** Changes only the given preferences. Non-boolean values are ignored. */
 	public updatePreferences(update: RoomArrangementPreferencesUpdate): boolean {
 		let changed = false;
+		if (typeof update.ungroupedCollapsed === 'boolean' && update.ungroupedCollapsed !== this.ungroupedCollapsed) {
+			this.props.ungroupedCollapsed = update.ungroupedCollapsed;
+			changed = true;
+		}
+		if (update.ungroupedIndex !== undefined) {
+			if (
+				!Number.isInteger(update.ungroupedIndex) ||
+				update.ungroupedIndex < 0 ||
+				update.ungroupedIndex > this.props.groups.length
+			)
+				throw new RoomArrangementInvalidGroupOrderError();
+			if (update.ungroupedIndex !== this.ungroupedIndex) {
+				this.props.ungroupedIndex = update.ungroupedIndex;
+				changed = true;
+			}
+		}
 
 		if (typeof update.confirmGroupDeletion === 'boolean') {
 			changed = this.setConfirmGroupDeletion(update.confirmGroupDeletion) || changed;

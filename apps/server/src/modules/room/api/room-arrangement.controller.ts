@@ -141,7 +141,8 @@ export class RoomArrangementController {
 		const arrangement = await this.roomArrangementUc.updateGroupOrder(
 			currentUser.userId,
 			bodyParams.expectedRevision,
-			bodyParams.groupIds
+			bodyParams.groupIds,
+			bodyParams.ungroupedIndex
 		);
 
 		const response = RoomArrangementMapper.mapToRoomArrangementResponse(arrangement);
@@ -248,6 +249,8 @@ export class RoomArrangementController {
 			{
 				confirmGroupDeletion: bodyParams.confirmGroupDeletion,
 				groupingHintDismissed: bodyParams.groupingHintDismissed,
+				ungroupedCollapsed: bodyParams.ungroupedCollapsed,
+				ungroupedIndex: bodyParams.ungroupedIndex,
 			}
 		);
 

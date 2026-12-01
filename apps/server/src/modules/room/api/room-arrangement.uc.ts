@@ -150,7 +150,8 @@ export class RoomArrangementUc {
 	public async updateGroupOrder(
 		userId: EntityId,
 		expectedRevision: number,
-		groupIds: EntityId[]
+		groupIds: EntityId[],
+		ungroupedIndex?: number
 	): Promise<VisibleRoomArrangement> {
 		this.checkFeatureRoomGroupingEnabled();
 
@@ -159,7 +160,8 @@ export class RoomArrangementUc {
 			userId,
 			expectedRevision,
 			accessibleRooms,
-			groupIds
+			groupIds,
+			ungroupedIndex
 		);
 
 		return arrangement.getVisibleArrangement(accessibleRooms);
