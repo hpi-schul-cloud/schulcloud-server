@@ -10,7 +10,11 @@ describe(convertBoardImportText.name, () => {
 			['a line as a div', 'First<div>Second</div><div>Third</div>', '<p>First</p><p>Second</p><p>Third</p>'],
 			['a line break', '<p>First<br>Second</p>', '<p>First<br />Second</p>'],
 			['an empty line', '<div>First</div><div><br></div><div>Second</div>', '<p>First</p><p><br /></p><p>Second</p>'],
-			['a line break at the end of a block', '<div>a<br></div><div>b</div><ul><li>c<br></li></ul>', '<p>a</p><p>b</p><ul><li>c</li></ul>'],
+			[
+				'a line break at the end of a block',
+				'<div>a<br></div><div>b</div><ul><li>c<br></li></ul>',
+				'<p>a</p><p>b</p><ul><li>c</li></ul>',
+			],
 			['a line break between blocks', '<div>a</div><br><div>b</div>', '<p>a</p><p><br /></p><p>b</p>'],
 			['bold text', '<p><b>a</b> <strong>b</strong></p>', '<p><strong>a</strong> <strong>b</strong></p>'],
 			['italic text', '<p><i>a</i> <em>b</em></p>', '<p><i>a</i> <i>b</i></p>'],
