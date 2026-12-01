@@ -7,11 +7,13 @@ import { HttpService } from '@nestjs/axios';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { axiosResponseFactory } from '@testing/factory/axios-response.factory';
 import { AxiosError } from 'axios';
-import { Readable } from 'node:stream';
+import FormDataReadable from 'form-data';
+import { PassThrough, Readable } from 'node:stream';
+import { text } from 'node:stream/consumers';
 import util from 'node:util';
 import { from, throwError } from 'rxjs';
 import { FILE_STORAGE_CLIENT_CONFIG_TOKEN, type FileStorageClientConfig } from '../common-cartridge-clients.configs';
-import { FileApi, FileRecordParentType, StorageLocation } from '../fs-generated';
+import { FileApi, FileRecordParentType, type FileRecordResponse, StorageLocation } from '../fs-generated';
 import { GenericFileStorageLoggable } from '../loggables';
 import { AdapterUtils } from './adapter.utils';
 import { FilesStorageClientAdapter } from './files-storage-client.adapter';
@@ -512,6 +514,211 @@ describe(FilesStorageClientAdapter.name, () => {
 						error: util.inspect(error),
 					})
 				);
+			});
+		});
+	});
+
+	describe('uploadStream', () => {
+		const setupUpload = (fileProps: { name?: string; mimeType?: string } = {}) => {
+			const storageLocationId = faker.string.uuid();
+			const storageLocation = StorageLocation.SCHOOL;
+			const parentId = faker.string.uuid();
+			const parentType = FileRecordParentType.BOARDNODES;
+			const content = faker.string.alphanumeric(20);
+			const file = { data: Readable.from([content]), name: 'Übung 1.pdf', mimeType: 'application/pdf', ...fileProps };
+			const jwt = faker.internet.jwt();
+			const abortController = new AbortController();
+			const { signal } = abortController;
+			const expectedUrl = new URL(
+				`/api/v3/file/upload/${storageLocation}/${storageLocationId}/${parentType}/${parentId}`,
+				config.basePath
+			).toString();
+
+			const upload = (): Promise<FileRecordResponse> =>
+				filesStorageClientAdapter.uploadStream(
+					jwt,
+					storageLocationId,
+					storageLocation,
+					parentId,
+					parentType,
+					file,
+					signal
+				);
+
+			return { file, content, jwt, abortController, expectedUrl, upload };
+		};
+
+		const getSentSignal = (): AbortSignal | undefined => {
+			const [, , requestConfig] = httpServiceMock.post.mock.calls[0];
+
+			return requestConfig?.signal instanceof AbortSignal ? requestConfig.signal : undefined;
+		};
+
+		const readSentBody = async (): Promise<string> => {
+			const body = httpServiceMock.post.mock.calls[0][1];
+			const sentBody = body instanceof FormDataReadable ? await text(body.pipe(new PassThrough())) : '';
+
+			return sentBody;
+		};
+
+		describe('when the upload succeeds', () => {
+			const setup = () => {
+				const result = setupUpload();
+				const fileRecord = fileRecordResponseFactory.build();
+				httpServiceMock.post.mockReturnValueOnce(from([axiosResponseFactory.build({ data: fileRecord })]));
+
+				return { ...result, fileRecord };
+			};
+
+			it('should return the file record', async () => {
+				const { upload, fileRecord } = setup();
+
+				const result = await upload();
+
+				expect(result).toEqual(fileRecord);
+			});
+
+			it('should send the stream as a multipart body to the regular upload, with the token and the signal', async () => {
+				const { jwt, expectedUrl, upload } = setup();
+
+				await upload();
+
+				expect(httpServiceMock.post).toHaveBeenCalledWith(expectedUrl, expect.any(FormDataReadable), {
+					headers: expect.objectContaining({
+						'content-type': expect.stringContaining('multipart/form-data; boundary='),
+						Authorization: `Bearer ${jwt}`,
+					}),
+					maxRedirects: 0,
+					signal: expect.any(AbortSignal),
+				});
+			});
+
+			it('should send the content with the name and the type of the file', async () => {
+				const { file, content, upload } = setup();
+
+				await upload();
+
+				const sentBody = await readSentBody();
+				expect(sentBody).toContain(`filename="${file.name}"`);
+				expect(sentBody).toContain(`Content-Type: ${file.mimeType}`);
+				expect(sentBody).toContain(content);
+			});
+		});
+
+		describe('when the file has no name', () => {
+			const setup = () => {
+				const result = setupUpload({ name: '' });
+				const expectedName = 'file';
+				httpServiceMock.post.mockReturnValueOnce(from([axiosResponseFactory.build()]));
+
+				return { ...result, expectedName };
+			};
+
+			it('should send the file with a fallback name', async () => {
+				const { expectedName, upload } = setup();
+
+				await upload();
+
+				const sentBody = await readSentBody();
+				expect(sentBody).toContain(`filename="${expectedName}"`);
+			});
+		});
+
+		describe('when the name of the file contains a slash or a backslash', () => {
+			const setup = () => {
+				const result = setupUpload({ name: 'Klasse 5/6\\Übung.pdf' });
+				const expectedName = 'Klasse 5_6_Übung.pdf';
+				httpServiceMock.post.mockReturnValueOnce(from([axiosResponseFactory.build()]));
+
+				return { ...result, expectedName };
+			};
+
+			it('should replace them, so that the file storage keeps the full name', async () => {
+				const { expectedName, upload } = setup();
+
+				await upload();
+
+				const sentBody = await readSentBody();
+				expect(sentBody).toContain(`filename="${expectedName}"`);
+			});
+		});
+
+		describe('when the type of the file contains a line break', () => {
+			const setup = () => {
+				const injectedHeader = 'X-Injected: true';
+				const result = setupUpload({ mimeType: `image/png\r\n${injectedHeader}` });
+				httpServiceMock.post.mockReturnValueOnce(from([axiosResponseFactory.build()]));
+
+				return { ...result, injectedHeader };
+			};
+
+			it('should not send the type', async () => {
+				const { injectedHeader, upload } = setup();
+
+				await upload();
+
+				const sentBody = await readSentBody();
+				expect(sentBody).not.toContain(injectedHeader);
+			});
+		});
+
+		describe('when the signal of the caller aborts', () => {
+			const setup = () => {
+				const result = setupUpload();
+				httpServiceMock.post.mockReturnValueOnce(from([axiosResponseFactory.build()]));
+
+				return result;
+			};
+
+			it('should abort the request', async () => {
+				const { abortController, upload } = setup();
+
+				await upload();
+				const isAbortedBefore = getSentSignal()?.aborted;
+				abortController.abort();
+
+				expect(isAbortedBefore).toBe(false);
+				expect(getSentSignal()?.aborted).toBe(true);
+			});
+		});
+
+		describe('when the stream of the file fails', () => {
+			const setup = () => {
+				const result = setupUpload();
+				const error = new Error('stream failed');
+				httpServiceMock.post.mockReturnValueOnce(from([axiosResponseFactory.build()]));
+
+				return { ...result, error };
+			};
+
+			it('should abort the request', async () => {
+				const { file, error, upload } = setup();
+
+				await upload();
+				file.data.destroy(error);
+				await new Promise((resolve) => {
+					setImmediate(resolve);
+				});
+
+				expect(getSentSignal()?.aborted).toBe(true);
+			});
+		});
+
+		describe('when the upload fails', () => {
+			const setup = () => {
+				const result = setupUpload();
+				const error = new Error('upload failed');
+				httpServiceMock.post.mockReturnValueOnce(throwError(() => error));
+
+				return { ...result, error };
+			};
+
+			it('should reject with the error and not log it', async () => {
+				const { error, upload } = setup();
+
+				await expect(upload()).rejects.toBe(error);
+
+				expect(loggerMock.error).not.toHaveBeenCalled();
 			});
 		});
 	});

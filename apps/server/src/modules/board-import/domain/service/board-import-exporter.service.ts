@@ -6,6 +6,7 @@ import {
 	CardClientAdapter,
 	ColumnClientAdapter,
 	ContentElementType,
+	type FileElementContentBody,
 	type LinkElementContentBody,
 	type RichTextElementContentBody,
 	type VideoConferenceElementContentBody,
@@ -25,6 +26,7 @@ import {
 	type PlannedElement,
 	PlannedElementType,
 } from '../type';
+import { BoardImportFileTransferService } from './board-import-file-transfer.service';
 import { BoardImportLinkPreviewService } from './board-import-link-preview.service';
 import { type BoardImportUserSession } from './board-import-user-session';
 
@@ -32,12 +34,16 @@ const CONTENT_ELEMENT_TYPES: Record<PlannedElementType, ContentElementType> = {
 	[PlannedElementType.TEXT]: ContentElementType.RICH_TEXT,
 	[PlannedElementType.LINK]: ContentElementType.LINK,
 	[PlannedElementType.VIDEO_CONFERENCE]: ContentElementType.VIDEO_CONFERENCE,
+	[PlannedElementType.FILE]: ContentElementType.FILE,
 };
+
+type ElementData =
+	FileElementContentBody | LinkElementContentBody | RichTextElementContentBody | VideoConferenceElementContentBody;
 
 const isVideoConference = (element: PlannedElement): boolean => element.type === PlannedElementType.VIDEO_CONFERENCE;
 
 // Creates the board of a board plan through the API of the board, and continues it from the checkpoints of the job.
-// See ADR 0015, ADR 0016 and ADR 0018.
+// See ADR 0015, ADR 0016, ADR 0018 and ADR 0019.
 @Injectable()
 export class BoardImportExporterService {
 	constructor(
@@ -45,7 +51,8 @@ export class BoardImportExporterService {
 		private readonly boardsClient: BoardsClientAdapter,
 		private readonly columnClient: ColumnClientAdapter,
 		private readonly cardClient: CardClientAdapter,
-		private readonly linkPreviewService: BoardImportLinkPreviewService
+		private readonly linkPreviewService: BoardImportLinkPreviewService,
+		private readonly fileTransferService: BoardImportFileTransferService
 	) {}
 
 	public async export(job: BoardImportJob, session: BoardImportUserSession, plan: BoardPlan): Promise<void> {
@@ -60,7 +67,7 @@ export class BoardImportExporterService {
 			for (const plannedCard of cardsWithoutCheckpoint) {
 				const { card, notes } = this.fitCardToBoard(plannedColumn, plannedCard, isVideoConferenceAvailable);
 
-				await this.createCard(job, columnIndex, columnId, card, notes, session);
+				await this.createCard(job, columnIndex, columnId, plannedColumn.title, card, notes, session);
 			}
 		}
 	}
@@ -130,6 +137,7 @@ export class BoardImportExporterService {
 		job: BoardImportJob,
 		columnIndex: number,
 		columnId: EntityId,
+		columnTitle: string,
 		plannedCard: PlannedCard,
 		notes: BoardImportNote[],
 		session: BoardImportUserSession
@@ -142,14 +150,23 @@ export class BoardImportExporterService {
 			await session.call((token) => this.cardClient.updateCardTitle(token, card.id, { title: plannedCard.title }));
 		}
 
+		const cardNotes = [...notes];
 		for (const [index, plannedElement] of plannedCard.elements.entries()) {
 			const elementId =
 				card.elements.at(index)?.id ?? (await this.createElement(card.id, requiredEmptyElements[index], session));
 
-			await this.writeElement(elementId, plannedElement, session);
+			const isWritten = await this.writeElement(elementId, plannedElement, job.source.type, session);
+			if (!isWritten) {
+				cardNotes.push({
+					type: BoardImportNoteType.ELEMENT_LEFT_OUT,
+					sectionTitle: columnTitle,
+					cardTitle: plannedCard.title,
+					elementType: plannedElement.type,
+				});
+			}
 		}
 
-		await this.boardImportJobRepo.addCardCheckpoint(job.id, job.attempts, columnIndex, card.id, notes);
+		await this.boardImportJobRepo.addCardCheckpoint(job.id, job.attempts, columnIndex, card.id, cardNotes);
 	}
 
 	private async createElement(
@@ -162,24 +179,45 @@ export class BoardImportExporterService {
 		return element.id;
 	}
 
+	// Returns false when the element is left out.
 	private async writeElement(
 		elementId: EntityId,
 		plannedElement: PlannedElement,
+		sourceType: string,
 		session: BoardImportUserSession
-	): Promise<void> {
-		const data = await this.buildElementData(elementId, plannedElement, session);
-		if (data === undefined) {
-			return;
+	): Promise<boolean> {
+		// The file storage needs the element as the parent of the file, so the file comes after the element.
+		if (plannedElement.type === PlannedElementType.FILE) {
+			const isTransferred = await this.fileTransferService.transfer(elementId, plannedElement, sourceType, session);
+			if (!isTransferred) {
+				await session.call((token) => this.cardClient.deleteCardElement(token, elementId));
+
+				return false;
+			}
 		}
 
-		await session.call((token) => this.cardClient.updateCardElement(token, elementId, { data }));
+		const data = await this.buildElementData(elementId, plannedElement, session);
+		if (data !== undefined) {
+			await session.call((token) => this.cardClient.updateCardElement(token, elementId, { data }));
+		}
+
+		return true;
 	}
 
 	private async buildElementData(
 		elementId: EntityId,
 		plannedElement: PlannedElement,
 		session: BoardImportUserSession
-	): Promise<LinkElementContentBody | RichTextElementContentBody | VideoConferenceElementContentBody | undefined> {
+	): Promise<ElementData | undefined> {
+		if (plannedElement.type === PlannedElementType.FILE) {
+			// A new file element has an empty caption, so an empty caption needs no request.
+			if (plannedElement.name === '') {
+				return undefined;
+			}
+
+			return { type: ContentElementType.FILE, content: { caption: plannedElement.name, alternativeText: '' } };
+		}
+
 		if (plannedElement.type === PlannedElementType.VIDEO_CONFERENCE) {
 			// A new video conference element has an empty title, so an empty title needs no request.
 			if (plannedElement.title === '') {

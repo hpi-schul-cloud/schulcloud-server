@@ -62,4 +62,8 @@ export class CardClientAdapter {
 
 		return anyElementResponse.data;
 	}
+
+	public async deleteCardElement(jwt: string, elementId: string): Promise<void> {
+		await this.elementApi.elementControllerDeleteElement(elementId, AdapterUtils.createAxiosConfigForJwt(jwt));
+	}
 }

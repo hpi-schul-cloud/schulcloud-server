@@ -8,6 +8,7 @@ export enum PlannedElementType {
 	TEXT = 'text',
 	LINK = 'link',
 	VIDEO_CONFERENCE = 'video-conference',
+	FILE = 'file',
 }
 
 interface PlannedTextElement {
@@ -29,7 +30,17 @@ interface PlannedVideoConferenceElement {
 	title: string;
 }
 
-export type PlannedElement = PlannedTextElement | PlannedLinkElement | PlannedVideoConferenceElement;
+// The plan holds no file content. The exporter loads the file from the URL, see ADR 0019.
+export interface PlannedFileElement {
+	type: PlannedElementType.FILE;
+	url: string;
+	// The file name of the source. It is the caption of the element also.
+	name: string;
+	mimeType?: string;
+}
+
+export type PlannedElement =
+	PlannedTextElement | PlannedLinkElement | PlannedVideoConferenceElement | PlannedFileElement;
 
 export interface PlannedCard {
 	title: string;

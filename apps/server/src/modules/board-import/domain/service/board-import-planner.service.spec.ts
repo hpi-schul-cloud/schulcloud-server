@@ -429,6 +429,66 @@ describe(BoardImportPlannerService.name, () => {
 			});
 		});
 
+		describe('when cards have files', () => {
+			const setup = () => {
+				const url = 'https://files.source.example/attachments/1';
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{
+									title: 'Card',
+									elements: [
+										{
+											type: IntermediateElementType.FILE,
+											name: 'photo.jpg',
+											url,
+											mimeType: 'image/jpeg',
+											sizeInBytes: 1,
+										},
+										{ type: IntermediateElementType.FILE, name: ' two\nlines.pdf ', url },
+										{ type: IntermediateElementType.FILE, name: 'no-address.pdf' },
+									],
+								},
+							],
+						},
+					],
+				});
+				const type = PlannedElementType.FILE;
+				const expectedElements = [
+					{ type, url, name: 'photo.jpg', mimeType: 'image/jpeg' },
+					{ type, url, name: 'two lines.pdf' },
+				];
+				const expectedNotes: BoardImportNote[] = [
+					{
+						type: BoardImportNoteType.ELEMENT_LEFT_OUT,
+						sectionTitle: 'Section',
+						cardTitle: 'Card',
+						elementType: IntermediateElementType.FILE,
+					},
+				];
+
+				return { board, expectedElements, expectedNotes };
+			};
+
+			it('should plan a file element with the address, the name and the type for each file that has an address', () => {
+				const { board, expectedElements } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards[0].elements).toStrictEqual(expectedElements);
+			});
+
+			it('should write a note only for the file that has no address', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+		});
+
 		describe('when cards have links', () => {
 			const setupBoard = (urls: string[]) => {
 				const html = '<p>Text</p>';

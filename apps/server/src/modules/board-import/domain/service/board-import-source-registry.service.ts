@@ -12,15 +12,17 @@ export class BoardImportSourceRegistryService {
 			throw new Error(`The import source "${definition.type}" is registered already`);
 		}
 		// The check is here, so that no source can register a host list that is not checked.
-		const invalidHost = definition.boardHosts.find((entry) => !this.isHostEntry(entry));
+		const hosts = [...definition.boardHosts, ...definition.fileHosts];
+		const invalidHost = hosts.find((entry) => !this.isHostEntry(entry));
 		if (invalidHost !== undefined) {
-			throw new Error(`The import source "${definition.type}" has the board host "${invalidHost}", which is not valid`);
+			throw new Error(`The import source "${definition.type}" has the host "${invalidHost}", which is not valid`);
 		}
 
 		// A frozen copy, so that a later change of the source or its config cannot add a host that is not checked.
 		const storedDefinition: BoardImportSourceDefinition = Object.freeze({
 			type: definition.type,
 			boardHosts: Object.freeze([...definition.boardHosts]),
+			fileHosts: Object.freeze([...definition.fileHosts]),
 			switchKey: definition.switchKey,
 		});
 		this.definitions.set(definition.type, storedDefinition);

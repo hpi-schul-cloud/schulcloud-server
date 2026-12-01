@@ -11,21 +11,25 @@ describe(BoardImportSourceService.name, () => {
 	const definition: BoardImportSourceDefinition = {
 		type: 'test-source',
 		boardHosts: ['source.example', '*.source.example', 'source.test', '*.source.test'],
+		fileHosts: ['files.storage.example', '*.cdn.example'],
 		switchKey: 'TEST_SOURCE_ENABLED',
 	};
 	const otherDefinition: BoardImportSourceDefinition = {
 		type: 'other-source',
 		boardHosts: ['other.example'],
+		fileHosts: [],
 		switchKey: 'OTHER_SOURCE_ENABLED',
 	};
 	const subdomainDefinition: BoardImportSourceDefinition = {
 		type: 'subdomain-source',
 		boardHosts: ['*.subdomains.example'],
+		fileHosts: [],
 		switchKey: 'SUBDOMAIN_SOURCE_ENABLED',
 	};
 	const overlappingDefinition: BoardImportSourceDefinition = {
 		type: 'overlapping-source',
 		boardHosts: ['boards.source.example'],
+		fileHosts: [],
 		switchKey: 'OVERLAPPING_SOURCE_ENABLED',
 	};
 
@@ -198,6 +202,53 @@ describe(BoardImportSourceService.name, () => {
 		describe('when no source with the type is registered', () => {
 			it('should return false', () => {
 				const result = service.isLinkOfSource('https://www.source.example/graphql', 'removed-source');
+
+				expect(result).toBe(false);
+			});
+		});
+	});
+
+	describe('isFileLinkOfSource', () => {
+		describe('when the link is a valid link to a file host of the source', () => {
+			it.each(['https://files.storage.example/attachments/1', 'https://eu.cdn.example/file.pdf?signature=1'])(
+				'should return true for "%s"',
+				(link: string) => {
+					const result = service.isFileLinkOfSource(link, definition.type);
+
+					expect(result).toBe(true);
+				}
+			);
+		});
+
+		describe('when the link is not a valid link to a file host of the source', () => {
+			it.each([
+				'http://files.storage.example/attachments/1',
+				'https://www.source.example/attachments/1',
+				'https://files.storage.example.evil.example/',
+				'https://127.0.0.1/',
+				'https://169.254.169.254/',
+				'https://file-storage-svc/',
+				'https://user:pw@files.storage.example/',
+				'https://files.storage.example:8443/',
+				'not a link',
+			])('should return false for "%s"', (link: string) => {
+				const result = service.isFileLinkOfSource(link, definition.type);
+
+				expect(result).toBe(false);
+			});
+		});
+
+		describe('when the source has no file hosts', () => {
+			it('should return false', () => {
+				const result = service.isFileLinkOfSource('https://other.example/file.pdf', otherDefinition.type);
+
+				expect(result).toBe(false);
+			});
+		});
+
+		describe('when no source with the type is registered', () => {
+			it('should return false', () => {
+				const result = service.isFileLinkOfSource('https://files.storage.example/attachments/1', 'removed-source');
 
 				expect(result).toBe(false);
 			});

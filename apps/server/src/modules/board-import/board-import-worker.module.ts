@@ -17,6 +17,7 @@ import {
 import { BOARD_IMPORT_JOB_REPO } from './domain';
 import { BoardImportLinkPreviewService } from './domain/service/board-import-link-preview.service';
 import { BoardImportJobProcessService } from './domain/service/board-import-job-process.service';
+import { BoardImportFileTransferService } from './domain/service/board-import-file-transfer.service';
 import { BoardImportExporterService } from './domain/service/board-import-exporter.service';
 import { BoardImportPlannerService } from './domain/service/board-import-planner.service';
 import { BoardImportRunnerService } from './domain/service/board-import-runner.service';
@@ -45,6 +46,7 @@ import { BoardImportJobMikroOrmRepo } from './repo/mikro-orm';
 		BoardImportPlannerService,
 		BoardImportExporterService,
 		BoardImportLinkPreviewService,
+		BoardImportFileTransferService,
 		BoardImportJobConsumer,
 	],
 })
