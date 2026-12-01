@@ -43,4 +43,4 @@ Rejected alternatives:
 - A card is complete only when all its files are transferred ([0016](0016-checkpoints-and-board-plan-in-the-import-job.md)). When the worker stops during a card, the new attempt creates the card again and transfers its files again.
 - A file that the source does not give fails the job. A fallback for such a file is a separate decision.
 - A file that the file storage refuses is not in the board. The note tells the user.
-- A large file uses the worker and the time of the job. Other jobs of the same source wait.
+- A large file uses the worker and the time of the job. Other jobs wait for a free prefetch slot of the worker ([0007](0007-acknowledge-import-job-after-the-end-status.md)).

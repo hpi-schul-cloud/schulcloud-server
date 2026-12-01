@@ -981,14 +981,14 @@ describe(`${BoardImportSourceHttpClientService.name} with real requests`, () => 
 			return { request, abortController };
 		};
 
-		it('should end the stream with an error', async () => {
+		it('should end the stream with an abort error', async () => {
 			const { request, abortController } = setup();
 
 			const result = await service.requestFile(request);
 			const content = text(result);
 			abortController.abort();
 
-			await expect(content).rejects.toThrow();
+			await expect(content).rejects.toMatchObject({ name: 'AbortError' });
 		});
 	});
 });

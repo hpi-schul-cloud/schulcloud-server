@@ -4,7 +4,7 @@
 
 Accepted (2026-11-26)
 
-The host list and the limits of a request for a file are changed by [0019](0019-worker-streams-files-to-the-regular-upload.md) (2026-11-30).
+The host list and the limits of a request for a file are changed by [0019](0019-worker-streams-files-to-the-regular-upload.md) (2026-11-30). The worker loads the files during the export, after it creates the board. Thus a rejected file URL fails the job when a part of the board is already created.
 
 ## Context
 
