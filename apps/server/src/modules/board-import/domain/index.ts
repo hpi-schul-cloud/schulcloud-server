@@ -19,6 +19,7 @@ export {
 	BoardImportJobStatus,
 	BoardImportNote,
 	BoardImportNoteType,
+	BoardImportOpenCard,
 	BoardImportSource,
 	BoardImportTarget,
 	BoardImportTargetType,

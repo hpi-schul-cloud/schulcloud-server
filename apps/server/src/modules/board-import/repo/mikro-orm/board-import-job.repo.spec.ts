@@ -10,6 +10,7 @@ import {
 	BoardImportJobUnreadableError,
 	type BoardImportNote,
 	BoardImportNoteType,
+	type BoardImportOpenCard,
 	IntermediateElementType,
 	PlannedElementType,
 } from '../../domain';
@@ -69,7 +70,12 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				];
 				const checkpoints: BoardImportCheckpoint[] = [
 					{ columnId: newId(), cardIds: [newId(), newId()], notes: [] },
-					{ columnId: newId(), cardIds: [], notes: [] },
+					{
+						columnId: newId(),
+						cardIds: [],
+						notes: [],
+						openCard: { cardId: newId(), elementIds: [newId(), undefined], writtenElements: 1 },
+					},
 				];
 				const planWithNotes = { ...plan, notes };
 				const job = boardImportJobFactory.build({
@@ -764,44 +770,82 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 		});
 	});
 
-	describe('addCardCheckpoint', () => {
-		describe('when the job has checkpoints for two columns', () => {
-			const setup = async () => {
-				const firstColumnId = new ObjectId();
-				const secondColumnId = new ObjectId();
-				const firstCardId = new ObjectId();
-				const entity = boardImportJobEntityFactory.build({
-					...runningAttempt,
-					checkpoints: [
-						{ columnId: firstColumnId, cardIds: [] },
-						{ columnId: secondColumnId, cardIds: [firstCardId] },
-					],
-				});
-				await em.persist(entity).flush();
-				em.clear();
-				const columnIndex = 1;
-				const cardId = newId();
-				const note: BoardImportNote = {
-					type: BoardImportNoteType.ELEMENT_SIMPLIFIED,
-					sectionTitle: 'Section',
-					cardTitle: 'Card',
-					elementType: PlannedElementType.VIDEO_CONFERENCE,
-				};
-				const expected: BoardImportCheckpoint[] = [
-					{ columnId: firstColumnId.toHexString(), cardIds: [], notes: [] },
-					{ columnId: secondColumnId.toHexString(), cardIds: [firstCardId.toHexString(), cardId], notes: [note] },
-				];
-
-				return { id: entity.id, columnIndex, cardId, note, expected };
+	describe('writes for the cards of a column', () => {
+		const setup = async (hasOpenCard: boolean) => {
+			const firstColumnId = new ObjectId();
+			const secondColumnId = new ObjectId();
+			const firstCardId = new ObjectId();
+			const cardId = newId();
+			const elementIds = [newId(), undefined, newId()];
+			const openCard: BoardImportOpenCard = { cardId, elementIds, writtenElements: 0 };
+			const storedOpenCard = {
+				cardId: new ObjectId(cardId),
+				elementIds: elementIds.map((elementId) => (elementId ? new ObjectId(elementId) : null)),
+				writtenElements: 0,
+			};
+			const entity = boardImportJobEntityFactory.build({
+				...runningAttempt,
+				checkpoints: [
+					{ columnId: firstColumnId, cardIds: [] },
+					{ columnId: secondColumnId, cardIds: [firstCardId], openCard: hasOpenCard ? storedOpenCard : undefined },
+				],
+			});
+			await em.persist(entity).flush();
+			em.clear();
+			const columnIndex = 1;
+			const note: BoardImportNote = {
+				type: BoardImportNoteType.ELEMENT_SIMPLIFIED,
+				sectionTitle: 'Section',
+				cardTitle: 'Card',
+				elementType: PlannedElementType.VIDEO_CONFERENCE,
+			};
+			const firstCheckpoint: BoardImportCheckpoint = { columnId: firstColumnId.toHexString(), cardIds: [], notes: [] };
+			const secondCheckpoint: BoardImportCheckpoint = {
+				columnId: secondColumnId.toHexString(),
+				cardIds: [firstCardId.toHexString()],
+				notes: [],
 			};
 
-			it('should add the card and its notes to the checkpoint of the column, after its other cards', async () => {
-				const { id, columnIndex, cardId, note, expected } = await setup();
+			return { id: entity.id, columnIndex, cardId, openCard, note, firstCheckpoint, secondCheckpoint };
+		};
 
-				await repo.addCardCheckpoint(id, runningAttempt.attempts, columnIndex, cardId, [note]);
+		describe('setOpenCard', () => {
+			it('should store the open card and add its notes to the column', async () => {
+				const { id, columnIndex, openCard, note, firstCheckpoint, secondCheckpoint } = await setup(false);
+
+				await repo.setOpenCard(id, runningAttempt.attempts, columnIndex, openCard, [note]);
 
 				const job = await repo.findById(id);
-				expect(job?.checkpoints).toEqual(expected);
+				expect(job?.checkpoints).toEqual([firstCheckpoint, { ...secondCheckpoint, notes: [note], openCard }]);
+			});
+		});
+
+		describe('setWrittenElements', () => {
+			it('should set the number of written elements of the open card and add the notes to the column', async () => {
+				const { id, columnIndex, openCard, note, firstCheckpoint, secondCheckpoint } = await setup(true);
+				const writtenElements = 2;
+
+				await repo.setWrittenElements(id, runningAttempt.attempts, columnIndex, writtenElements, [note]);
+
+				const job = await repo.findById(id);
+				expect(job?.checkpoints).toEqual([
+					firstCheckpoint,
+					{ ...secondCheckpoint, notes: [note], openCard: { ...openCard, writtenElements } },
+				]);
+			});
+		});
+
+		describe('closeOpenCard', () => {
+			it('should add the card to the checkpoint of the column, after its other cards, and remove the open card', async () => {
+				const { id, columnIndex, cardId, firstCheckpoint, secondCheckpoint } = await setup(true);
+
+				await repo.closeOpenCard(id, runningAttempt.attempts, columnIndex, cardId);
+
+				const job = await repo.findById(id);
+				expect(job?.checkpoints).toEqual([
+					firstCheckpoint,
+					{ ...secondCheckpoint, cardIds: [...secondCheckpoint.cardIds, cardId], openCard: undefined },
+				]);
 			});
 		});
 	});
@@ -812,7 +856,13 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 			['resetBoard', (id: string, attempt: number) => repo.resetBoard(id, attempt)],
 			['setPlan', (id: string, attempt: number) => repo.setPlan(id, attempt, plan)],
 			['addColumnCheckpoint', (id: string, attempt: number) => repo.addColumnCheckpoint(id, attempt, newId())],
-			['addCardCheckpoint', (id: string, attempt: number) => repo.addCardCheckpoint(id, attempt, 0, newId(), [])],
+			[
+				'setOpenCard',
+				(id: string, attempt: number) =>
+					repo.setOpenCard(id, attempt, 0, { cardId: newId(), elementIds: [], writtenElements: 0 }, []),
+			],
+			['setWrittenElements', (id: string, attempt: number) => repo.setWrittenElements(id, attempt, 0, 1, [])],
+			['closeOpenCard', (id: string, attempt: number) => repo.closeOpenCard(id, attempt, 0, newId())],
 		])('%s', (_name, write) => {
 			const setupJob = async (status: BoardImportJobStatus, attemptsOfJob: number) => {
 				const boardId = new ObjectId();

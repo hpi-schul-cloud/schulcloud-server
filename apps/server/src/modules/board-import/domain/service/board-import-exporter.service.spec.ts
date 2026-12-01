@@ -107,6 +107,10 @@ describe(BoardImportExporterService.name, () => {
 		};
 	};
 
+	const captionParams = (file: PlannedFileElement) => {
+		return { data: { type: ContentElementType.FILE, content: { caption: file.name, alternativeText: '' } } };
+	};
+
 	const text1 = '<p>Text 1</p>';
 	const text2 = '<p>Text 2</p>';
 	const text3 = '<p>Text 3</p>';
@@ -229,7 +233,7 @@ describe(BoardImportExporterService.name, () => {
 				await service.export(job, session, plan);
 
 				expect(cardClient.updateCardColor.mock.invocationCallOrder[0]).toBeLessThan(
-					repo.addCardCheckpoint.mock.invocationCallOrder[0]
+					repo.closeOpenCard.mock.invocationCallOrder[0]
 				);
 			});
 
@@ -263,11 +267,40 @@ describe(BoardImportExporterService.name, () => {
 					[job.id, job.attempts, firstColumn.id],
 					[job.id, job.attempts, secondColumn.id],
 				]);
-				expect(repo.addCardCheckpoint.mock.calls).toEqual([
-					[job.id, job.attempts, 0, card1.id, []],
-					[job.id, job.attempts, 0, card2.id, []],
-					[job.id, job.attempts, 1, card3.id, []],
+				expect(repo.closeOpenCard.mock.calls).toEqual([
+					[job.id, job.attempts, 0, card1.id],
+					[job.id, job.attempts, 0, card2.id],
+					[job.id, job.attempts, 1, card3.id],
 				]);
+			});
+
+			it('should store each card with its elements as the open card before its content is written', async () => {
+				const { session, job, card1, card2, card3 } = setup();
+
+				await service.export(job, session, plan);
+
+				expect(repo.setOpenCard.mock.calls).toEqual([
+					[
+						job.id,
+						job.attempts,
+						0,
+						{ cardId: card1.id, elementIds: card1.elements.map((element) => element.id), writtenElements: 0 },
+						[],
+					],
+					[job.id, job.attempts, 0, { cardId: card2.id, elementIds: [], writtenElements: 0 }, []],
+					[job.id, job.attempts, 1, { cardId: card3.id, elementIds: [card3.elements[0].id], writtenElements: 0 }, []],
+				]);
+				expect(repo.setOpenCard.mock.invocationCallOrder[0]).toBeLessThan(
+					cardClient.updateCardTitle.mock.invocationCallOrder[0]
+				);
+			});
+
+			it('should not store the number of written elements for a text', async () => {
+				const { session, job } = setup();
+
+				await service.export(job, session, plan);
+
+				expect(repo.setWrittenElements).not.toHaveBeenCalled();
 			});
 
 			it('should store the checkpoint of a card after the texts of the card are written', async () => {
@@ -276,7 +309,7 @@ describe(BoardImportExporterService.name, () => {
 				await service.export(job, session, plan);
 
 				expect(cardClient.updateCardElement.mock.invocationCallOrder[1]).toBeLessThan(
-					repo.addCardCheckpoint.mock.invocationCallOrder[0]
+					repo.closeOpenCard.mock.invocationCallOrder[0]
 				);
 			});
 		});
@@ -339,7 +372,7 @@ describe(BoardImportExporterService.name, () => {
 
 					await service.export(job, session, planWithColor);
 
-					expect(repo.addCardCheckpoint).toHaveBeenCalledWith(job.id, job.attempts, 0, card.id, []);
+					expect(repo.closeOpenCard).toHaveBeenCalledWith(job.id, job.attempts, 0, card.id);
 				});
 
 				it('should log a warning with the status', async () => {
@@ -379,7 +412,7 @@ describe(BoardImportExporterService.name, () => {
 
 					await expect(service.export(job, session, planWithColor)).rejects.toBe(error);
 
-					expect(repo.addCardCheckpoint).not.toHaveBeenCalled();
+					expect(repo.closeOpenCard).not.toHaveBeenCalled();
 				});
 			});
 		});
@@ -480,12 +513,23 @@ describe(BoardImportExporterService.name, () => {
 				]);
 			});
 
+			it('should store the number of written elements after the link is written', async () => {
+				const { session, job, planWithLink } = setup();
+
+				await service.export(job, session, planWithLink);
+
+				expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 2, []]]);
+				expect(cardClient.updateCardElement.mock.invocationCallOrder[1]).toBeLessThan(
+					repo.setWrittenElements.mock.invocationCallOrder[0]
+				);
+			});
+
 			it('should store the checkpoint of the card', async () => {
 				const { session, job, planWithLink, card } = setup();
 
 				await service.export(job, session, planWithLink);
 
-				expect(repo.addCardCheckpoint).toHaveBeenCalledWith(job.id, job.attempts, 0, card.id, []);
+				expect(repo.closeOpenCard).toHaveBeenCalledWith(job.id, job.attempts, 0, card.id);
 			});
 		});
 
@@ -558,16 +602,12 @@ describe(BoardImportExporterService.name, () => {
 					[namedElement.id, namedFile, sourceType, session],
 					[elementWithoutName.id, fileWithoutName, sourceType, session],
 				];
-				const captionParams = {
-					data: { type: ContentElementType.FILE, content: { caption: namedFile.name, alternativeText: '' } },
-				};
-
 				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
 				boardsClient.createBoardColumn.mockResolvedValueOnce(column);
 				columnClient.createCard.mockResolvedValueOnce(card);
 				fileTransferService.transfer.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
 
-				return { token, session, job, planWithFiles, column, card, namedElement, expectedTransfers, captionParams };
+				return { token, session, job, planWithFiles, column, card, namedElement, namedFile, expectedTransfers };
 			};
 
 			it('should create the card with an empty file element for each file', async () => {
@@ -589,11 +629,11 @@ describe(BoardImportExporterService.name, () => {
 			});
 
 			it('should set only a file name that is not empty as the caption, with an empty alternative text', async () => {
-				const { token, session, job, planWithFiles, namedElement, captionParams } = setup();
+				const { token, session, job, planWithFiles, namedElement, namedFile } = setup();
 
 				await service.export(job, session, planWithFiles);
 
-				expect(cardClient.updateCardElement.mock.calls).toEqual([[token, namedElement.id, captionParams]]);
+				expect(cardClient.updateCardElement.mock.calls).toEqual([[token, namedElement.id, captionParams(namedFile)]]);
 			});
 
 			it('should set the caption after the transfer of the file', async () => {
@@ -611,7 +651,7 @@ describe(BoardImportExporterService.name, () => {
 
 				await service.export(job, session, planWithFiles);
 
-				expect(repo.addCardCheckpoint).toHaveBeenCalledWith(job.id, job.attempts, 0, card.id, []);
+				expect(repo.closeOpenCard).toHaveBeenCalledWith(job.id, job.attempts, 0, card.id);
 			});
 		});
 
@@ -662,21 +702,29 @@ describe(BoardImportExporterService.name, () => {
 
 				await service.export(job, session, planWithFiles);
 
-				expect(cardClient.updateCardElement.mock.calls).toEqual([
-					[
-						token,
-						storedElement.id,
-						{ data: { type: ContentElementType.FILE, content: { caption: storedFile.name, alternativeText: '' } } },
-					],
-				]);
+				expect(cardClient.updateCardElement.mock.calls).toEqual([[token, storedElement.id, captionParams(storedFile)]]);
 			});
 
-			it('should store the checkpoint of the card with a note for the refused file', async () => {
-				const { session, job, planWithFiles, card, expectedNote } = setup();
+			it('should store a note for the refused file before it deletes the element', async () => {
+				const { session, job, planWithFiles, expectedNote } = setup();
 
 				await service.export(job, session, planWithFiles);
 
-				expect(repo.addCardCheckpoint).toHaveBeenCalledWith(job.id, job.attempts, 0, card.id, [expectedNote]);
+				expect(repo.setWrittenElements.mock.calls).toEqual([
+					[job.id, job.attempts, 0, 1, [expectedNote]],
+					[job.id, job.attempts, 0, 2, []],
+				]);
+				expect(repo.setWrittenElements.mock.invocationCallOrder[0]).toBeLessThan(
+					cardClient.deleteCardElement.mock.invocationCallOrder[0]
+				);
+			});
+
+			it('should store the checkpoint of the card', async () => {
+				const { session, job, planWithFiles, card } = setup();
+
+				await service.export(job, session, planWithFiles);
+
+				expect(repo.closeOpenCard).toHaveBeenCalledWith(job.id, job.attempts, 0, card.id);
 			});
 		});
 
@@ -713,7 +761,7 @@ describe(BoardImportExporterService.name, () => {
 				await expect(service.export(job, session, planWithFile)).rejects.toBe(error);
 
 				expect(cardClient.updateCardElement).not.toHaveBeenCalled();
-				expect(repo.addCardCheckpoint).not.toHaveBeenCalled();
+				expect(repo.closeOpenCard).not.toHaveBeenCalled();
 			});
 		});
 
@@ -744,7 +792,7 @@ describe(BoardImportExporterService.name, () => {
 
 				await expect(service.export(job, session, planWithLink)).rejects.toBe(error);
 
-				expect(repo.addCardCheckpoint).not.toHaveBeenCalled();
+				expect(repo.closeOpenCard).not.toHaveBeenCalled();
 			});
 		});
 
@@ -853,14 +901,26 @@ describe(BoardImportExporterService.name, () => {
 					]);
 				});
 
-				it('should store a note about the simplified element with the checkpoint of each card', async () => {
+				it('should store a note about the simplified element with the open card of each card', async () => {
 					const { session, job, card1, card2, note1, note2 } = setup();
 
 					await service.export(job, session, planWithVideoConference);
 
-					expect(repo.addCardCheckpoint.mock.calls).toEqual([
-						[job.id, job.attempts, 0, card1.id, [note1]],
-						[job.id, job.attempts, 0, card2.id, [note2]],
+					expect(repo.setOpenCard.mock.calls).toEqual([
+						[
+							job.id,
+							job.attempts,
+							0,
+							{ cardId: card1.id, elementIds: card1.elements.map((element) => element.id), writtenElements: 0 },
+							[note1],
+						],
+						[
+							job.id,
+							job.attempts,
+							0,
+							{ cardId: card2.id, elementIds: [card2.elements[0].id], writtenElements: 0 },
+							[note2],
+						],
 					]);
 				});
 			});
@@ -904,14 +964,20 @@ describe(BoardImportExporterService.name, () => {
 					expect(cardClient.updateCardElement.mock.calls).toEqual([[token, card1.elements[0].id, textParams(text1)]]);
 				});
 
-				it('should store a note about the element that is left out with the checkpoint of each card', async () => {
+				it('should store the open card of each card with a note and without an ID for the element that is left out', async () => {
 					const { session, job, card1, card2, note1, note2 } = setup();
 
 					await service.export(job, session, planWithVideoConference);
 
-					expect(repo.addCardCheckpoint.mock.calls).toEqual([
-						[job.id, job.attempts, 0, card1.id, [note1]],
-						[job.id, job.attempts, 0, card2.id, [note2]],
+					expect(repo.setOpenCard.mock.calls).toEqual([
+						[
+							job.id,
+							job.attempts,
+							0,
+							{ cardId: card1.id, elementIds: [undefined, card1.elements[0].id], writtenElements: 0 },
+							[note1],
+						],
+						[job.id, job.attempts, 0, { cardId: card2.id, elementIds: [undefined], writtenElements: 0 }, [note2]],
 					]);
 				});
 			});
@@ -1031,11 +1097,138 @@ describe(BoardImportExporterService.name, () => {
 
 				await service.export(job, session, plan);
 
-				expect(repo.addCardCheckpoint.mock.calls).toEqual([
-					[job.id, job.attempts, 0, card2.id, []],
-					[job.id, job.attempts, 1, card3.id, []],
+				expect(repo.closeOpenCard.mock.calls).toEqual([
+					[job.id, job.attempts, 0, card2.id],
+					[job.id, job.attempts, 1, card3.id],
 				]);
 				expect(repo.addColumnCheckpoint.mock.calls).toEqual([[job.id, job.attempts, secondColumn.id]]);
+			});
+		});
+
+		describe('when the job has an open card with files', () => {
+			const type = PlannedElementType.FILE;
+			const writtenFile: PlannedFileElement = { type, url: 'https://files.example/1', name: 'written.pdf' };
+			const interruptedFile: PlannedFileElement = { type, url: 'https://files.example/2', name: 'interrupted.pdf' };
+			const nextFile: PlannedFileElement = { type, url: 'https://files.example/3', name: 'next.pdf' };
+			const planWithFiles = boardPlanFactory.build({
+				columns: [
+					{
+						title: 'Column',
+						cards: [
+							{ title: 'Card 1', color: PlannedCardColor.CYAN, elements: [writtenFile, interruptedFile, nextFile] },
+							{ title: 'Card 2', elements: [] },
+						],
+					},
+				],
+			});
+
+			const setup = () => {
+				const { token, session } = setupSession();
+				const columnId = newId();
+				const cardId = newId();
+				const elementIds = [newId(), newId(), newId()];
+				const job = boardImportJobFactory.build({
+					boardId: newId(),
+					checkpoints: [{ columnId, cardIds: [], notes: [], openCard: { cardId, elementIds, writtenElements: 1 } }],
+				});
+				const card2 = buildCard(undefined, []);
+				const sourceType = job.source.type;
+
+				boardsClient.getBoardSkeletonById.mockResolvedValueOnce(createMock<BoardResponse>());
+				columnClient.createCard.mockResolvedValueOnce(card2);
+				fileTransferService.transferIfMissing.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
+
+				return { token, session, job, columnId, cardId, elementIds, card2, sourceType };
+			};
+
+			it('should not create the open card again', async () => {
+				const { token, session, job, columnId } = setup();
+
+				await service.export(job, session, planWithFiles);
+
+				expect(columnClient.createCard.mock.calls).toEqual([[token, columnId, { requiredEmptyElements: [] }]]);
+				expect(repo.setOpenCard).toHaveBeenCalledTimes(1);
+			});
+
+			it('should set the title and the colour of the open card', async () => {
+				const { token, session, job, cardId } = setup();
+
+				await service.export(job, session, planWithFiles);
+
+				expect(cardClient.updateCardTitle).toHaveBeenCalledWith(token, cardId, { title: 'Card 1' });
+				expect(cardClient.updateCardColor).toHaveBeenCalledWith(token, cardId, { backgroundColor: Colors.CYAN });
+			});
+
+			it('should transfer only the files that the elements after the written ones do not have', async () => {
+				const { session, job, elementIds, sourceType } = setup();
+
+				await service.export(job, session, planWithFiles);
+
+				expect(fileTransferService.transferIfMissing.mock.calls).toEqual([
+					[elementIds[1], interruptedFile, sourceType, session],
+					[elementIds[2], nextFile, sourceType, session],
+				]);
+				expect(fileTransferService.transfer).not.toHaveBeenCalled();
+			});
+
+			it('should set the captions only of the elements that are not written', async () => {
+				const { token, session, job, elementIds } = setup();
+
+				await service.export(job, session, planWithFiles);
+
+				expect(cardClient.updateCardElement.mock.calls).toEqual([
+					[token, elementIds[1], captionParams(interruptedFile)],
+					[token, elementIds[2], captionParams(nextFile)],
+				]);
+			});
+
+			it('should store the written elements and the checkpoints of the open card and the next card', async () => {
+				const { session, job, cardId, card2 } = setup();
+
+				await service.export(job, session, planWithFiles);
+
+				expect(repo.setWrittenElements.mock.calls).toEqual([
+					[job.id, job.attempts, 0, 2, []],
+					[job.id, job.attempts, 0, 3, []],
+				]);
+				expect(repo.closeOpenCard.mock.calls).toEqual([
+					[job.id, job.attempts, 0, cardId],
+					[job.id, job.attempts, 0, card2.id],
+				]);
+			});
+		});
+
+		describe('when the job has an open card with all elements written', () => {
+			const setup = () => {
+				const { session } = setupSession();
+				const cardId = newId();
+				const job = boardImportJobFactory.build({
+					boardId: newId(),
+					checkpoints: [
+						{ columnId: newId(), cardIds: [newId(), newId()], notes: [] },
+						{
+							columnId: newId(),
+							cardIds: [],
+							notes: [],
+							openCard: { cardId, elementIds: [newId()], writtenElements: 1 },
+						},
+					],
+				});
+
+				boardsClient.getBoardSkeletonById.mockResolvedValueOnce(createMock<BoardResponse>());
+
+				return { session, job, cardId };
+			};
+
+			it('should write no element and store the checkpoint of the card', async () => {
+				const { session, job, cardId } = setup();
+
+				await service.export(job, session, plan);
+
+				expect(columnClient.createCard).not.toHaveBeenCalled();
+				expect(cardClient.updateCardElement).not.toHaveBeenCalled();
+				expect(repo.setWrittenElements).not.toHaveBeenCalled();
+				expect(repo.closeOpenCard.mock.calls).toEqual([[job.id, job.attempts, 1, cardId]]);
 			});
 		});
 
@@ -1097,7 +1290,7 @@ describe(BoardImportExporterService.name, () => {
 				expect(cardClient.updateCardTitle).not.toHaveBeenCalled();
 				expect(cardClient.updateCardElement).not.toHaveBeenCalled();
 				expect(repo.addColumnCheckpoint).not.toHaveBeenCalled();
-				expect(repo.addCardCheckpoint).not.toHaveBeenCalled();
+				expect(repo.closeOpenCard).not.toHaveBeenCalled();
 			});
 		});
 
@@ -1219,7 +1412,7 @@ describe(BoardImportExporterService.name, () => {
 				await expect(service.export(job, session, plan)).rejects.toBe(error);
 
 				expect(repo.addColumnCheckpoint).toHaveBeenCalledTimes(1);
-				expect(repo.addCardCheckpoint).not.toHaveBeenCalled();
+				expect(repo.closeOpenCard).not.toHaveBeenCalled();
 			});
 		});
 	});

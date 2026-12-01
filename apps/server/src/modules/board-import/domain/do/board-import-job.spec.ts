@@ -7,6 +7,8 @@ import {
 	BoardImportJobStatus,
 	type BoardImportNote,
 	BoardImportNoteType,
+	type PlannedElement,
+	PlannedElementType,
 } from '../type';
 import { BoardImportJob } from './board-import-job';
 
@@ -183,6 +185,61 @@ describe(BoardImportJob.name, () => {
 				const result = job.getProgress();
 
 				expect(result).toEqual({ total, imported });
+			});
+		});
+
+		describe('when the plan has files', () => {
+			const file: PlannedElement = { type: PlannedElementType.FILE, url: 'https://files.example/1', name: 'file.pdf' };
+			const text: PlannedElement = { type: PlannedElementType.TEXT, html: '<p>Text</p>' };
+			const planWithFiles = boardPlanFactory.build({
+				columns: [
+					{
+						title: 'Column',
+						cards: [
+							{ title: 'Closed card', elements: [file, text, file] },
+							{ title: 'Open card', elements: [file, text, file, file] },
+							{ title: 'Next card', elements: [file] },
+						],
+					},
+				],
+			});
+			// 1 column, 3 cards and 6 files.
+			const total = 10;
+
+			describe('when the job has no checkpoints', () => {
+				const setup = () => {
+					const job = boardImportJobFactory.build({ plan: planWithFiles });
+
+					return { job };
+				};
+
+				it('should count the files of the plan in the total', () => {
+					const { job } = setup();
+
+					const result = job.getProgress();
+
+					expect(result).toEqual({ total, imported: 0 });
+				});
+			});
+
+			describe('when the job has a closed card and an open card', () => {
+				const setup = () => {
+					const openCard = { cardId: newId(), elementIds: [newId(), newId(), newId(), newId()], writtenElements: 3 };
+					const checkpoints: BoardImportCheckpoint[] = [{ columnId: newId(), cardIds: [newId()], notes: [], openCard }];
+					const job = boardImportJobFactory.build({ plan: planWithFiles, checkpoints });
+					// The column, the closed card with its 2 files, and the 2 files in the written elements of the open card.
+					const imported = 6;
+
+					return { job, imported };
+				};
+
+				it('should count the files of the closed card and the written files of the open card as imported', () => {
+					const { job, imported } = setup();
+
+					const result = job.getProgress();
+
+					expect(result).toEqual({ total, imported });
+				});
 			});
 		});
 

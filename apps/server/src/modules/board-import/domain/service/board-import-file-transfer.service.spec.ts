@@ -1,6 +1,11 @@
 import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { JwtPayloadVo } from '@infra/auth-guard';
-import { FileRecordParentType, FilesStorageClientAdapter, StorageLocation } from '@infra/common-cartridge-clients';
+import {
+	FileRecordParentType,
+	type FileRecordResponse,
+	FilesStorageClientAdapter,
+	StorageLocation,
+} from '@infra/common-cartridge-clients';
 import { ObjectId } from '@mikro-orm/mongodb';
 import { HttpStatus } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -241,6 +246,93 @@ describe(BoardImportFileTransferService.name, () => {
 				await service.transfer(elementId, file, sourceType, session);
 
 				expect(filesStorageClient.uploadStream.mock.calls.map((call) => call[5].data)).toEqual([data, secondData]);
+			});
+		});
+	});
+
+	describe('transferIfMissing', () => {
+		const buildRecord = (isUploading?: boolean): FileRecordResponse => {
+			const record = createMock<FileRecordResponse>({ id: new ObjectId().toHexString(), isUploading });
+
+			return record;
+		};
+
+		describe('when the element has a complete file', () => {
+			const setup = () => {
+				const result = setupTransfer();
+				filesStorageClient.list.mockResolvedValueOnce([buildRecord(true), buildRecord()]);
+
+				return result;
+			};
+
+			it('should read the files of the element in the school of the user', async () => {
+				const { token, schoolId, session, elementId, file, sourceType } = setup();
+
+				await service.transferIfMissing(elementId, file, sourceType, session);
+
+				expect(filesStorageClient.list).toHaveBeenCalledWith(
+					token,
+					schoolId,
+					StorageLocation.SCHOOL,
+					elementId,
+					FileRecordParentType.BOARDNODES
+				);
+			});
+
+			it('should resolve with true and transfer and delete nothing', async () => {
+				const { session, elementId, file, sourceType } = setup();
+
+				const result = await service.transferIfMissing(elementId, file, sourceType, session);
+
+				expect(result).toBe(true);
+				expect(httpClient.requestFile).not.toHaveBeenCalled();
+				expect(filesStorageClient.uploadStream).not.toHaveBeenCalled();
+				expect(filesStorageClient.deleteFile).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the element has only a file of an upload that stopped', () => {
+			const setup = () => {
+				const result = setupTransfer();
+				const record = buildRecord(true);
+				filesStorageClient.list.mockResolvedValueOnce([record]);
+				httpClient.requestFile.mockResolvedValueOnce(result.data);
+
+				return { ...result, record };
+			};
+
+			it('should delete that file before it transfers the file', async () => {
+				const { token, session, elementId, file, sourceType, record } = setup();
+
+				const result = await service.transferIfMissing(elementId, file, sourceType, session);
+
+				expect(result).toBe(true);
+				expect(filesStorageClient.deleteFile.mock.calls).toEqual([[token, record.id]]);
+				expect(filesStorageClient.deleteFile.mock.invocationCallOrder[0]).toBeLessThan(
+					filesStorageClient.uploadStream.mock.invocationCallOrder[0]
+				);
+			});
+		});
+
+		describe('when the element has no file and the file storage refuses the file for good', () => {
+			const setup = () => {
+				const result = setupTransfer();
+				const error = axiosErrorFactory.build({
+					response: axiosResponseFactory.build({ status: HttpStatus.PAYLOAD_TOO_LARGE }),
+				});
+				filesStorageClient.list.mockResolvedValueOnce([]);
+				httpClient.requestFile.mockResolvedValueOnce(result.data);
+				filesStorageClient.uploadStream.mockRejectedValueOnce(error);
+
+				return result;
+			};
+
+			it('should resolve with false', async () => {
+				const { session, elementId, file, sourceType } = setup();
+
+				const result = await service.transferIfMissing(elementId, file, sourceType, session);
+
+				expect(result).toBe(false);
 			});
 		});
 	});

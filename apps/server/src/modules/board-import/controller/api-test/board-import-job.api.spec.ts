@@ -578,7 +578,18 @@ describe('Board Import Controller (API)', () => {
 				const plan = boardPlanFactory.build({
 					columns: [
 						{ title: 'First', cards: [{ title: 'Card', elements: [] }] },
-						{ title: 'Second', cards: [{ title: 'Card', elements: [] }] },
+						{
+							title: 'Second',
+							cards: [
+								{
+									title: 'Card',
+									elements: [
+										{ type: PlannedElementType.FILE, url: 'https://files.example/1', name: 'first.pdf' },
+										{ type: PlannedElementType.FILE, url: 'https://files.example/2', name: 'second.pdf' },
+									],
+								},
+							],
+						},
 					],
 				});
 				const note: BoardImportNote = {
@@ -593,17 +604,22 @@ describe('Board Import Controller (API)', () => {
 					plan,
 					checkpoints: [
 						{ columnId: new ObjectId(), cardIds: [new ObjectId()], notes: [note] },
-						{ columnId: new ObjectId(), cardIds: [] },
+						{
+							columnId: new ObjectId(),
+							cardIds: [],
+							openCard: { cardId: new ObjectId(), elementIds: [new ObjectId(), new ObjectId()], writtenElements: 1 },
+						},
 					],
 				});
 				await em.persist(entity).flush();
 				em.clear();
-				const progress = { total: 4, imported: 3 };
+				// 2 sections, 2 cards and 2 files. The second card is not complete, but its first file is.
+				const progress = { total: 6, imported: 4 };
 
 				return { loggedInClient, entity, note, progress };
 			};
 
-			it('should return the progress and the notes of the checkpoints', async () => {
+			it('should return the progress with the files and the notes of the checkpoints', async () => {
 				const { loggedInClient, entity, note, progress } = await setup();
 
 				const response = await loggedInClient.get(entity.id);

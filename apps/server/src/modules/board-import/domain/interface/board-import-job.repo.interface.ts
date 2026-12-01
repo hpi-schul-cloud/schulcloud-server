@@ -1,6 +1,6 @@
 import { type EntityId } from '@shared/domain/types';
 import { type BoardImportJob } from '../do';
-import { type BoardImportJobLogReason, type BoardImportNote, type BoardPlan } from '../type';
+import { type BoardImportJobLogReason, type BoardImportNote, type BoardImportOpenCard, type BoardPlan } from '../type';
 
 export interface BoardImportJobRepo {
 	save(job: BoardImportJob): Promise<BoardImportJob>;
@@ -40,15 +40,29 @@ export interface BoardImportJobRepo {
 	// Adds the checkpoint of the next column of the plan.
 	addColumnCheckpoint(id: EntityId, attempts: number, columnId: EntityId): Promise<void>;
 
-	// Adds the next card to the checkpoint of the column at the given position, together with the notes that the
+	// Stores the next card of the column at the given position as its open card, together with the notes that the
 	// exporter wrote for the card, in one database operation.
-	addCardCheckpoint(
+	setOpenCard(
 		id: EntityId,
 		attempts: number,
 		columnIndex: number,
-		cardId: EntityId,
+		openCard: BoardImportOpenCard,
 		notes: BoardImportNote[]
 	): Promise<void>;
+
+	// Sets the number of elements of the open card that need no more work, together with the notes that the
+	// exporter wrote for these elements, in one database operation.
+	setWrittenElements(
+		id: EntityId,
+		attempts: number,
+		columnIndex: number,
+		writtenElements: number,
+		notes: BoardImportNote[]
+	): Promise<void>;
+
+	// Adds the card to the cards of the checkpoint of the column at the given position and removes the open card,
+	// in one database operation.
+	closeOpenCard(id: EntityId, attempts: number, columnIndex: number, cardId: EntityId): Promise<void>;
 }
 
 export const BOARD_IMPORT_JOB_REPO = 'BOARD_IMPORT_JOB_REPO';
