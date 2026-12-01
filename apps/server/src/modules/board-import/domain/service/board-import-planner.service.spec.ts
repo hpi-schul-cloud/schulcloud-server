@@ -625,7 +625,7 @@ describe(BoardImportPlannerService.name, () => {
 
 				const result = service.plan(board);
 
-				const cards = result.plan.columns.map((column) => column.cards);
+				const cards = result.columns.map((column) => column.cards);
 
 				return cards;
 			};

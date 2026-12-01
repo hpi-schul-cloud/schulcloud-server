@@ -339,7 +339,7 @@ describe(BoardImportExporterService.name, () => {
 
 					await service.export(job, session, planWithColor);
 
-					expect(repo.addCardCheckpoint).toHaveBeenCalledWith(job.id, job.attempts, 0, card.id);
+					expect(repo.addCardCheckpoint).toHaveBeenCalledWith(job.id, job.attempts, 0, card.id, []);
 				});
 
 				it('should log a warning with the status', async () => {
