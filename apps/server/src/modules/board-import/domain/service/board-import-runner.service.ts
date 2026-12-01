@@ -42,8 +42,8 @@ export class BoardImportRunnerService {
 		const board = await this.readSource(job, signal);
 		// The job is already failed when its maximum duration ends during the read.
 		signal.throwIfAborted();
-		const { plan, notes } = this.boardImportPlannerService.plan(board);
-		await this.boardImportJobRepo.setPlan(job.id, job.attempts, plan, notes);
+		const plan = this.boardImportPlannerService.plan(board);
+		await this.boardImportJobRepo.setPlan(job.id, job.attempts, plan);
 
 		return plan;
 	}

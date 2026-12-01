@@ -68,19 +68,19 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 					},
 				];
 				const checkpoints: BoardImportCheckpoint[] = [
-					{ columnId: newId(), cardIds: [newId(), newId()] },
-					{ columnId: newId(), cardIds: [] },
+					{ columnId: newId(), cardIds: [newId(), newId()], notes: [] },
+					{ columnId: newId(), cardIds: [], notes: [] },
 				];
+				const planWithNotes = { ...plan, notes };
 				const job = boardImportJobFactory.build({
 					attempts: 2,
 					startedAt: new Date(),
 					boardId,
-					notes,
-					plan,
+					plan: planWithNotes,
 					checkpoints,
 				});
 
-				return { job, boardId, notes, checkpoints };
+				return { job, boardId, planWithNotes, checkpoints };
 			};
 
 			it('should store the job', async () => {
@@ -105,24 +105,14 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				});
 			});
 
-			it('should store the notes of the job', async () => {
-				const { job, notes } = setup();
+			it('should store the plan with its notes and the checkpoints of the job', async () => {
+				const { job, planWithNotes, checkpoints } = setup();
 
 				await repo.save(job);
 				em.clear();
 
 				const storedJob = await repo.findById(job.id);
-				expect(storedJob?.notes).toEqual(notes);
-			});
-
-			it('should store the plan and the checkpoints of the job', async () => {
-				const { job, checkpoints } = setup();
-
-				await repo.save(job);
-				em.clear();
-
-				const storedJob = await repo.findById(job.id);
-				expect(storedJob?.plan).toEqual(plan);
+				expect(storedJob?.plan).toEqual(planWithNotes);
 				expect(storedJob?.checkpoints).toEqual(checkpoints);
 			});
 		});
@@ -146,7 +136,6 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 					attempts: entity.attempts,
 					startedAt: entity.startedAt,
 					boardId: boardId.toHexString(),
-					notes: [],
 					checkpoints: [],
 				};
 
@@ -354,7 +343,7 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				await em.persist(entity).flush();
 				em.clear();
 				const checkpoints: BoardImportCheckpoint[] = [
-					{ columnId: columnId.toHexString(), cardIds: [cardId.toHexString()] },
+					{ columnId: columnId.toHexString(), cardIds: [cardId.toHexString()], notes: [] },
 				];
 
 				return { id: entity.id, checkpoints };
@@ -694,12 +683,9 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 	});
 
 	describe('setPlan', () => {
-		describe('when the job has notes from an attempt before', () => {
+		describe('when the job is running in the attempt', () => {
 			const setup = async () => {
-				const entity = boardImportJobEntityFactory.build({
-					...runningAttempt,
-					notes: [{ type: BoardImportNoteType.BOARD_TITLE_SHORTENED }],
-				});
+				const entity = boardImportJobEntityFactory.build(runningAttempt);
 				await em.persist(entity).flush();
 				em.clear();
 				const notes: BoardImportNote[] = [
@@ -712,18 +698,17 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 					},
 				];
 
-				return { id: entity.id, notes };
+				return { id: entity.id, planWithNotes: { ...plan, notes } };
 			};
 
-			it('should store the plan and replace the notes of the job', async () => {
-				const { id, notes } = await setup();
+			it('should store the plan with its notes', async () => {
+				const { id, planWithNotes } = await setup();
 
-				await repo.setPlan(id, runningAttempt.attempts, plan, notes);
+				await repo.setPlan(id, runningAttempt.attempts, planWithNotes);
 				em.clear();
 
 				const job = await repo.findById(id);
-				expect(job?.plan).toEqual(plan);
-				expect(job?.notes).toEqual(notes);
+				expect(job?.plan).toEqual(planWithNotes);
 			});
 		});
 	});
@@ -741,8 +726,8 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				em.clear();
 				const columnId = newId();
 				const expected: BoardImportCheckpoint[] = [
-					{ columnId: firstColumnId.toHexString(), cardIds: [firstCardId.toHexString()] },
-					{ columnId, cardIds: [] },
+					{ columnId: firstColumnId.toHexString(), cardIds: [firstCardId.toHexString()], notes: [] },
+					{ columnId, cardIds: [], notes: [] },
 				];
 
 				return { id: entity.id, columnId, expected };
@@ -774,7 +759,7 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				await repo.addColumnCheckpoint(id, runningAttempt.attempts, columnId);
 
 				const job = await repo.findById(id);
-				expect(job?.checkpoints).toEqual([{ columnId, cardIds: [] }]);
+				expect(job?.checkpoints).toEqual([{ columnId, cardIds: [], notes: [] }]);
 			});
 		});
 	});
@@ -796,18 +781,24 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				em.clear();
 				const columnIndex = 1;
 				const cardId = newId();
+				const note: BoardImportNote = {
+					type: BoardImportNoteType.ELEMENT_SIMPLIFIED,
+					sectionTitle: 'Section',
+					cardTitle: 'Card',
+					elementType: PlannedElementType.VIDEO_CONFERENCE,
+				};
 				const expected: BoardImportCheckpoint[] = [
-					{ columnId: firstColumnId.toHexString(), cardIds: [] },
-					{ columnId: secondColumnId.toHexString(), cardIds: [firstCardId.toHexString(), cardId] },
+					{ columnId: firstColumnId.toHexString(), cardIds: [], notes: [] },
+					{ columnId: secondColumnId.toHexString(), cardIds: [firstCardId.toHexString(), cardId], notes: [note] },
 				];
 
-				return { id: entity.id, columnIndex, cardId, expected };
+				return { id: entity.id, columnIndex, cardId, note, expected };
 			};
 
-			it('should add the card to the checkpoint of the column, after its other cards', async () => {
-				const { id, columnIndex, cardId, expected } = await setup();
+			it('should add the card and its notes to the checkpoint of the column, after its other cards', async () => {
+				const { id, columnIndex, cardId, note, expected } = await setup();
 
-				await repo.addCardCheckpoint(id, runningAttempt.attempts, columnIndex, cardId);
+				await repo.addCardCheckpoint(id, runningAttempt.attempts, columnIndex, cardId, [note]);
 
 				const job = await repo.findById(id);
 				expect(job?.checkpoints).toEqual(expected);
@@ -819,9 +810,9 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 		describe.each([
 			['setBoardId', (id: string, attempt: number) => repo.setBoardId(id, attempt, newId())],
 			['resetBoard', (id: string, attempt: number) => repo.resetBoard(id, attempt)],
-			['setPlan', (id: string, attempt: number) => repo.setPlan(id, attempt, plan, [])],
+			['setPlan', (id: string, attempt: number) => repo.setPlan(id, attempt, plan)],
 			['addColumnCheckpoint', (id: string, attempt: number) => repo.addColumnCheckpoint(id, attempt, newId())],
-			['addCardCheckpoint', (id: string, attempt: number) => repo.addCardCheckpoint(id, attempt, 0, newId())],
+			['addCardCheckpoint', (id: string, attempt: number) => repo.addCardCheckpoint(id, attempt, 0, newId(), [])],
 		])('%s', (_name, write) => {
 			const setupJob = async (status: BoardImportJobStatus, attemptsOfJob: number) => {
 				const boardId = new ObjectId();
@@ -837,7 +828,7 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				const expectedProps = {
 					boardId: boardId.toHexString(),
 					plan: undefined,
-					checkpoints: [{ columnId: columnId.toHexString(), cardIds: [] }],
+					checkpoints: [{ columnId: columnId.toHexString(), cardIds: [], notes: [] }],
 				};
 
 				return { id: entity.id, expectedProps };

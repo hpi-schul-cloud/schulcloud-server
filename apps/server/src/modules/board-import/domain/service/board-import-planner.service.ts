@@ -24,11 +24,6 @@ const LINE_BREAKS = /\s*[\r\n]+\s*/g;
 const LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
 const LEADING_PROTOCOL = /^([a-z][a-z\d+.-]*:\/\/|mailto:|tel:|sms:)/i;
 
-export interface BoardImportPlanResult {
-	plan: BoardPlan;
-	notes: BoardImportNote[];
-}
-
 interface NotePlace {
 	sectionTitle: string;
 	cardTitle: string;
@@ -37,16 +32,16 @@ interface NotePlace {
 // Converts the intermediate model to the board plan. See ADR 0015.
 @Injectable()
 export class BoardImportPlannerService {
-	public plan(board: IntermediateBoard): BoardImportPlanResult {
+	public plan(board: IntermediateBoard): BoardPlan {
 		const notes: BoardImportNote[] = [];
 		const title = this.planBoardTitle(board.title, notes);
 		if (board.description.trim() !== '') {
 			notes.push({ type: BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT });
 		}
 		const columns = board.sections.map((section) => this.planColumn(section, notes));
-		const plan: BoardPlan = { version: BOARD_PLAN_VERSION, title, columns };
+		const plan: BoardPlan = { version: BOARD_PLAN_VERSION, title, columns, notes };
 
-		return { plan, notes };
+		return plan;
 	}
 
 	private planBoardTitle(sourceTitle: string, notes: BoardImportNote[]): string {
@@ -95,6 +90,13 @@ export class BoardImportPlannerService {
 	private planElement(element: IntermediateElement, place: NotePlace, notes: BoardImportNote[]): PlannedElement[] {
 		if (element.type === IntermediateElementType.TEXT) {
 			return [{ type: PlannedElementType.TEXT, html: element.html }];
+		}
+
+		if (element.type === IntermediateElementType.VIDEO_CONFERENCE) {
+			// The board API removes HTML from the title of a card, but not from the title of a video conference element.
+			const title = sanitizeRichText(place.cardTitle);
+
+			return [{ type: PlannedElementType.VIDEO_CONFERENCE, title }];
 		}
 
 		// The switch of the instance for the link element is not checked. The client shows no link element when it is off.

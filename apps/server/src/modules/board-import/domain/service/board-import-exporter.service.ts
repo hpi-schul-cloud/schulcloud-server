@@ -1,9 +1,14 @@
 import {
+	BoardFeature,
 	BoardLayout,
+	type BoardResponse,
 	BoardsClientAdapter,
 	CardClientAdapter,
 	ColumnClientAdapter,
 	ContentElementType,
+	type LinkElementContentBody,
+	type RichTextElementContentBody,
+	type VideoConferenceElementContentBody,
 } from '@infra/common-cartridge-clients';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { type EntityId, InputFormat } from '@shared/domain/types';
@@ -12,6 +17,8 @@ import { type BoardImportJob } from '../do';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import {
 	type BoardImportCheckpoint,
+	type BoardImportNote,
+	BoardImportNoteType,
 	type BoardPlan,
 	type PlannedCard,
 	type PlannedColumn,
@@ -24,10 +31,13 @@ import { type BoardImportUserSession } from './board-import-user-session';
 const CONTENT_ELEMENT_TYPES: Record<PlannedElementType, ContentElementType> = {
 	[PlannedElementType.TEXT]: ContentElementType.RICH_TEXT,
 	[PlannedElementType.LINK]: ContentElementType.LINK,
+	[PlannedElementType.VIDEO_CONFERENCE]: ContentElementType.VIDEO_CONFERENCE,
 };
 
+const isVideoConference = (element: PlannedElement): boolean => element.type === PlannedElementType.VIDEO_CONFERENCE;
+
 // Creates the board of a board plan through the API of the board, and continues it from the checkpoints of the job.
-// See ADR 0015 and ADR 0016.
+// See ADR 0015, ADR 0016 and ADR 0018.
 @Injectable()
 export class BoardImportExporterService {
 	constructor(
@@ -39,7 +49,8 @@ export class BoardImportExporterService {
 	) {}
 
 	public async export(job: BoardImportJob, session: BoardImportUserSession, plan: BoardPlan): Promise<void> {
-		const { boardId, checkpoints } = await this.findOrCreateBoard(job, session, plan);
+		const { boardId, checkpoints, board } = await this.findOrCreateBoard(job, session, plan);
+		const isVideoConferenceAvailable = await this.isVideoConferenceAvailable(plan, boardId, board, session);
 
 		for (const [columnIndex, plannedColumn] of plan.columns.entries()) {
 			const checkpoint = checkpoints.at(columnIndex);
@@ -47,7 +58,9 @@ export class BoardImportExporterService {
 			const cardsWithoutCheckpoint = plannedColumn.cards.slice(checkpoint?.cardIds.length ?? 0);
 
 			for (const plannedCard of cardsWithoutCheckpoint) {
-				await this.createCard(job, columnIndex, columnId, plannedCard, session);
+				const { card, notes } = this.fitCardToBoard(plannedColumn, plannedCard, isVideoConferenceAvailable);
+
+				await this.createCard(job, columnIndex, columnId, card, notes, session);
 			}
 		}
 	}
@@ -70,12 +83,55 @@ export class BoardImportExporterService {
 		return column.id;
 	}
 
+	// The API of the board creates a video conference element with a new card also when the board has no video
+	// conference or the user must not manage it. Thus the element is left out here.
+	// Each video conference element gets one note: the board has it without the settings of the source, or not at all.
+	private fitCardToBoard(
+		plannedColumn: PlannedColumn,
+		plannedCard: PlannedCard,
+		isVideoConferenceAvailable: boolean
+	): { card: PlannedCard; notes: BoardImportNote[] } {
+		const type = isVideoConferenceAvailable
+			? BoardImportNoteType.ELEMENT_SIMPLIFIED
+			: BoardImportNoteType.ELEMENT_LEFT_OUT;
+		const notes = plannedCard.elements.filter(isVideoConference).map((element): BoardImportNote => {
+			return { type, sectionTitle: plannedColumn.title, cardTitle: plannedCard.title, elementType: element.type };
+		});
+		const elements = plannedCard.elements.filter(
+			(element) => isVideoConferenceAvailable || !isVideoConference(element)
+		);
+
+		return { card: { ...plannedCard, elements }, notes };
+	}
+
+	private async isVideoConferenceAvailable(
+		plan: BoardPlan,
+		boardId: EntityId,
+		existingBoard: BoardResponse | undefined,
+		session: BoardImportUserSession
+	): Promise<boolean> {
+		const hasVideoConference = plan.columns.some((column) =>
+			column.cards.some((card) => card.elements.some(isVideoConference))
+		);
+		if (!hasVideoConference) {
+			return false;
+		}
+
+		const board =
+			existingBoard ?? (await session.call((token) => this.boardsClient.getBoardSkeletonById(token, boardId)));
+		const isAvailable =
+			board.features.includes(BoardFeature.VIDEOCONFERENCE) && board.allowedOperations?.manageVideoConference === true;
+
+		return isAvailable;
+	}
+
 	// The card is created with its empty elements, so each element needs no request to create it.
 	private async createCard(
 		job: BoardImportJob,
 		columnIndex: number,
 		columnId: EntityId,
 		plannedCard: PlannedCard,
+		notes: BoardImportNote[],
 		session: BoardImportUserSession
 	): Promise<void> {
 		const requiredEmptyElements = plannedCard.elements.map((element) => CONTENT_ELEMENT_TYPES[element.type]);
@@ -93,7 +149,7 @@ export class BoardImportExporterService {
 			await this.writeElement(elementId, plannedElement, session);
 		}
 
-		await this.boardImportJobRepo.addCardCheckpoint(job.id, job.attempts, columnIndex, card.id);
+		await this.boardImportJobRepo.addCardCheckpoint(job.id, job.attempts, columnIndex, card.id, notes);
 	}
 
 	private async createElement(
@@ -111,29 +167,50 @@ export class BoardImportExporterService {
 		plannedElement: PlannedElement,
 		session: BoardImportUserSession
 	): Promise<void> {
-		const data =
-			plannedElement.type === PlannedElementType.LINK
-				? {
-						type: ContentElementType.LINK,
-						content: await this.linkPreviewService.buildLinkContent(elementId, plannedElement.url, session),
-					}
-				: {
-						type: ContentElementType.RICH_TEXT,
-						content: { text: plannedElement.html, inputFormat: InputFormat.RICH_TEXT_CK5 },
-					};
+		const data = await this.buildElementData(elementId, plannedElement, session);
+		if (data === undefined) {
+			return;
+		}
 
 		await session.call((token) => this.cardClient.updateCardElement(token, elementId, { data }));
+	}
+
+	private async buildElementData(
+		elementId: EntityId,
+		plannedElement: PlannedElement,
+		session: BoardImportUserSession
+	): Promise<LinkElementContentBody | RichTextElementContentBody | VideoConferenceElementContentBody | undefined> {
+		if (plannedElement.type === PlannedElementType.VIDEO_CONFERENCE) {
+			// A new video conference element has an empty title, so an empty title needs no request.
+			if (plannedElement.title === '') {
+				return undefined;
+			}
+
+			return { type: ContentElementType.VIDEO_CONFERENCE, content: { title: plannedElement.title } };
+		}
+
+		if (plannedElement.type === PlannedElementType.LINK) {
+			const content = await this.linkPreviewService.buildLinkContent(elementId, plannedElement.url, session);
+
+			return { type: ContentElementType.LINK, content };
+		}
+
+		return {
+			type: ContentElementType.RICH_TEXT,
+			content: { text: plannedElement.html, inputFormat: InputFormat.RICH_TEXT_CK5 },
+		};
 	}
 
 	private async findOrCreateBoard(
 		job: BoardImportJob,
 		session: BoardImportUserSession,
 		plan: BoardPlan
-	): Promise<{ boardId: EntityId; checkpoints: BoardImportCheckpoint[] }> {
+	): Promise<{ boardId: EntityId; checkpoints: BoardImportCheckpoint[]; board?: BoardResponse }> {
 		const { boardId: existingBoardId, checkpoints } = job;
 		if (existingBoardId !== undefined) {
-			if (await this.boardExists(existingBoardId, session)) {
-				return { boardId: existingBoardId, checkpoints };
+			const board = await this.findBoard(existingBoardId, session);
+			if (board !== undefined) {
+				return { boardId: existingBoardId, checkpoints, board };
 			}
 
 			// The user can delete the board between two attempts. Then the job starts again with a new board.
@@ -145,17 +222,17 @@ export class BoardImportExporterService {
 		return { boardId, checkpoints: [] };
 	}
 
-	private async boardExists(boardId: EntityId, session: BoardImportUserSession): Promise<boolean> {
+	private async findBoard(boardId: EntityId, session: BoardImportUserSession): Promise<BoardResponse | undefined> {
 		try {
-			await session.call((token) => this.boardsClient.getBoardSkeletonById(token, boardId));
+			const board = await session.call((token) => this.boardsClient.getBoardSkeletonById(token, boardId));
 
-			return true;
+			return board;
 		} catch (error) {
 			if (!this.isNotFound(error)) {
 				throw error;
 			}
 
-			return false;
+			return undefined;
 		}
 	}
 

@@ -26,6 +26,7 @@ export {
 export {
 	BoardColumnBoardResponse,
 	BoardElementResponseType,
+	BoardFeature,
 	BoardLayout,
 	BoardLessonResponse,
 	BoardResponse,
@@ -64,4 +65,5 @@ export {
 	RichTextElementResponse,
 	SingleColumnBoardResponse,
 	TimestampsResponse,
+	VideoConferenceElementContentBody,
 } from './generated';

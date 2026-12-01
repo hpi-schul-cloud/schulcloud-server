@@ -2,6 +2,8 @@ import { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { JwtPayloadVo } from '@infra/auth-guard';
 import {
+	BoardFeature,
+	type BoardResponse,
 	BoardsClientAdapter,
 	CardClientAdapter,
 	type CardResponse,
@@ -36,15 +38,17 @@ import {
 	type BoardImportJob,
 	BoardImportJobLogReason,
 	BoardImportJobStatus,
+	type BoardImportNote,
 	BoardImportNoteType,
 	type BoardImportSource,
 	BoardImportSourceRegistryService,
 	BoardImportSourceService,
+	PlannedElementType,
 } from '../../domain';
 import { BoardImportSourceReaderRegistryService } from '../../domain/service/board-import-source-reader-registry.service';
 import { BoardImportRunnerService } from '../../domain/service/board-import-runner.service';
 import { BoardImportSourceHttpClientService } from '../../domain/service/board-import-source-http-client.service';
-import { BoardImportJobEntity, BoardImportNoteEmbeddable } from '../../repo/entity';
+import { BoardImportJobEntity } from '../../repo/entity';
 import { type BoardImportJobResponse } from '../dto';
 import { boardImportJobEntityFactory, boardImportJobFactory, boardPlanFactory } from '../../testing';
 
@@ -547,21 +551,22 @@ describe('Board Import Controller (API)', () => {
 				const entity = boardImportJobEntityFactory.build({
 					userId: new ObjectId(teacherUser.id),
 					status: BoardImportJobStatus.FINISHED,
-					notes: notes.map((note) => new BoardImportNoteEmbeddable(note)),
+					plan: boardPlanFactory.build({ notes }),
 				});
 				await em.persist(entity).flush();
 				em.clear();
+				const progress = { total: 0, imported: 0 };
 
-				return { loggedInClient, entity, notes };
+				return { loggedInClient, entity, notes, progress };
 			};
 
-			it('should return the notes of the job', async () => {
-				const { loggedInClient, entity, notes } = await setup();
+			it('should return the notes of the plan', async () => {
+				const { loggedInClient, entity, notes, progress } = await setup();
 
 				const response = await loggedInClient.get(entity.id);
 
 				expect(response.status).toEqual(200);
-				expect(response.body).toEqual({ id: entity.id, status: entity.status, notes });
+				expect(response.body).toEqual({ id: entity.id, status: entity.status, notes, progress });
 			});
 		});
 
@@ -574,12 +579,18 @@ describe('Board Import Controller (API)', () => {
 						{ title: 'Second', cards: [{ title: 'Card', elements: [] }] },
 					],
 				});
+				const note: BoardImportNote = {
+					type: BoardImportNoteType.ELEMENT_SIMPLIFIED,
+					sectionTitle: 'First',
+					cardTitle: 'Card',
+					elementType: PlannedElementType.VIDEO_CONFERENCE,
+				};
 				const entity = boardImportJobEntityFactory.build({
 					userId: new ObjectId(teacherUser.id),
 					status: BoardImportJobStatus.RUNNING,
 					plan,
 					checkpoints: [
-						{ columnId: new ObjectId(), cardIds: [new ObjectId()] },
+						{ columnId: new ObjectId(), cardIds: [new ObjectId()], notes: [note] },
 						{ columnId: new ObjectId(), cardIds: [] },
 					],
 				});
@@ -587,16 +598,16 @@ describe('Board Import Controller (API)', () => {
 				em.clear();
 				const progress = { total: 4, imported: 3 };
 
-				return { loggedInClient, entity, progress };
+				return { loggedInClient, entity, note, progress };
 			};
 
-			it('should return the progress of the job and not the plan', async () => {
-				const { loggedInClient, entity, progress } = await setup();
+			it('should return the progress and the notes of the checkpoints', async () => {
+				const { loggedInClient, entity, note, progress } = await setup();
 
 				const response = await loggedInClient.get(entity.id);
 
 				expect(response.status).toEqual(200);
-				expect(response.body).toEqual({ id: entity.id, status: entity.status, notes: [], progress });
+				expect(response.body).toEqual({ id: entity.id, status: entity.status, notes: [note], progress });
 			});
 		});
 
@@ -900,6 +911,12 @@ describe('Board Import Worker (import as the user)', () => {
 			};
 
 			boardsClient.createBoard.mockResolvedValueOnce({ id: boardId });
+			boardsClient.getBoardSkeletonById.mockResolvedValueOnce(
+				createMock<BoardResponse>({
+					features: [BoardFeature.VIDEOCONFERENCE],
+					allowedOperations: { manageVideoConference: true },
+				})
+			);
 			boardsClient.createBoardColumn.mockImplementation(() =>
 				Promise.resolve(createMock<ColumnResponse>({ id: new ObjectId().toHexString(), title: '', cards: [] }))
 			);
@@ -927,9 +944,11 @@ describe('Board Import Worker (import as the user)', () => {
 			const expectedLastText = 'Picture + colors changed';
 			const expectedNoteTypes = [
 				BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT,
-				...Array<BoardImportNoteType>(4).fill(BoardImportNoteType.ELEMENT_LEFT_OUT),
+				...Array<BoardImportNoteType>(3).fill(BoardImportNoteType.ELEMENT_LEFT_OUT),
 			];
+			const expectedExporterNoteTypes = [BoardImportNoteType.ELEMENT_SIMPLIFIED];
 			const expectedLink = { url: linkUrl, title: linkTitle };
+			const expectedVideoConferenceTitle = 'Video call';
 
 			return {
 				id: entity.id,
@@ -940,7 +959,9 @@ describe('Board Import Worker (import as the user)', () => {
 				expectedCardTitles,
 				expectedLastText,
 				expectedNoteTypes,
+				expectedExporterNoteTypes,
 				expectedLink,
+				expectedVideoConferenceTitle,
 			};
 		};
 
@@ -968,8 +989,8 @@ describe('Board Import Worker (import as the user)', () => {
 			);
 			expect(columnClient.updateBoardColumnTitle.mock.calls.map((call) => call[2].title)).toEqual(expectedColumnTitles);
 			expect(cardClient.updateCardTitle.mock.calls.map((call) => call[2].title)).toEqual(expectedCardTitles);
-			expect(cardClient.updateCardElement).toHaveBeenCalledTimes(3);
-			expect(cardClient.updateCardElement).toHaveBeenLastCalledWith(
+			expect(cardClient.updateCardElement).toHaveBeenCalledTimes(4);
+			expect(cardClient.updateCardElement).toHaveBeenCalledWith(
 				expect.anything(),
 				expect.anything(),
 				expect.objectContaining({
@@ -993,13 +1014,26 @@ describe('Board Import Worker (import as the user)', () => {
 			);
 		});
 
+		it('should create the video conference of a card as a video conference element with the title of the card', async () => {
+			const { id, expectedVideoConferenceTitle } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			expect(cardClient.updateCardElement).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+				data: { type: ContentElementType.VIDEO_CONFERENCE, content: { title: expectedVideoConferenceTitle } },
+			});
+		});
+
 		it('should store the import notes in the job', async () => {
-			const { id, expectedNoteTypes } = await setup();
+			const { id, expectedNoteTypes, expectedExporterNoteTypes } = await setup();
 
 			await publishJob(amqpConnection, id);
 
 			const finishedJob = await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
-			expect(finishedJob.notes?.map((note) => note.type)).toEqual(expectedNoteTypes);
+			const exporterNotes = (finishedJob.checkpoints ?? []).flatMap((checkpoint) => checkpoint.notes ?? []);
+			expect(finishedJob.plan?.notes.map((note) => note.type)).toEqual(expectedNoteTypes);
+			expect(exporterNotes.map((note) => note.type)).toEqual(expectedExporterNoteTypes);
 		});
 	});
 

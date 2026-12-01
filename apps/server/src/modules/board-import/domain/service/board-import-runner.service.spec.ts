@@ -2,7 +2,7 @@ import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { boardImportJobFactory, boardPlanFactory, intermediateBoardFactory } from '../../testing';
 import { BoardImportJobRejectedError } from '../error';
-import { BOARD_PLAN_VERSION, BoardImportJobLogReason, type BoardImportNote, BoardImportNoteType } from '../type';
+import { BOARD_PLAN_VERSION, BoardImportJobLogReason, BoardImportNoteType } from '../type';
 import { BoardImportExporterService } from './board-import-exporter.service';
 import { BoardImportPlannerService } from './board-import-planner.service';
 import { BoardImportRunnerService } from './board-import-runner.service';
@@ -57,28 +57,30 @@ describe(BoardImportRunnerService.name, () => {
 			const token = 'token';
 			const board = intermediateBoardFactory.build();
 
-			const plan = boardPlanFactory.build({ title: board.title });
-			const notes: BoardImportNote[] = [{ type: BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT }];
+			const plan = boardPlanFactory.build({
+				title: board.title,
+				notes: [{ type: BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT }],
+			});
 
 			const reader = createMock<BoardImportSourceReader>();
 
 			tokenService.createToken.mockResolvedValueOnce(token);
 			readerRegistry.findByType.mockReturnValueOnce(reader);
 			reader.readBoard.mockResolvedValueOnce(board);
-			plannerService.plan.mockReturnValueOnce({ plan, notes });
+			plannerService.plan.mockReturnValueOnce(plan);
 
-			return { job, signal, token, board, plan, notes, reader };
+			return { job, signal, token, board, plan, reader };
 		};
 
 		describe('when the board is created', () => {
 			const setup = () => {
-				const { job, signal, token, board, plan, notes, reader } = setupRun();
+				const { job, signal, token, board, plan, reader } = setupRun();
 
 				exporterService.export.mockImplementationOnce(async (_job, session) => {
 					await session.call(() => Promise.resolve());
 				});
 
-				return { job, signal, token, board, plan, notes, reader };
+				return { job, signal, token, board, plan, reader };
 			};
 
 			it('should create the board of the plan with a token for the job', async () => {
@@ -103,12 +105,12 @@ describe(BoardImportRunnerService.name, () => {
 				);
 			});
 
-			it('should store the plan and the notes of the planner in the job before it creates the board', async () => {
-				const { job, signal, plan, notes } = setup();
+			it('should store the plan in the job before it creates the board', async () => {
+				const { job, signal, plan } = setup();
 
 				await service.run(job, signal);
 
-				expect(repo.setPlan).toHaveBeenCalledWith(job.id, job.attempts, plan, notes);
+				expect(repo.setPlan).toHaveBeenCalledWith(job.id, job.attempts, plan);
 				expect(repo.setPlan.mock.invocationCallOrder[0]).toBeLessThan(
 					exporterService.export.mock.invocationCallOrder[0]
 				);

@@ -35,14 +35,20 @@ export interface BoardImportJobRepo {
 	// Removes the board and its checkpoints from the job. The plan stays.
 	resetBoard(id: EntityId, attempts: number): Promise<void>;
 
-	// Stores the plan and its notes in one database operation.
-	setPlan(id: EntityId, attempts: number, plan: BoardPlan, notes: BoardImportNote[]): Promise<void>;
+	setPlan(id: EntityId, attempts: number, plan: BoardPlan): Promise<void>;
 
 	// Adds the checkpoint of the next column of the plan.
 	addColumnCheckpoint(id: EntityId, attempts: number, columnId: EntityId): Promise<void>;
 
-	// Adds the next card to the checkpoint of the column at the given position.
-	addCardCheckpoint(id: EntityId, attempts: number, columnIndex: number, cardId: EntityId): Promise<void>;
+	// Adds the next card to the checkpoint of the column at the given position, together with the notes that the
+	// exporter wrote for the card, in one database operation.
+	addCardCheckpoint(
+		id: EntityId,
+		attempts: number,
+		columnIndex: number,
+		cardId: EntityId,
+		notes: BoardImportNote[]
+	): Promise<void>;
 }
 
 export const BOARD_IMPORT_JOB_REPO = 'BOARD_IMPORT_JOB_REPO';

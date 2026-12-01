@@ -3,6 +3,7 @@ export enum BoardImportNoteType {
 	BOARD_TITLE_REPLACED = 'board-title-replaced',
 	BOARD_DESCRIPTION_LEFT_OUT = 'board-description-left-out',
 	ELEMENT_LEFT_OUT = 'element-left-out',
+	ELEMENT_SIMPLIFIED = 'element-simplified',
 }
 
 // One content of the source that the board does not contain as the source has it.
@@ -11,8 +12,8 @@ export interface BoardImportNote {
 	type: BoardImportNoteType;
 	sectionTitle?: string;
 	cardTitle?: string;
-	// The element type as the intermediate model names it. It is text, so that a note does not depend on a version
-	// of the model.
+	// The name of the element type in the intermediate model or in the board plan. It is text, so that a note does
+	// not depend on a version of a model.
 	elementType?: string;
 	// The kind of an element that the intermediate model has no type for.
 	elementKind?: string;

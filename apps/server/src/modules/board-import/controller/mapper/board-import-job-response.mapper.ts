@@ -8,7 +8,7 @@ export class BoardImportJobResponseMapper {
 			id: job.id,
 			status: job.status,
 			failureReason: job.failureReason,
-			notes: job.notes.map((note) => new BoardImportNoteResponse(note)),
+			notes: job.getAllNotes().map((note) => new BoardImportNoteResponse(note)),
 			progress: progress && new BoardImportProgressResponse(progress),
 		});
 

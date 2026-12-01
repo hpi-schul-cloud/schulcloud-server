@@ -1,9 +1,18 @@
 import { ObjectId } from '@mikro-orm/mongodb';
 import { boardImportJobFactory, boardPlanFactory } from '../../testing';
-import { BOARD_PLAN_VERSION, type BoardImportCheckpoint, BoardImportJobLogReason, BoardImportJobStatus } from '../type';
+import {
+	BOARD_PLAN_VERSION,
+	type BoardImportCheckpoint,
+	BoardImportJobLogReason,
+	BoardImportJobStatus,
+	type BoardImportNote,
+	BoardImportNoteType,
+} from '../type';
 import { BoardImportJob } from './board-import-job';
 
 describe(BoardImportJob.name, () => {
+	const newId = (): string => new ObjectId().toHexString();
+
 	describe('getters', () => {
 		describe('when the job is built', () => {
 			const setup = () => {
@@ -11,7 +20,7 @@ describe(BoardImportJob.name, () => {
 					startedAt: new Date(),
 					failureReason: BoardImportJobLogReason.MAX_ATTEMPTS,
 					plan: boardPlanFactory.build(),
-					checkpoints: [{ columnId: new ObjectId().toHexString(), cardIds: [] }],
+					checkpoints: [{ columnId: new ObjectId().toHexString(), cardIds: [], notes: [] }],
 				});
 				const props = job.getProps();
 
@@ -30,7 +39,6 @@ describe(BoardImportJob.name, () => {
 					expiresAt: job.expiresAt,
 					attempts: job.attempts,
 					startedAt: job.startedAt,
-					notes: job.notes,
 					failureReason: job.failureReason,
 					plan: job.plan,
 					checkpoints: job.checkpoints,
@@ -82,8 +90,33 @@ describe(BoardImportJob.name, () => {
 		});
 	});
 
+	describe('getAllNotes', () => {
+		describe('when the job has notes of the plan and notes in its checkpoints', () => {
+			const setup = () => {
+				const planNote: BoardImportNote = { type: BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT };
+				const firstNote: BoardImportNote = { type: BoardImportNoteType.ELEMENT_SIMPLIFIED, cardTitle: 'First' };
+				const secondNote: BoardImportNote = { type: BoardImportNoteType.ELEMENT_LEFT_OUT, cardTitle: 'Second' };
+				const checkpoints: BoardImportCheckpoint[] = [
+					{ columnId: newId(), cardIds: [newId()], notes: [firstNote] },
+					{ columnId: newId(), cardIds: [newId()], notes: [secondNote] },
+				];
+				const job = boardImportJobFactory.build({ plan: boardPlanFactory.build({ notes: [planNote] }), checkpoints });
+				const expected = [planNote, firstNote, secondNote];
+
+				return { job, expected };
+			};
+
+			it('should return the notes of the plan, then the notes of the checkpoints in their order', () => {
+				const { job, expected } = setup();
+
+				const result = job.getAllNotes();
+
+				expect(result).toEqual(expected);
+			});
+		});
+	});
+
 	describe('getProgress', () => {
-		const newId = (): string => new ObjectId().toHexString();
 		const plan = boardPlanFactory.build({
 			columns: [
 				{
@@ -134,8 +167,8 @@ describe(BoardImportJob.name, () => {
 		describe('when the job has checkpoints', () => {
 			const setup = () => {
 				const checkpoints: BoardImportCheckpoint[] = [
-					{ columnId: newId(), cardIds: [newId(), newId()] },
-					{ columnId: newId(), cardIds: [] },
+					{ columnId: newId(), cardIds: [newId(), newId()], notes: [] },
+					{ columnId: newId(), cardIds: [], notes: [] },
 				];
 				const job = boardImportJobFactory.build({ plan, checkpoints });
 				const total = 6;
