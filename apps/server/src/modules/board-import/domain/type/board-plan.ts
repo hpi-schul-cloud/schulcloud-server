@@ -1,6 +1,7 @@
 import { type BoardImportNote } from './board-import-note';
 
 // A job stores its board plan. A change of the plan that a stored plan does not fit needs a new version.
+// Until the release of the import, the version stays 1: the jobs of the dev systems need not be kept.
 export const BOARD_PLAN_VERSION = 1;
 
 export enum PlannedElementType {

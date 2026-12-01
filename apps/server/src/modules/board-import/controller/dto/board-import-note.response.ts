@@ -12,7 +12,8 @@ export class BoardImportNoteResponse {
 	cardTitle?: string;
 
 	@ApiPropertyOptional({
-		description: 'The element type of the intermediate model, for example link or not-supported.',
+		description:
+			'The name of the element type in the intermediate model or in the board plan, for example not-supported or video-conference.',
 	})
 	elementType?: string;
 

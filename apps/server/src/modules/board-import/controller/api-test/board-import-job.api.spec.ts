@@ -555,17 +555,18 @@ describe('Board Import Controller (API)', () => {
 				});
 				await em.persist(entity).flush();
 				em.clear();
+				const progress = { total: 0, imported: 0 };
 
-				return { loggedInClient, entity, notes };
+				return { loggedInClient, entity, notes, progress };
 			};
 
 			it('should return the notes of the plan', async () => {
-				const { loggedInClient, entity, notes } = await setup();
+				const { loggedInClient, entity, notes, progress } = await setup();
 
 				const response = await loggedInClient.get(entity.id);
 
 				expect(response.status).toEqual(200);
-				expect(response.body).toMatchObject({ id: entity.id, status: entity.status, notes });
+				expect(response.body).toEqual({ id: entity.id, status: entity.status, notes, progress });
 			});
 		});
 
@@ -600,22 +601,13 @@ describe('Board Import Controller (API)', () => {
 				return { loggedInClient, entity, note, progress };
 			};
 
-			it('should return the progress of the job and not the plan', async () => {
-				const { loggedInClient, entity, progress } = await setup();
+			it('should return the progress and the notes of the checkpoints', async () => {
+				const { loggedInClient, entity, note, progress } = await setup();
 
 				const response = await loggedInClient.get(entity.id);
 
 				expect(response.status).toEqual(200);
-				expect(response.body).toMatchObject({ id: entity.id, status: entity.status, progress });
-				expect(response.body).not.toHaveProperty('plan');
-			});
-
-			it('should return the notes of the checkpoints', async () => {
-				const { loggedInClient, entity, note } = await setup();
-
-				const response = await loggedInClient.get(entity.id);
-
-				expect(response.body).toMatchObject({ notes: [note] });
+				expect(response.body).toEqual({ id: entity.id, status: entity.status, notes: [note], progress });
 			});
 		});
 
