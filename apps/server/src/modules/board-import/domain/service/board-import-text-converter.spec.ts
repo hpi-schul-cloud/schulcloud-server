@@ -10,6 +10,8 @@ describe(convertBoardImportText.name, () => {
 			['a line as a div', 'First<div>Second</div><div>Third</div>', '<p>First</p><p>Second</p><p>Third</p>'],
 			['a line break', '<p>First<br>Second</p>', '<p>First<br />Second</p>'],
 			['an empty line', '<div>First</div><div><br></div><div>Second</div>', '<p>First</p><p><br /></p><p>Second</p>'],
+			['a line break at the end of a block', '<div>a<br></div><div>b</div><ul><li>c<br></li></ul>', '<p>a</p><p>b</p><ul><li>c</li></ul>'],
+			['a line break between blocks', '<div>a</div><br><div>b</div>', '<p>a</p><p><br /></p><p>b</p>'],
 			['bold text', '<p><b>a</b> <strong>b</strong></p>', '<p><strong>a</strong> <strong>b</strong></p>'],
 			['italic text', '<p><i>a</i> <em>b</em></p>', '<p><i>a</i> <i>b</i></p>'],
 			['underlined text', '<p><u>a</u></p>', '<p><u>a</u></p>'],
@@ -51,6 +53,22 @@ describe(convertBoardImportText.name, () => {
 					'<a href="https://example.org/a" target="_blank" rel="noopener noreferrer">Link</a></p>',
 			],
 			[
+				'a format of a list',
+				'<ul style="font-weight:bold"><li>a</li><li>b</li></ul>',
+				'<ul><li><strong>a</strong></li><li><strong>b</strong></li></ul>',
+			],
+			[
+				'a format of a table and of a row',
+				'<table style="color:#af1b1b"><tr style="font-style:italic"><td>a</td><th>b</th></tr></table>',
+				'<figure class="table"><table><tbody><tr><td><i><span style="color:#af1b1b">a</span></i></td>' +
+					'<th><i><span style="color:#af1b1b">b</span></i></th></tr></tbody></table></figure>',
+			],
+			[
+				'the caption of a table',
+				'<table><caption>Cap</caption><tr><td>a</td></tr></table>',
+				'<p>Cap</p><figure class="table"><table><tbody><tr><td>a</td></tr></tbody></table></figure>',
+			],
+			[
 				'a table in a figure',
 				'<figure class="table"><table><tbody><tr><td>a</td></tr></tbody></table></figure>',
 				'<figure class="table"><table><tbody><tr><td>a</td></tr></tbody></table></figure>',
@@ -63,11 +81,7 @@ describe(convertBoardImportText.name, () => {
 			['a quote', '<blockquote>a<div>b</div></blockquote>', '<blockquote><p>a</p><p>b</p></blockquote>'],
 			['one heading level', '<h3>a</h3><h3>b</h3>', '<h4>a</h4><h4>b</h4>'],
 			['two heading levels', '<h2>a</h2><h1>b</h1><h2>c</h2>', '<h5>a</h5><h4>b</h4><h5>c</h5>'],
-			[
-				'blocks in a heading',
-				'<h2>a<ul><li>b</li></ul>c<div>d</div></h2>',
-				'<h4>a</h4><ul><li>b</li></ul><h4>c</h4><p>d</p>',
-			],
+			['paragraphs in a heading', '<h1><p>a</p>b<div>c</div></h1>', '<h4>a</h4><h4>b</h4><h4>c</h4>'],
 			['special characters', '<p>a &lt; b &amp; c&nbsp;d "e"</p>', '<p>a &lt; b &amp; c\u00a0d "e"</p>'],
 			['line breaks between blocks', '<p>a</p>\n<p>b</p>\n', '<p>a</p><p>b</p>'],
 			[
@@ -131,6 +145,16 @@ describe(convertBoardImportText.name, () => {
 				'<p>abc</p>',
 			],
 			[
+				'the system colours of text without formatting to no colour',
+				'<span style="color:windowtext;background:window">a</span>',
+				'<p>a</p>',
+			],
+			[
+				'a transparent colour to the colour that is visible',
+				'<span style="background-color:rgba(0,0,255,0.5)">a</span>',
+				'<p><span style="background-color:#C5CAE9">a</span></p>',
+			],
+			[
 				'the colours of the parent element to no colour',
 				'<span style="color:inherit;background:none">a</span><font color="currentColor">b</font>',
 				'<p>ab</p>',
@@ -146,6 +170,7 @@ describe(convertBoardImportText.name, () => {
 			['a white text colour', '<font color="#ffffff">a</font>', '<p>a</p>'],
 			['a grey background colour', '<span style="background-color:#757575">a</span>', '<p>a</p>'],
 			['a colour that is not readable', '<span style="color:var(--main)">a</span>', '<p>a</p>'],
+			['a text colour that is almost transparent', '<span style="color:rgba(255,0,0,0.1)">a</span>', '<p>a</p>'],
 		])('should remove %s and report lost formatting', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
 
@@ -157,17 +182,33 @@ describe(convertBoardImportText.name, () => {
 		it.each([
 			['an alignment as a style', '<div style="text-align:center">a</div>', '<p>a</p>'],
 			['an alignment as an attribute', '<p align="right">a</p>', '<p>a</p>'],
+			['an alignment with a prefix', '<div style="text-align:-webkit-center">a</div>', '<p>a</p>'],
 			['a centred block', '<center>a</center>', '<p>a</p>'],
 			['a font', '<font face="Comic Sans MS">a</font>', '<p>a</p>'],
 			['a font as a style', '<span style="font-family:Arial">a</span>', '<p>a</p>'],
 			['a font size', '<font size="7">a</font><big>b</big><small>c</small>', '<p>abc</p>'],
 			['a font size as a style', '<span style="font-size:20px">a</span>', '<p>a</p>'],
+			['a font as a shorthand style', '<span style="font: bold 14px Arial">a</span>', '<p>a</p>'],
+			['a quotation', '<p><q>a</q></p>', '<p>a</p>'],
+			['the start of a numbered list', '<ol start="3"><li>a</li></ol>', '<ol><li>a</li></ol>'],
+			['a reversed numbered list', '<ol reversed><li>a</li></ol>', '<ol><li>a</li></ol>'],
+			[
+				'a cell over two columns',
+				'<table><tr><td colspan="2">a</td></tr></table>',
+				'<figure class="table"><table><tbody><tr><td>a</td></tr></tbody></table></figure>',
+			],
+			[
+				'blocks in a heading',
+				'<h2>a<ul><li>b</li></ul>c<blockquote>d</blockquote></h2>',
+				'<h4>a</h4><ul><li>b</li></ul><h4>c</h4><blockquote><p>d</p></blockquote>',
+			],
 			['inline code', '<p>a <code>b</code></p>', '<p>a b</p>'],
 			[
 				'a code block',
 				'<pre>if (a) {\n    b();\n}<br>c<div>d</div></pre>',
 				'<p>if (a) {<br />\u00a0\u00a0\u00a0\u00a0b();<br />}<br />c</p><p>d</p>',
 			],
+			['a code block with a line break at the end', '<pre>a\nb\n</pre>', '<p>a<br />b</p>'],
 			['more than two heading levels', '<h1>a</h1><h2>b</h2><h4>c</h4>', '<h4>a</h4><h5>b</h5><h5>c</h5>'],
 		])('should keep the text of %s and report lost formatting', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
@@ -188,13 +229,7 @@ describe(convertBoardImportText.name, () => {
 
 	describe('when the source has content that is not safe', () => {
 		it.each([
-			['a link with a script', '<a href="javascript:alert(1)">a</a>', '<p>a</p>'],
-			['a link without a complete address', '<a href="https://">a</a><a href="/path">b</a><a>c</a>', '<p>abc</p>'],
-			[
-				'a link that is not safe but keep its format',
-				'<a href="/path" style="font-weight:bold">a</a>',
-				'<p><strong>a</strong></p>',
-			],
+			['a link without an address', '<a>a</a>', '<p>a</p>'],
 			['a script and a style sheet', 'a<script>alert(1)</script><style>p { color: red }</style>', '<p>a</p>'],
 			['an event handler', '<p onclick="alert(1)" class="x" id="y">a</p>', '<p>a</p>'],
 			[
@@ -214,6 +249,34 @@ describe(convertBoardImportText.name, () => {
 				'<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>',
 			],
 		])('should remove %s', (_name, sourceHtml, expectedHtml) => {
+			const result = convertBoardImportText(sourceHtml);
+
+			expect(result).toEqual({ html: expectedHtml, hasLostFormatting: false });
+		});
+	});
+
+	describe('when the source has links that the board must not get', () => {
+		it.each([
+			['a link with a script', '<a href="javascript:alert(1)">a</a>', '<p>a</p>'],
+			['a link with another protocol', '<a href="tel:+4930123">a</a>', '<p>a</p>'],
+			['a link without a complete address', '<a href="https://">a</a><a href="/path">b</a>', '<p>ab</p>'],
+			['a link but keep its format', '<a href="/path" style="font-weight:bold">a</a>', '<p><strong>a</strong></p>'],
+		])('should remove %s and report lost formatting', (_name, sourceHtml, expectedHtml) => {
+			const result = convertBoardImportText(sourceHtml);
+
+			expect(result).toEqual({ html: expectedHtml, hasLostFormatting: true });
+		});
+	});
+
+	describe('when the source has blocks without text', () => {
+		it.each([
+			[
+				'an empty table',
+				'<table><tr><td></td><td></td></tr></table>',
+				'<figure class="table"><table><tbody><tr><td></td><td></td></tr></tbody></table></figure>',
+			],
+			['a horizontal line', '<hr>', '<hr />'],
+		])('should keep %s', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
 
 			expect(result).toEqual({ html: expectedHtml, hasLostFormatting: false });

@@ -12,6 +12,8 @@ Accepted (2026-11-27)
 
 The planner converts a colour of the source to the nearest card colour and writes no import note for it (2026-12-01). The user sees the converted colour on the board, and a note for almost each card is of no use.
 
+When the planner converts the HTML of a text element and formats are lost, it writes one import note for the board, not one note for each text (2026-12-01). The text itself always stays.
+
 ## Context
 
 Each source has its own data format ([0014](0014-one-module-for-each-source.md)). The board of the server has limits and rules: a maximum length of the board title, a fixed set of element types, a fixed set of card colours. Content of a source that does not fit must be shortened, replaced or left out, and the user must learn about it.

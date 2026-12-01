@@ -63,17 +63,25 @@ const LISTS = new Set(['menu', 'ol', 'ul']);
 const BLOCKS = new Set([...HEADINGS, ...PLAIN_BLOCKS, ...LISTS, 'blockquote', 'figure', 'hr', 'p', 'table']);
 // Parts of a list or a table that can contain blocks.
 const BLOCK_CELLS = new Set(['li', 'td', 'th']);
+const TABLE_SECTIONS = ['thead', 'tbody', 'tfoot'];
 // The editor gives these blocks only inline content. A block in them moves one level up.
 const INLINE_CONTAINERS = [...HEADINGS, ...PLAIN_BLOCKS, 'p'];
-const LOST_ELEMENTS = new Set(['big', 'center', 'code', 'kbd', 'pre', 'samp', 'small', 'tt']);
+// Blocks that can be in a heading of the source, but not in a heading of the editor.
+const BLOCKS_WITHOUT_HEADING = new Set([...LISTS, 'blockquote', 'table']);
+const LOST_ELEMENTS = new Set(['big', 'center', 'code', 'kbd', 'pre', 'q', 'samp', 'small', 'tt']);
 const LOST_ALIGNMENTS = new Set(['center', 'end', 'justify', 'right']);
-const LOST_STYLES = ['font-family', 'font-size'];
+const LOST_STYLES = ['font', 'font-family', 'font-size'];
+const VENDOR_PREFIX = /^-(webkit|moz)-/;
 const BOLD_FONT_WEIGHT = 600;
 const MARK_COLOR = '#ffff00';
+// Only spaces that HTML collapses, so that a space that does not break counts as content.
+const COLLAPSIBLE_SPACES = /^[ \t\r\n]*$/;
 const INDENTATION = / {2,}|^ /g;
 const IMPORTANT = /\s*!\s*important$/;
 const NO_BREAK_SPACE = ' ';
 
+// The client shows all these tags. Its editor has no underline and no quote, and removes them when a user edits
+// the text.
 const EDITOR_TAGS = [
 	EDITOR_FIRST_HEADING,
 	EDITOR_NEXT_HEADING,
@@ -114,7 +122,7 @@ const isElement = (node: SourceNode | SourceParent): node is SourceElement => 'a
 
 const isBlock = (node: SourceNode): boolean => isElement(node) && BLOCKS.has(node.name);
 
-const isLineBreak = (node: SourceNode | undefined): boolean =>
+const isLineBreak = (node: SourceNode | undefined): node is SourceElement =>
 	node !== undefined && isElement(node) && node.name === 'br';
 
 const hasContent = (node: SourceNode): boolean => isElement(node) || (node.nodeType === 3 && node.data.trim() !== '');
@@ -176,11 +184,19 @@ const STYLE_FORMATS: StyleFormat[] = [
 	{ tag: 'sup', sourceTags: [], property: 'vertical-align', isOn: (value) => value === 'super' },
 ];
 
+const isAlignmentLost = (alignment: string | undefined): boolean =>
+	LOST_ALIGNMENTS.has((alignment ?? '').toLowerCase().replace(VENDOR_PREFIX, ''));
+
+const isSpanLost = (span: string | undefined): boolean => Number.parseInt(span ?? '1', 10) > 1;
+
 const isFormatLost = ({ name, attribs }: SourceElement, style: Style): boolean =>
 	LOST_ELEMENTS.has(name) ||
 	(name === 'font' && (attribs.face !== undefined || attribs.size !== undefined)) ||
-	LOST_ALIGNMENTS.has((attribs.align ?? '').toLowerCase()) ||
-	LOST_ALIGNMENTS.has(style.get('text-align') ?? '') ||
+	(name === 'ol' && ((attribs.start ?? '1') !== '1' || attribs.reversed !== undefined)) ||
+	isSpanLost(attribs.colspan) ||
+	isSpanLost(attribs.rowspan) ||
+	isAlignmentLost(attribs.align) ||
+	isAlignmentLost(style.get('text-align')) ||
 	LOST_STYLES.some((lostStyle) => style.has(lostStyle));
 
 class TextPreparation {
@@ -190,6 +206,7 @@ class TextPreparation {
 
 	public prepare(): void {
 		this.removeContentWithoutText();
+		this.moveCaptionsOutOfTables();
 		for (const pre of this.findElements('pre')) {
 			this.keepLinesOfCode(pre);
 		}
@@ -199,6 +216,9 @@ class TextPreparation {
 		this.moveBlocksOutOfInlineContent();
 		for (const parent of [...this.findElements('blockquote'), ...this.document.root().toArray()]) {
 			this.wrapInlineContent(parent, PARAGRAPH);
+		}
+		for (const block of this.findElements([...INLINE_CONTAINERS, ...BLOCK_CELLS].join(','))) {
+			this.removeLastLineBreak(block);
 		}
 		this.document('table').wrap('<figure class="table"></figure>');
 	}
@@ -216,6 +236,16 @@ class TextPreparation {
 		}
 	}
 
+	// The editor has no caption. The caption becomes a paragraph before its table.
+	private moveCaptionsOutOfTables(): void {
+		for (const caption of this.findElements('caption')) {
+			const selection = this.document(caption);
+			const paragraph = this.document(`<${PARAGRAPH}></${PARAGRAPH}>`).append(selection.contents());
+			selection.closest('table').before(paragraph);
+			selection.remove();
+		}
+	}
+
 	private moveBlocksOutOfInlineContent(): void {
 		for (const element of this.findElements('*').reverse()) {
 			if (!isBlock(element) && !BLOCK_CELLS.has(element.name) && element.children.some((child) => isBlock(child))) {
@@ -225,8 +255,23 @@ class TextPreparation {
 		// From the inside to the outside, so that a block moves up through each container around it.
 		for (const container of this.findElements(INLINE_CONTAINERS.join(',')).reverse()) {
 			if (container.children.some((child) => isBlock(child))) {
+				if (HEADINGS.includes(container.name)) {
+					this.giveHeadingToBlocks(container);
+				}
 				this.wrapInlineContent(container, HEADINGS.includes(container.name) ? container.name : PARAGRAPH);
 				this.document(container).replaceWith(this.document(container).contents());
+			}
+		}
+	}
+
+	private giveHeadingToBlocks(heading: SourceElement): void {
+		for (const child of heading.children) {
+			if (isElement(child) && (child.name === PARAGRAPH || PLAIN_BLOCKS.includes(child.name))) {
+				if (this.document(child).text().trim() !== '') {
+					child.name = heading.name;
+				}
+			} else if (isElement(child) && BLOCKS_WITHOUT_HEADING.has(child.name)) {
+				this.hasLostFormatting = true;
 			}
 		}
 	}
@@ -280,12 +325,17 @@ class TextPreparation {
 		];
 		// A style can switch off the format of its own tag, as in the HTML that Google Docs copies.
 		const isTagFormatOff = formats.some(({ format, isOn }) => isOn === false && format.sourceTags.includes(name));
-		this.hasLostFormatting ||= isFormatLost(element, style);
+		const isLinkLost = name === 'a' && linkUrl === undefined && (attribs.href ?? '').trim() !== '';
+		this.hasLostFormatting ||= isLinkLost || isFormatLost(element, style);
 
 		selection.removeAttr('style');
 		if (element.children.length > 0) {
 			for (const wrapper of wrappers.reverse()) {
-				selection.wrapInner(wrapper);
+				if (this.findCells(element) === undefined) {
+					selection.wrapInner(wrapper);
+				} else {
+					this.wrapBlockContent(element, wrapper);
+				}
 			}
 		}
 		if (name === 'span' || (name === 'a' && linkUrl === undefined) || isTagFormatOff) {
@@ -346,14 +396,29 @@ class TextPreparation {
 		selection.replaceWith(selection.contents());
 	}
 
+	// The items or cells of a list or of a part of a table. Undefined for other elements.
+	private findCells(block: SourceElement): SourceElement[] | undefined {
+		const selection = this.document(block);
+		let cells: ReturnType<CheerioAPI> | undefined;
+		if (LISTS.has(block.name)) {
+			cells = selection.children('li');
+		} else if (block.name === 'table') {
+			cells = selection.children(TABLE_SECTIONS.join(',')).children('tr').children('td, th');
+		} else if (TABLE_SECTIONS.includes(block.name)) {
+			cells = selection.children('tr').children('td, th');
+		} else if (block.name === 'tr') {
+			cells = selection.children('td, th');
+		}
+		const cellElements = cells?.toArray().filter((cell) => isElement(cell));
+
+		return cellElements;
+	}
+
 	// A list or a table gives the format to the content of its items or cells.
 	private wrapBlockContent(block: SourceElement, wrapper: string): void {
-		if (LISTS.has(block.name) || block.name === 'table') {
-			const selection = this.document(block);
-			const cells = LISTS.has(block.name)
-				? selection.children('li')
-				: selection.children().children('tr').children('td, th');
-			for (const cell of cells.toArray()) {
+		const cells = this.findCells(block);
+		if (cells !== undefined) {
+			for (const cell of cells) {
 				this.wrapBlockContent(cell, wrapper);
 			}
 		} else if (block.name !== 'hr' && block.children.length > 0) {
@@ -369,16 +434,8 @@ class TextPreparation {
 	private wrapInlineContent(parent: SourceParent | SourceElement, wrapper: string): void {
 		let inlineNodes: SourceNode[] = [];
 		const wrap = (): void => {
-			// A browser does not show the last line break of a block, but the editor does. A line break that stays at
-			// the end gets a space after it, as the editor writes an empty line.
-			if (isLineBreak(inlineNodes.at(-1))) {
-				this.document(inlineNodes.pop()).remove();
-			}
 			if (inlineNodes.some((node) => hasContent(node))) {
 				this.document(inlineNodes).wrapAll(`<${wrapper}>`);
-				if (isLineBreak(inlineNodes.at(-1))) {
-					this.document(inlineNodes.at(-1)).after(NO_BREAK_SPACE);
-				}
 			} else {
 				this.document(inlineNodes).remove();
 			}
@@ -395,7 +452,26 @@ class TextPreparation {
 		}
 		wrap();
 	}
+
+	// A browser does not show the last line break of a block, but the editor does. A line break that stays at the end
+	// gets a space after it, as the editor writes an empty line. A block with only a line break is an empty line.
+	private removeLastLineBreak(block: SourceElement): void {
+		const nodes = block.children.filter((node) => !(node.nodeType === 3 && COLLAPSIBLE_SPACES.test(node.data)));
+		const lastNode = nodes.at(-1);
+		if (nodes.length < 2 || !isLineBreak(lastNode)) {
+			return;
+		}
+
+		this.document(lastNode).remove();
+		const newLastNode = nodes.at(-2);
+		if (isLineBreak(newLastNode)) {
+			this.document(newLastNode).after(NO_BREAK_SPACE);
+		}
+	}
 }
+
+const hasVisibleContent = (document: CheerioAPI): boolean =>
+	document.root().text().trim() !== '' || document('table, hr').length > 0;
 
 // The editor has two heading levels. The highest level of the source becomes the first one, each other level
 // becomes the second one.
@@ -410,7 +486,7 @@ const mapHeadingTags = (document: CheerioAPI): Record<string, string> => {
 };
 
 // Converts the HTML of a source to the HTML that the text element of a board keeps. The result contains only the
-// tags and attributes that the editor of the client writes. The text itself stays complete.
+// tags and attributes that the client shows. The text itself stays complete.
 export const convertBoardImportText = (sourceHtml: string): ConvertedText => {
 	const document = load(sourceHtml, null, false);
 	const preparation = new TextPreparation(document);
@@ -423,7 +499,7 @@ export const convertBoardImportText = (sourceHtml: string): ConvertedText => {
 		transformTags: { ...EDITOR_TAG_OF_SOURCE_TAG, ...headingTags },
 	});
 	const convertedText: ConvertedText = {
-		html: document.root().text().trim() === '' ? '' : html,
+		html: hasVisibleContent(document) ? html : '',
 		hasLostFormatting: preparation.hasLostFormatting || Object.keys(headingTags).length > 2,
 	};
 

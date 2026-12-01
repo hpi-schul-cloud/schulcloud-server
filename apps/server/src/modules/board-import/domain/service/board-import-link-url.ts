@@ -3,7 +3,6 @@ const LEADING_PROTOCOL = /^([a-z][a-z\d+.-]*:\/\/|mailto:|tel:|sms:)/i;
 // An address in the source board itself. It has no meaning in the board of the server. An address that starts with
 // two slashes has a host, so it is not relative.
 const RELATIVE_REFERENCE = /^(\/(?!\/)|[.#?])/;
-const LEADING_SLASHES = /^\/\//;
 
 // Gives the normalized URL, or undefined when the board must not get the link.
 // An address without a protocol gets https, as in the link element and the editor of the client.
@@ -13,9 +12,7 @@ export const toSafeLinkUrl = (sourceUrl: string): string | undefined => {
 		return undefined;
 	}
 
-	const completeUrl = LEADING_PROTOCOL.test(trimmedUrl)
-		? trimmedUrl
-		: `https://${trimmedUrl.replace(LEADING_SLASHES, '')}`;
+	const completeUrl = LEADING_PROTOCOL.test(trimmedUrl) ? trimmedUrl : `https://${trimmedUrl}`;
 	if (!URL.canParse(completeUrl)) {
 		return undefined;
 	}

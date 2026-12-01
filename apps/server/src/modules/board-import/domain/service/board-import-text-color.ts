@@ -1,4 +1,5 @@
 import {
+	blendOver,
 	type ColorPaletteEntry,
 	createColorPaletteEntry,
 	findPaletteValueWithNearestHue,
@@ -7,6 +8,7 @@ import {
 	type LabColor,
 	parseCssColor,
 	toLabColor,
+	WHITE,
 } from './board-import-color';
 import { EDITOR_BACKGROUND_COLORS, EDITOR_TEXT_COLORS } from './board-import-editor-formats';
 
@@ -22,6 +24,8 @@ interface ColorRule {
 	minChroma: number;
 	// A grey that is the colour of text without formatting, so that nothing is lost.
 	isDefault: (color: LabColor) => boolean;
+	// System colours of the browser, as Word writes them.
+	defaultKeywords: Set<string>;
 }
 
 // Values that keep the colour of the parent element or give no colour.
@@ -34,15 +38,18 @@ const TEXT_COLOR_RULE: ColorRule = {
 	palette: toPalette(EDITOR_TEXT_COLORS),
 	minChroma: 15,
 	isDefault: (color) => color.lightness < 40,
+	defaultKeywords: new Set(['canvastext', 'windowtext']),
 };
 const BACKGROUND_COLOR_RULE: ColorRule = {
 	palette: toPalette(EDITOR_BACKGROUND_COLORS),
 	minChroma: 8,
 	isDefault: (color) => color.lightness > 90,
+	defaultKeywords: new Set(['canvas', 'window']),
 };
 
 const toEditorColor = (sourceColor: string, rule: ColorRule): EditorColor => {
-	if (NO_OWN_COLOR_VALUES.has(sourceColor.trim().toLowerCase())) {
+	const keyword = sourceColor.trim().toLowerCase();
+	if (NO_OWN_COLOR_VALUES.has(keyword) || rule.defaultKeywords.has(keyword)) {
 		return { isLost: false };
 	}
 	const rgbColor = parseCssColor(sourceColor);
@@ -53,7 +60,8 @@ const toEditorColor = (sourceColor: string, rule: ColorRule): EditorColor => {
 		return { isLost: false };
 	}
 
-	const labColor = toLabColor(rgbColor);
+	const visibleColor = blendOver(rgbColor, WHITE);
+	const labColor = toLabColor(visibleColor);
 	if (getChroma(labColor) < rule.minChroma) {
 		return { isLost: !rule.isDefault(labColor) };
 	}
@@ -61,7 +69,7 @@ const toEditorColor = (sourceColor: string, rule: ColorRule): EditorColor => {
 	// The colours of the editor are all dark for text and all light for the background. A source colour of
 	// another lightness is nearer to a wrong colour in the full distance, so only the hue is compared.
 	const editorColor: EditorColor = {
-		value: findPaletteValueWithNearestHue(getHue(rgbColor), rule.palette),
+		value: findPaletteValueWithNearestHue(getHue(visibleColor), rule.palette),
 		isLost: false,
 	};
 
