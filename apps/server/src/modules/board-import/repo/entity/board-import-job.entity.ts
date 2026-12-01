@@ -1,8 +1,9 @@
-import { Entity, Enum, Index, Property } from '@mikro-orm/core';
+import { Embedded, Entity, Enum, Index, Property } from '@mikro-orm/core';
 import { ObjectId } from '@mikro-orm/mongodb';
 import { BaseEntityWithTimestamps } from '@shared/domain/entity';
 import { type EntityId } from '@shared/domain/types';
-import { BoardImportJobStatus, BoardImportTargetType } from '../../domain';
+import { BoardImportJobLogReason, BoardImportJobStatus, type BoardPlan, BoardImportTargetType } from '../../domain';
+import { BoardImportCheckpointEmbeddable } from './board-import-checkpoint.embeddable';
 
 export interface BoardImportJobEntityProps {
 	id?: EntityId;
@@ -26,6 +27,12 @@ export interface BoardImportJobEntityProps {
 	startedAt?: Date;
 
 	boardId?: ObjectId;
+
+	failureReason?: BoardImportJobLogReason;
+
+	plan?: BoardPlan;
+
+	checkpoints?: BoardImportCheckpointEmbeddable[];
 }
 
 @Entity({ tableName: 'board-import-jobs' })
@@ -61,6 +68,15 @@ export class BoardImportJobEntity extends BaseEntityWithTimestamps {
 	@Property({ nullable: true })
 	boardId?: ObjectId;
 
+	@Enum({ items: () => BoardImportJobLogReason, nullable: true })
+	failureReason?: BoardImportJobLogReason;
+
+	@Property({ type: 'json', nullable: true })
+	plan?: BoardPlan;
+
+	@Embedded(() => BoardImportCheckpointEmbeddable, { array: true, nullable: true })
+	checkpoints?: BoardImportCheckpointEmbeddable[];
+
 	constructor(props: BoardImportJobEntityProps) {
 		super();
 		if (props.id) {
@@ -76,5 +92,8 @@ export class BoardImportJobEntity extends BaseEntityWithTimestamps {
 		this.attempts = props.attempts;
 		this.startedAt = props.startedAt;
 		this.boardId = props.boardId;
+		this.failureReason = props.failureReason;
+		this.plan = props.plan;
+		this.checkpoints = props.checkpoints;
 	}
 }

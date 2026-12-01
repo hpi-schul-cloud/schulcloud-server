@@ -1,6 +1,6 @@
 import { type EntityId } from '@shared/domain/types';
 import { type BoardImportJob } from '../do';
-import { type BoardImportJobStatus } from '../type';
+import { type BoardImportJobLogReason, type BoardImportNote, type BoardPlan } from '../type';
 
 export interface BoardImportJobRepo {
 	save(job: BoardImportJob): Promise<BoardImportJob>;
@@ -12,13 +12,12 @@ export interface BoardImportJobRepo {
 	// Returns null when no such job exists.
 	startAttempt(id: EntityId, now: Date): Promise<BoardImportJob | null>;
 
-	// Sets the end status only if the job is running in the given attempt, so that a worker with an older attempt
+	// Sets the job to finished only if it is running in the given attempt, so that a worker with an older attempt
 	// cannot overwrite it. Returns false when the job has another status or attempt.
-	closeAttempt(
-		id: EntityId,
-		attempts: number,
-		status: BoardImportJobStatus.FINISHED | BoardImportJobStatus.FAILED
-	): Promise<boolean>;
+	finishAttempt(id: EntityId, attempts: number): Promise<boolean>;
+
+	// Sets the job to failed with the reason, with the same attempt check as finishAttempt.
+	failAttempt(id: EntityId, attempts: number, reason: BoardImportJobLogReason): Promise<boolean>;
 
 	// Sets the job to failed only if it is still waiting. Returns false when the job has another status.
 	failIfWaiting(id: EntityId): Promise<boolean>;
@@ -27,9 +26,29 @@ export interface BoardImportJobRepo {
 	// Returns false when the job has an end status.
 	failIfOpen(id: EntityId): Promise<boolean>;
 
-	setBoardId(id: EntityId, boardId: EntityId): Promise<void>;
+	// The writes below belong to one attempt. They apply only if the job is running in the given attempt, so that a
+	// worker with an older attempt cannot change the board data of a later attempt. If not, they throw
+	// BoardImportJobRejectedError and change nothing.
 
-	removeBoardId(id: EntityId): Promise<void>;
+	setBoardId(id: EntityId, attempts: number, boardId: EntityId): Promise<void>;
+
+	// Removes the board and its checkpoints from the job. The plan stays.
+	resetBoard(id: EntityId, attempts: number): Promise<void>;
+
+	setPlan(id: EntityId, attempts: number, plan: BoardPlan): Promise<void>;
+
+	// Adds the checkpoint of the next column of the plan.
+	addColumnCheckpoint(id: EntityId, attempts: number, columnId: EntityId): Promise<void>;
+
+	// Adds the next card to the checkpoint of the column at the given position, together with the notes that the
+	// exporter wrote for the card, in one database operation.
+	addCardCheckpoint(
+		id: EntityId,
+		attempts: number,
+		columnIndex: number,
+		cardId: EntityId,
+		notes: BoardImportNote[]
+	): Promise<void>;
 }
 
 export const BOARD_IMPORT_JOB_REPO = 'BOARD_IMPORT_JOB_REPO';

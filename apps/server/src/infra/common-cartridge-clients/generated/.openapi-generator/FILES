@@ -9,6 +9,7 @@ api/board-element-api.ts
 api/course-rooms-api.ts
 api/courses-api.ts
 api/lesson-api.ts
+api/meta-tag-extractor-api.ts
 base.ts
 common.ts
 configuration.ts
@@ -18,9 +19,11 @@ models/api-validation-error.ts
 models/board-column-board-response.ts
 models/board-element-response-content.ts
 models/board-element-response.ts
+models/board-feature.ts
 models/board-layout.ts
 models/board-lesson-response.ts
 models/board-parent-type.ts
+models/board-response-allowed-operations.ts
 models/board-response.ts
 models/board-task-response.ts
 models/board-task-status-response.ts
@@ -30,6 +33,7 @@ models/card-response-elements-inner.ts
 models/card-response.ts
 models/card-skeleton-response.ts
 models/collaborative-text-editor-element-response.ts
+models/color-body-params.ts
 models/colors.ts
 models/column-response.ts
 models/component-etherpad-props-impl.ts
@@ -65,6 +69,7 @@ models/file-folder-content-body.ts
 models/file-folder-element-content-body.ts
 models/file-folder-element-content.ts
 models/file-folder-element-response.ts
+models/get-meta-tag-data-body.ts
 models/h5p-element-content.ts
 models/h5p-element-response.ts
 models/index.ts
@@ -79,6 +84,8 @@ models/link-element-content.ts
 models/link-element-response.ts
 models/material-response.ts
 models/media-line-response-elements-inner.ts
+models/meta-data-entity-type.ts
+models/meta-tag-extractor-response.ts
 models/move-card-body-params.ts
 models/rename-body-params.ts
 models/rich-text-content-body.ts
