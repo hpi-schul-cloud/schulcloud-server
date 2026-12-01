@@ -7,6 +7,8 @@ import {
 	type IntermediateCard,
 	type IntermediateElement,
 	IntermediateElementType,
+	type PlannedCard,
+	PlannedCardColor,
 	PlannedElementType,
 } from '../type';
 import {
@@ -27,9 +29,8 @@ describe(BoardImportPlannerService.name, () => {
 					sections: [
 						{
 							title: 'First',
-							color: '#ff0000',
 							cards: [
-								{ title: 'Card 1', color: '#00ff00', elements: [{ type: IntermediateElementType.TEXT, html }] },
+								{ title: 'Card 1', elements: [{ type: IntermediateElementType.TEXT, html }] },
 								{ title: 'Card 2', elements: [] },
 							],
 						},
@@ -585,6 +586,99 @@ describe(BoardImportPlannerService.name, () => {
 
 					expect(result.notes).toEqual(expectedNotes);
 				});
+			});
+		});
+
+		describe('when sections and cards have a colour', () => {
+			const setup = () => {
+				const green = '#4caf50';
+				const blue = '#2196f3';
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Green section',
+							color: green,
+							cards: [
+								{ title: 'Card with its own colour', color: blue, elements: [] },
+								{ title: 'Card without colour', elements: [] },
+								{ title: 'Card that is almost white', color: '#fafafa', elements: [] },
+								{ title: 'Card with a colour that is not readable', color: 'no colour', elements: [] },
+								{ title: 'Card that is transparent', color: 'transparent', elements: [] },
+								{ title: 'Card that is semi-transparent', color: 'rgba(33, 150, 243, 0.5)', elements: [] },
+							],
+						},
+						{
+							title: 'Section without colour',
+							cards: [
+								{ title: 'Card with its own colour', color: blue, elements: [] },
+								{ title: 'Card without colour', elements: [] },
+							],
+						},
+					],
+				});
+
+				return { board };
+			};
+
+			const planCards = (): PlannedCard[][] => {
+				const { board } = setup();
+
+				const result = service.plan(board);
+
+				const cards = result.columns.map((column) => column.cards);
+
+				return cards;
+			};
+
+			it('should give a card the card colour that is nearest to its own colour', () => {
+				const [[cardInGreenSection], [cardInSectionWithoutColor]] = planCards();
+
+				expect(cardInGreenSection.color).toBe(PlannedCardColor.BLUE);
+				expect(cardInSectionWithoutColor.color).toBe(PlannedCardColor.BLUE);
+			});
+
+			it('should give a card without colour the colour of its section', () => {
+				const [[, cardWithoutColor]] = planCards();
+
+				expect(cardWithoutColor.color).toBe(PlannedCardColor.GREEN);
+			});
+
+			it('should give a card with a colour that is not readable the colour of its section', () => {
+				const [[, , , cardWithUnreadableColor]] = planCards();
+
+				expect(cardWithUnreadableColor.color).toBe(PlannedCardColor.GREEN);
+			});
+
+			it('should give a transparent card the colour of its section', () => {
+				const [[, , , , transparentCard]] = planCards();
+
+				expect(transparentCard.color).toBe(PlannedCardColor.GREEN);
+			});
+
+			it('should give a semi-transparent card the card colour of the colour that it shows on its section', () => {
+				const [[, , , , , semiTransparentCard]] = planCards();
+
+				expect(semiTransparentCard.color).toBe(PlannedCardColor.CYAN);
+			});
+
+			it('should give no colour to a card that is almost white', () => {
+				const [[, , cardThatIsAlmostWhite]] = planCards();
+
+				expect(cardThatIsAlmostWhite).not.toHaveProperty('color');
+			});
+
+			it('should give no colour to a card when the card and its section have no colour', () => {
+				const [, [, cardWithoutColor]] = planCards();
+
+				expect(cardWithoutColor).not.toHaveProperty('color');
+			});
+
+			it('should write no notes', () => {
+				const { board } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual([]);
 			});
 		});
 

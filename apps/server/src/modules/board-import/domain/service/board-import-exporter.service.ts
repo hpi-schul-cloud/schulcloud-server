@@ -4,6 +4,7 @@ import {
 	type BoardResponse,
 	BoardsClientAdapter,
 	CardClientAdapter,
+	Colors,
 	ColumnClientAdapter,
 	ContentElementType,
 	type FileElementContentBody,
@@ -11,9 +12,10 @@ import {
 	type RichTextElementContentBody,
 	type VideoConferenceElementContentBody,
 } from '@infra/common-cartridge-clients';
+import { Logger } from '@infra/logger';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { type EntityId, InputFormat } from '@shared/domain/types';
-import { isAxiosError } from 'axios';
+import { type AxiosError, isAxiosError } from 'axios';
 import { type BoardImportJob } from '../do';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import {
@@ -22,6 +24,7 @@ import {
 	BoardImportNoteType,
 	type BoardPlan,
 	type PlannedCard,
+	PlannedCardColor,
 	type PlannedColumn,
 	type PlannedElement,
 	PlannedElementType,
@@ -42,6 +45,20 @@ type ElementData =
 
 const isVideoConference = (element: PlannedElement): boolean => element.type === PlannedElementType.VIDEO_CONFERENCE;
 
+const CARD_COLORS: Record<PlannedCardColor, Colors> = {
+	[PlannedCardColor.LIGHT_GREEN]: Colors.LIGHT_GREEN,
+	[PlannedCardColor.GREEN]: Colors.GREEN,
+	[PlannedCardColor.CYAN]: Colors.CYAN,
+	[PlannedCardColor.BLUE]: Colors.BLUE,
+	[PlannedCardColor.INDIGO]: Colors.INDIGO,
+	[PlannedCardColor.PURPLE]: Colors.PURPLE,
+	[PlannedCardColor.PINK]: Colors.PINK,
+	[PlannedCardColor.DEEP_ORANGE]: Colors.DEEP_ORANGE,
+	[PlannedCardColor.AMBER]: Colors.AMBER,
+	[PlannedCardColor.BLUE_GREY]: Colors.BLUE_GREY,
+	[PlannedCardColor.GREY]: Colors.GREY,
+};
+
 // Creates the board of a board plan through the API of the board, and continues it from the checkpoints of the job.
 // See ADR 0015, ADR 0016, ADR 0018 and ADR 0019.
 @Injectable()
@@ -52,7 +69,8 @@ export class BoardImportExporterService {
 		private readonly columnClient: ColumnClientAdapter,
 		private readonly cardClient: CardClientAdapter,
 		private readonly linkPreviewService: BoardImportLinkPreviewService,
-		private readonly fileTransferService: BoardImportFileTransferService
+		private readonly fileTransferService: BoardImportFileTransferService,
+		private readonly logger: Logger
 	) {}
 
 	public async export(job: BoardImportJob, session: BoardImportUserSession, plan: BoardPlan): Promise<void> {
@@ -149,6 +167,9 @@ export class BoardImportExporterService {
 		if (plannedCard.title !== '') {
 			await session.call((token) => this.cardClient.updateCardTitle(token, card.id, { title: plannedCard.title }));
 		}
+		if (plannedCard.color !== undefined) {
+			await this.setCardColor(card.id, plannedCard.color, session);
+		}
 
 		const cardNotes = [...notes];
 		for (const [index, plannedElement] of plannedCard.elements.entries()) {
@@ -167,6 +188,39 @@ export class BoardImportExporterService {
 		}
 
 		await this.boardImportJobRepo.addCardCheckpoint(job.id, job.attempts, columnIndex, card.id, cardNotes);
+	}
+
+	// The colour is optional: a card without it is complete. A 401 is not optional, see ADR 0011.
+	// A failure that a later attempt can repair stops the attempt.
+	private async setCardColor(
+		cardId: EntityId,
+		color: PlannedCardColor,
+		session: BoardImportUserSession
+	): Promise<void> {
+		const backgroundColor = CARD_COLORS[color];
+		try {
+			await session.call((token) => this.cardClient.updateCardColor(token, cardId, { backgroundColor }));
+		} catch (error) {
+			if (!this.isRejectedColor(error)) {
+				throw error;
+			}
+			this.logger.warning('Board import card colour request failed', {
+				status: error.response?.status,
+				code: error.code,
+			});
+		}
+	}
+
+	private isRejectedColor(error: unknown): error is AxiosError {
+		const status: HttpStatus | undefined = isAxiosError(error) ? error.response?.status : undefined;
+		const isRejected =
+			status !== undefined &&
+			status >= HttpStatus.BAD_REQUEST &&
+			status < HttpStatus.INTERNAL_SERVER_ERROR &&
+			status !== HttpStatus.UNAUTHORIZED &&
+			status !== HttpStatus.TOO_MANY_REQUESTS;
+
+		return isRejected;
 	}
 
 	private async createElement(

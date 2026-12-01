@@ -33,6 +33,7 @@ models/card-response-elements-inner.ts
 models/card-response.ts
 models/card-skeleton-response.ts
 models/collaborative-text-editor-element-response.ts
+models/color-body-params.ts
 models/colors.ts
 models/column-response.ts
 models/component-etherpad-props-impl.ts
