@@ -378,6 +378,74 @@ describe(BoardImportPlannerService.name, () => {
 			});
 		});
 
+		describe('when texts have formats that the text element does not know', () => {
+			const setup = () => {
+				const toText = (html: string): IntermediateElement => {
+					return { type: IntermediateElementType.TEXT, html };
+				};
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{ title: 'First', elements: [toText('<div style="text-align:center">Centre</div>')] },
+								{ title: 'Second', elements: [toText('<h1>Heading</h1><strike>Text</strike>')] },
+								{ title: 'Third', elements: [toText('<font size="7">Large</font>')] },
+							],
+						},
+					],
+				});
+				const expectedTexts = ['<p>Centre</p>', '<h4>Heading</h4><p><s>Text</s></p>', '<p>Large</p>'];
+				const expectedNotes: BoardImportNote[] = [{ type: BoardImportNoteType.TEXT_FORMATTING_LOST }];
+
+				return { board, expectedTexts, expectedNotes };
+			};
+
+			it('should plan the texts with the formats of the text element', () => {
+				const { board, expectedTexts } = setup();
+
+				const result = service.plan(board);
+
+				const elements = result.columns.flatMap((column) => column.cards.flatMap((card) => card.elements));
+				expect(elements).toEqual(
+					expectedTexts.map((html) => {
+						return { type: PlannedElementType.TEXT, html };
+					})
+				);
+			});
+
+			it('should add one note for the board', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+		});
+
+		describe('when a text has no content after the conversion', () => {
+			const setup = () => {
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [{ title: 'Card', elements: [{ type: IntermediateElementType.TEXT, html: '<div><br></div>' }] }],
+						},
+					],
+				});
+
+				return { board };
+			};
+
+			it('should plan no text element', () => {
+				const { board } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards[0].elements).toEqual([]);
+			});
+		});
+
 		describe('when cards have elements that the board cannot get', () => {
 			const setup = () => {
 				const html = '<p>Text</p>';
@@ -518,6 +586,7 @@ describe(BoardImportPlannerService.name, () => {
 						'mailto:teacher@example.com',
 						' www.example.com/page ',
 						'example.com/redirect?to=https://example.org',
+						'//example.com/shared',
 					]);
 					const expectedElements = [
 						textElement,
@@ -526,6 +595,7 @@ describe(BoardImportPlannerService.name, () => {
 						{ type: PlannedElementType.LINK, url: 'mailto:teacher@example.com' },
 						{ type: PlannedElementType.LINK, url: 'https://www.example.com/page' },
 						{ type: PlannedElementType.LINK, url: 'https://example.com/redirect?to=https://example.org' },
+						{ type: PlannedElementType.LINK, url: 'https://example.com/shared' },
 					];
 
 					return { board, expectedElements };
@@ -557,6 +627,9 @@ describe(BoardImportPlannerService.name, () => {
 						'ftp://example.com/file',
 						'data:text/html,page',
 						'https://',
+						'/path',
+						'../page',
+						'#anchor',
 						'',
 					];
 					const { board, textElement, place } = setupBoard(urls);

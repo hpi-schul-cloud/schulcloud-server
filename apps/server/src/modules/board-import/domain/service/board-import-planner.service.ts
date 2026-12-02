@@ -18,14 +18,14 @@ import {
 } from '../type';
 import { toCardColor } from './board-import-card-color';
 import { blendOver, parseCssColor, type RgbColor, WHITE } from './board-import-color';
+import { toSafeLinkUrl } from './board-import-link-url';
+import { convertBoardImportText } from './board-import-text-converter';
 
 // The limit of the board API for the title of a board.
 export const BOARD_TITLE_MAX_LENGTH = 100;
 export const BOARD_TITLE_FALLBACK = 'Import';
 
 const LINE_BREAKS = /\s*[\r\n]+\s*/g;
-const LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
-const LEADING_PROTOCOL = /^([a-z][a-z\d+.-]*:\/\/|mailto:|tel:|sms:)/i;
 
 interface NotePlace {
 	sectionTitle: string;
@@ -119,7 +119,7 @@ export class BoardImportPlannerService {
 
 	private planElement(element: IntermediateElement, place: NotePlace, notes: BoardImportNote[]): PlannedElement[] {
 		if (element.type === IntermediateElementType.TEXT) {
-			return [{ type: PlannedElementType.TEXT, html: element.html }];
+			return this.planText(element.html, notes);
 		}
 
 		if (element.type === IntermediateElementType.VIDEO_CONFERENCE) {
@@ -137,7 +137,7 @@ export class BoardImportPlannerService {
 		}
 
 		// The switch of the instance for the link element is not checked. The client shows no link element when it is off.
-		const url = element.type === IntermediateElementType.LINK ? this.toLinkUrl(element.url) : undefined;
+		const url = element.type === IntermediateElementType.LINK ? toSafeLinkUrl(element.url) : undefined;
 		if (url !== undefined) {
 			return [{ type: PlannedElementType.LINK, url }];
 		}
@@ -151,22 +151,14 @@ export class BoardImportPlannerService {
 		return [];
 	}
 
-	// Gives the normalized URL, or undefined when the board must not get the link.
-	// An address without a protocol gets https, as in the link element of the client.
-	private toLinkUrl(sourceUrl: string): string | undefined {
-		const trimmedUrl = sourceUrl.trim();
-		const hasProtocol = LEADING_PROTOCOL.test(trimmedUrl);
-		const completeUrl = hasProtocol ? trimmedUrl : `https://${trimmedUrl}`;
-		if (!URL.canParse(completeUrl)) {
-			return undefined;
+	private planText(sourceHtml: string, notes: BoardImportNote[]): PlannedElement[] {
+		const { html, hasLostFormatting } = convertBoardImportText(sourceHtml);
+		if (hasLostFormatting && !notes.some((note) => note.type === BoardImportNoteType.TEXT_FORMATTING_LOST)) {
+			notes.push({ type: BoardImportNoteType.TEXT_FORMATTING_LOST });
 		}
+		const elements: PlannedElement[] = html === '' ? [] : [{ type: PlannedElementType.TEXT, html }];
 
-		const url = new URL(completeUrl);
-		if (!LINK_PROTOCOLS.has(url.protocol)) {
-			return undefined;
-		}
-
-		return url.toString();
+		return elements;
 	}
 
 	private toSingleLine(text: string): string {
