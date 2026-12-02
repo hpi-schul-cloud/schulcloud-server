@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { BoardImportLinkInvalidLoggableException, BoardImportSourceUnknownLoggableException } from '../error';
+import {
+	BoardImportFileTooLargeLoggableException,
+	BoardImportLinkInvalidLoggableException,
+	BoardImportSourceUnknownLoggableException,
+} from '../error';
 import { type BoardImportSource } from '../type';
 import { isHostName, SUBDOMAIN_PREFIX } from './board-import-host-name';
 import { BoardImportSourceRegistryService } from './board-import-source-registry.service';
@@ -21,6 +25,23 @@ export class BoardImportSourceService {
 
 		// A request of the worker can go to another host of the source. isLinkOfSource checks each of these requests.
 		const source: BoardImportSource = { type: sourceType, link: parsedLink.normalizedLink };
+
+		return source;
+	}
+
+	// The caller names the source, because a file has no host that identifies it.
+	public resolveFileSource(sourceType: string, content: string): BoardImportSource {
+		const importFile = this.boardImportSourceRegistryService.findByType(sourceType)?.importFile;
+		if (!importFile) {
+			throw new BoardImportSourceUnknownLoggableException();
+		}
+
+		if (Buffer.byteLength(content, 'utf8') > importFile.maxSizeInBytes) {
+			throw new BoardImportFileTooLargeLoggableException(sourceType, importFile.maxSizeInBytes);
+		}
+		importFile.check(content);
+
+		const source: BoardImportSource = { type: sourceType, content };
 
 		return source;
 	}

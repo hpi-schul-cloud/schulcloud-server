@@ -4,8 +4,10 @@ import { FeatureDisabledLoggableException } from '@shared/common/loggable-except
 import { type EntityId } from '@shared/domain/types';
 import { BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN, BoardImportPublicApiConfig } from '../board-import.config';
 import {
+	type BoardImportInput,
 	type BoardImportJob,
 	BoardImportJobService,
+	type BoardImportSource,
 	BoardImportSourceDisabledLoggableException,
 	BoardImportSourceService,
 	type BoardImportTarget,
@@ -20,19 +22,16 @@ export class BoardImportUc {
 		@Inject(BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN) private readonly config: BoardImportPublicApiConfig
 	) {}
 
-	public async startImport(userId: EntityId, link: string, target: BoardImportTarget): Promise<BoardImportJob> {
+	public async startImport(
+		userId: EntityId,
+		input: BoardImportInput,
+		target: BoardImportTarget
+	): Promise<BoardImportJob> {
 		if (!this.config.featureBoardImportEnabled) {
 			throw new FeatureDisabledLoggableException('FEATURE_BOARD_IMPORT_ENABLED');
 		}
 
-		const source = this.boardImportSourceService.resolveSource(link);
-
-		const switchKey = this.boardImportSourceService.getSwitchKey(source.type);
-		const isSourceEnabled = await this.runtimeConfigService.getBoolean(switchKey);
-		if (!isSourceEnabled) {
-			throw new BoardImportSourceDisabledLoggableException(source.type);
-		}
-
+		const source = await this.resolveEnabledSource(input);
 		const job = await this.boardImportJobService.create(userId, source, target);
 
 		return job;
@@ -47,5 +46,28 @@ export class BoardImportUc {
 		}
 
 		return job;
+	}
+
+	private async resolveEnabledSource(input: BoardImportInput): Promise<BoardImportSource> {
+		if ('link' in input) {
+			const source = this.boardImportSourceService.resolveSource(input.link);
+			await this.checkSourceEnabled(source.type);
+
+			return source;
+		}
+
+		// The switch comes first, so a switched-off source gets the same answer for each file and parses none.
+		await this.checkSourceEnabled(input.sourceType);
+		const source = this.boardImportSourceService.resolveFileSource(input.sourceType, input.content);
+
+		return source;
+	}
+
+	private async checkSourceEnabled(sourceType: string): Promise<void> {
+		const switchKey = this.boardImportSourceService.getSwitchKey(sourceType);
+		const isSourceEnabled = await this.runtimeConfigService.getBoolean(switchKey);
+		if (!isSourceEnabled) {
+			throw new BoardImportSourceDisabledLoggableException(sourceType);
+		}
 	}
 }

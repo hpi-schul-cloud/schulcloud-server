@@ -1,6 +1,6 @@
 import { CurrentUser, ICurrentUser, JwtAuthentication } from '@infra/auth-guard';
 import { ErrorResponse } from '@infra/error';
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Post } from '@nestjs/common';
 import {
 	ApiBadRequestResponse,
 	ApiCreatedResponse,
@@ -8,10 +8,12 @@ import {
 	ApiNotFoundResponse,
 	ApiOkResponse,
 	ApiOperation,
+	ApiPayloadTooLargeResponse,
 	ApiTags,
 	ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ApiValidationError } from '@shared/common/error';
+import { type BoardImportInput } from '../domain';
 import { BoardImportUc } from '../uc';
 import { BoardImportJobResponse, BoardImportJobUrlParams, CreateBoardImportJobBodyParams } from './dto';
 import { BoardImportJobResponseMapper } from './mapper';
@@ -23,24 +25,29 @@ export class BoardImportController {
 	constructor(private readonly boardImportUc: BoardImportUc) {}
 
 	@Post()
-	@ApiOperation({ summary: 'Start the import of a board from a share link.' })
+	@ApiOperation({ summary: 'Start the import of a board from a share link or from an export file.' })
 	@ApiCreatedResponse({ type: BoardImportJobResponse })
 	@ApiBadRequestResponse({
 		type: ErrorResponse,
 		description:
-			'API_VALIDATION_ERROR: the request is not valid. BOARD_IMPORT_LINK_INVALID: the link is not a valid https link to a host name. BOARD_IMPORT_SOURCE_UNKNOWN: the link does not point to a supported source.',
+			'API_VALIDATION_ERROR: the request is not valid. BOARD_IMPORT_LINK_INVALID: the link is not a valid https link to a host name. BOARD_IMPORT_SOURCE_UNKNOWN: the link does not point to a supported source, or the source type does not accept an export file. Other types: the source does not accept the content of the file.',
 	})
 	@ApiUnauthorizedResponse({ description: 'Request is unauthorized.' })
+	@ApiPayloadTooLargeResponse({
+		type: ErrorResponse,
+		description: 'BOARD_IMPORT_FILE_TOO_LARGE: the content of the file is larger than the source permits.',
+	})
 	@ApiForbiddenResponse({
 		type: ErrorResponse,
-		description: 'The board import is disabled, or BOARD_IMPORT_SOURCE_DISABLED: the source of the link is disabled.',
+		description: 'The board import is disabled, or BOARD_IMPORT_SOURCE_DISABLED: the source is disabled.',
 	})
 	public async startImport(
 		@Body() bodyParams: CreateBoardImportJobBodyParams,
 		@CurrentUser() currentUser: ICurrentUser
 	): Promise<BoardImportJobResponse> {
 		const target = { type: bodyParams.targetType, id: bodyParams.targetId };
-		const job = await this.boardImportUc.startImport(currentUser.userId, bodyParams.link, target);
+		const input = this.getInput(bodyParams);
+		const job = await this.boardImportUc.startImport(currentUser.userId, input, target);
 		const response = BoardImportJobResponseMapper.mapToResponse(job);
 
 		return response;
@@ -60,5 +67,25 @@ export class BoardImportController {
 		const response = BoardImportJobResponseMapper.mapToResponse(job);
 
 		return response;
+	}
+
+	private getInput(bodyParams: CreateBoardImportJobBodyParams): BoardImportInput {
+		const { link, sourceType, content } = bodyParams;
+		if (link !== undefined) {
+			if (sourceType !== undefined || content !== undefined) {
+				throw new BadRequestException('Give a link or the source type and the content of a file, not both.');
+			}
+
+			const linkInput: BoardImportInput = { link };
+
+			return linkInput;
+		}
+		if (sourceType === undefined || content === undefined) {
+			throw new BadRequestException();
+		}
+
+		const fileInput: BoardImportInput = { sourceType, content };
+
+		return fileInput;
 	}
 }

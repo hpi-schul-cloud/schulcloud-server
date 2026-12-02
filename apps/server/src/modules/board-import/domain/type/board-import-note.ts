@@ -2,6 +2,9 @@ export enum BoardImportNoteType {
 	BOARD_TITLE_SHORTENED = 'board-title-shortened',
 	BOARD_TITLE_REPLACED = 'board-title-replaced',
 	BOARD_DESCRIPTION_LEFT_OUT = 'board-description-left-out',
+	SECTION_DESCRIPTION_LEFT_OUT = 'section-description-left-out',
+	CARD_LABEL_LEFT_OUT = 'card-label-left-out',
+	ACCESS_RESTRICTION_LEFT_OUT = 'access-restriction-left-out',
 	ELEMENT_LEFT_OUT = 'element-left-out',
 	ELEMENT_SIMPLIFIED = 'element-simplified',
 	// One note for a board, not one for each text.

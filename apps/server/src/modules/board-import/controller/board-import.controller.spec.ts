@@ -1,4 +1,5 @@
 import { createMock, type DeepMocked } from '@golevelup/ts-jest';
+import { BadRequestException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { currentUserFactory } from '@testing/factory/currentuser.factory';
 import { boardImportJobFactory } from '../testing';
@@ -34,22 +35,26 @@ describe(BoardImportController.name, () => {
 	});
 
 	describe('startImport', () => {
-		describe('when the use case returns a job', () => {
+		describe('when the body has a link', () => {
 			const setup = () => {
 				const currentUser = currentUserFactory.build();
-				const job = boardImportJobFactory.build({ userId: currentUser.userId });
-				const bodyParams = { link: job.source.link, targetType: job.target.type, targetId: job.target.id };
+				const link = 'https://source.example/board/1';
+				const job = boardImportJobFactory.build({
+					userId: currentUser.userId,
+					source: { type: 'test-source', link },
+				});
+				const bodyParams = { link, targetType: job.target.type, targetId: job.target.id };
 				boardImportUc.startImport.mockResolvedValueOnce(job);
 
-				return { currentUser, job, bodyParams };
+				return { currentUser, job, link, bodyParams };
 			};
 
-			it('should start the import for the current user and the target', async () => {
-				const { currentUser, job, bodyParams } = setup();
+			it('should start the import for the current user, the link and the target', async () => {
+				const { currentUser, job, link, bodyParams } = setup();
 
 				await controller.startImport(bodyParams, currentUser);
 
-				expect(boardImportUc.startImport).toHaveBeenCalledWith(currentUser.userId, job.source.link, job.target);
+				expect(boardImportUc.startImport).toHaveBeenCalledWith(currentUser.userId, { link }, job.target);
 			});
 
 			it('should return the id and the status of the job', async () => {
@@ -58,6 +63,121 @@ describe(BoardImportController.name, () => {
 				const response = await controller.startImport(bodyParams, currentUser);
 
 				expect(response).toEqual({ id: job.id, status: job.status, notes: [] });
+			});
+		});
+
+		describe('when the body has a source type and the content of a file', () => {
+			const setup = () => {
+				const currentUser = currentUserFactory.build();
+				const sourceType = 'file-source';
+				const content = '{"title":"Test board"}';
+				const job = boardImportJobFactory.build({
+					userId: currentUser.userId,
+					source: { type: sourceType, link: undefined, content },
+				});
+				const bodyParams = { sourceType, content, targetType: job.target.type, targetId: job.target.id };
+				boardImportUc.startImport.mockResolvedValueOnce(job);
+
+				return { currentUser, job, sourceType, content, bodyParams };
+			};
+
+			it('should start the import for the current user, the file and the target', async () => {
+				const { currentUser, job, sourceType, content, bodyParams } = setup();
+
+				await controller.startImport(bodyParams, currentUser);
+
+				expect(boardImportUc.startImport).toHaveBeenCalledWith(currentUser.userId, { sourceType, content }, job.target);
+			});
+
+			it('should return the id and the status of the job', async () => {
+				const { currentUser, bodyParams, job } = setup();
+
+				const response = await controller.startImport(bodyParams, currentUser);
+
+				expect(response).toEqual({ id: job.id, status: job.status, notes: [] });
+			});
+		});
+
+		describe('when the body has a link and the content of a file', () => {
+			const setup = () => {
+				const currentUser = currentUserFactory.build();
+				const { target } = boardImportJobFactory.build();
+				const bodyParams = {
+					link: 'https://source.example/board/1',
+					sourceType: 'file-source',
+					content: '{"title":"Test board"}',
+					targetType: target.type,
+					targetId: target.id,
+				};
+
+				return { currentUser, bodyParams };
+			};
+
+			it('should throw a bad request exception and not start the import', async () => {
+				const { currentUser, bodyParams } = setup();
+
+				await expect(controller.startImport(bodyParams, currentUser)).rejects.toThrow(BadRequestException);
+
+				expect(boardImportUc.startImport).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the body has a link and a source type', () => {
+			const setup = () => {
+				const currentUser = currentUserFactory.build();
+				const { target } = boardImportJobFactory.build();
+				const bodyParams = {
+					link: 'https://source.example/board/1',
+					sourceType: 'file-source',
+					targetType: target.type,
+					targetId: target.id,
+				};
+
+				return { currentUser, bodyParams };
+			};
+
+			it('should throw a bad request exception and not start the import', async () => {
+				const { currentUser, bodyParams } = setup();
+
+				await expect(controller.startImport(bodyParams, currentUser)).rejects.toThrow(BadRequestException);
+
+				expect(boardImportUc.startImport).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the body has no link and no content of a file', () => {
+			const setup = () => {
+				const currentUser = currentUserFactory.build();
+				const { target } = boardImportJobFactory.build();
+				const bodyParams = { sourceType: 'file-source', targetType: target.type, targetId: target.id };
+
+				return { currentUser, bodyParams };
+			};
+
+			it('should throw a bad request exception and not start the import', async () => {
+				const { currentUser, bodyParams } = setup();
+
+				await expect(controller.startImport(bodyParams, currentUser)).rejects.toThrow(BadRequestException);
+
+				expect(boardImportUc.startImport).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the body has the content of a file and no source type', () => {
+			const setup = () => {
+				const currentUser = currentUserFactory.build();
+				const { target } = boardImportJobFactory.build();
+				const bodyParams = { content: '{"title":"Test board"}', targetType: target.type, targetId: target.id };
+
+				return { currentUser, bodyParams };
+			};
+
+			it('should throw a bad request exception and not start the import', async () => {
+				const { currentUser, bodyParams } = setup();
+
+				await expect(controller.startImport(bodyParams, currentUser)).rejects.toThrow(BadRequestException);
+
+				expect(boardImportUc.startImport).not.toHaveBeenCalled();
 			});
 		});
 	});

@@ -122,6 +122,26 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				expect(storedJob?.checkpoints).toEqual(checkpoints);
 			});
 		});
+
+		describe('when the new job has the content of an export file', () => {
+			const setup = () => {
+				const content = '{"formatversion":2}';
+				const job = boardImportJobFactory.build({ source: { type: 'test-source', link: undefined, content } });
+
+				return { job, content };
+			};
+
+			it('should store the content and no link', async () => {
+				const { job, content } = setup();
+
+				await repo.save(job);
+				em.clear();
+
+				const document = await em.getCollection(BoardImportJobEntity).findOne({ _id: new ObjectId(job.id) });
+				expect(document?.content).toEqual(content);
+				expect(document?.link).toBeUndefined();
+			});
+		});
 	});
 
 	describe('findById', () => {
@@ -154,6 +174,27 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				const job = await repo.findById(expectedProps.id);
 
 				expect(job?.getProps()).toEqual(expectedProps);
+			});
+		});
+
+		describe('when the job has the content of an export file', () => {
+			const setup = async () => {
+				const content = '{"formatversion":2}';
+				const entity = boardImportJobEntityFactory.build({ link: undefined, content });
+				await em.persist(entity).flush();
+				em.clear();
+
+				const source = { type: entity.sourceType };
+
+				return { id: entity.id, source };
+			};
+
+			it('should return the job without the content', async () => {
+				const { id, source } = await setup();
+
+				const job = await repo.findById(id);
+
+				expect(job?.source).toEqual(source);
 			});
 		});
 
@@ -263,6 +304,27 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 
 				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
 				expect(entity).toMatchObject({ status, attempts, startedAt: now });
+			});
+		});
+
+		describe('when the job has the content of an export file', () => {
+			const setup = async () => {
+				const content = '{"formatversion":2}';
+				const entity = boardImportJobEntityFactory.build({ link: undefined, content });
+				await em.persist(entity).flush();
+				em.clear();
+
+				const source = { type: entity.sourceType, content };
+
+				return { id: entity.id, source };
+			};
+
+			it('should return the job with the content', async () => {
+				const { id, source } = await setup();
+
+				const job = await repo.startAttempt(id, new Date());
+
+				expect(job?.source).toEqual(source);
 			});
 		});
 
@@ -715,6 +777,30 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 
 				const job = await repo.findById(id);
 				expect(job?.plan).toEqual(planWithNotes);
+			});
+		});
+
+		describe('when the job has the content of an export file', () => {
+			const setup = async () => {
+				const entity = boardImportJobEntityFactory.build({
+					...runningAttempt,
+					link: undefined,
+					content: '{"formatversion":2}',
+				});
+				await em.persist(entity).flush();
+				em.clear();
+
+				return { id: entity.id };
+			};
+
+			it('should remove the content', async () => {
+				const { id } = await setup();
+
+				await repo.setPlan(id, runningAttempt.attempts, plan);
+
+				const document = await em.getCollection(BoardImportJobEntity).findOne({ _id: new ObjectId(id) });
+				expect(document?.plan).toBeDefined();
+				expect(document).not.toHaveProperty('content');
 			});
 		});
 	});

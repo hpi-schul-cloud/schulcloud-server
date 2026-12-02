@@ -4,6 +4,8 @@
 
 Accepted (2026-11-26)
 
+A source definition can also contain a part for an export file, see [0020](0020-export-file-as-the-input-of-a-source.md) (2026-11-30).
+
 ## Context
 
 The import will read boards from more than one source tool. Each source has its own host names, its own switch ([0012](0012-source-switch-in-the-runtime-config.md)), its own link format and its own interface.
