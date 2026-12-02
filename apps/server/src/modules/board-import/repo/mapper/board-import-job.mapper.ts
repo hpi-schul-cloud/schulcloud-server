@@ -1,7 +1,17 @@
 import { type EntityData } from '@mikro-orm/core';
 import { ObjectId } from '@mikro-orm/mongodb';
-import { type BoardImportCheckpoint, BoardImportJob, type BoardImportNote } from '../../domain';
-import { BoardImportCheckpointEmbeddable, type BoardImportJobEntity, BoardImportNoteEmbeddable } from '../entity';
+import {
+	type BoardImportCheckpoint,
+	BoardImportJob,
+	type BoardImportNote,
+	type BoardImportOpenCard,
+} from '../../domain';
+import {
+	BoardImportCheckpointEmbeddable,
+	type BoardImportJobEntity,
+	BoardImportNoteEmbeddable,
+	BoardImportOpenCardEmbeddable,
+} from '../entity';
 
 export class BoardImportJobMapper {
 	public static mapEntityToDO(entity: BoardImportJobEntity): BoardImportJob {
@@ -9,7 +19,7 @@ export class BoardImportJobMapper {
 			id: entity.id,
 			status: entity.status,
 			userId: entity.userId.toHexString(),
-			source: { type: entity.sourceType, link: entity.link },
+			source: { type: entity.sourceType, link: entity.link ?? undefined, content: entity.content ?? undefined },
 			target: { type: entity.targetType, id: entity.targetId.toHexString() },
 			expiresAt: entity.expiresAt,
 			// A job that was stored without a counter has had no attempt.
@@ -29,6 +39,7 @@ export class BoardImportJobMapper {
 			status: domainObject.status,
 			userId: new ObjectId(domainObject.userId),
 			link: domainObject.source.link,
+			content: domainObject.source.content,
 			sourceType: domainObject.source.type,
 			targetType: domainObject.target.type,
 			targetId: new ObjectId(domainObject.target.id),
@@ -51,6 +62,17 @@ export class BoardImportJobMapper {
 			columnId: new ObjectId(checkpoint.columnId),
 			cardIds: checkpoint.cardIds.map((cardId) => new ObjectId(cardId)),
 			notes: BoardImportJobMapper.mapNotesToEmbeddables(checkpoint.notes),
+			openCard: checkpoint.openCard && BoardImportJobMapper.mapOpenCardToEmbeddable(checkpoint.openCard),
+		});
+
+		return embeddable;
+	}
+
+	public static mapOpenCardToEmbeddable(openCard: BoardImportOpenCard): BoardImportOpenCardEmbeddable {
+		const embeddable = new BoardImportOpenCardEmbeddable({
+			cardId: new ObjectId(openCard.cardId),
+			elementIds: openCard.elementIds.map((elementId) => (elementId === undefined ? null : new ObjectId(elementId))),
+			writtenElements: openCard.writtenElements,
 		});
 
 		return embeddable;
@@ -75,8 +97,19 @@ export class BoardImportJobMapper {
 			columnId: checkpoint.columnId.toHexString(),
 			cardIds: checkpoint.cardIds.map((cardId) => cardId.toHexString()),
 			notes: BoardImportJobMapper.mapNotesToDO(checkpoint.notes ?? []),
+			openCard: checkpoint.openCard ? BoardImportJobMapper.mapOpenCardToDO(checkpoint.openCard) : undefined,
 		};
 
 		return domainCheckpoint;
+	}
+
+	private static mapOpenCardToDO(openCard: BoardImportOpenCardEmbeddable): BoardImportOpenCard {
+		const domainOpenCard: BoardImportOpenCard = {
+			cardId: openCard.cardId.toHexString(),
+			elementIds: openCard.elementIds.map((elementId) => elementId?.toHexString()),
+			writtenElements: openCard.writtenElements,
+		};
+
+		return domainOpenCard;
 	}
 }

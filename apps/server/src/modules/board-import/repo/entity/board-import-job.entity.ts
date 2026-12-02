@@ -12,7 +12,9 @@ export interface BoardImportJobEntityProps {
 
 	userId: ObjectId;
 
-	link: string;
+	link?: string;
+
+	content?: string;
 
 	sourceType: string;
 
@@ -43,8 +45,12 @@ export class BoardImportJobEntity extends BaseEntityWithTimestamps {
 	@Property()
 	userId: ObjectId;
 
-	@Property()
-	link: string;
+	@Property({ nullable: true })
+	link?: string;
+
+	// A find does not load the content. It can have some megabytes, and only the worker needs it.
+	@Property({ nullable: true, lazy: true })
+	content?: string;
 
 	@Property()
 	sourceType: string;
@@ -85,6 +91,7 @@ export class BoardImportJobEntity extends BaseEntityWithTimestamps {
 		this.status = props.status;
 		this.userId = props.userId;
 		this.link = props.link;
+		this.content = props.content;
 		this.sourceType = props.sourceType;
 		this.targetType = props.targetType;
 		this.targetId = props.targetId;

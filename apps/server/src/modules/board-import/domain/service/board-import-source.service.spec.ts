@@ -1,5 +1,9 @@
 import { Test, type TestingModule } from '@nestjs/testing';
-import { BoardImportLinkInvalidLoggableException, BoardImportSourceUnknownLoggableException } from '../error';
+import {
+	BoardImportFileTooLargeLoggableException,
+	BoardImportLinkInvalidLoggableException,
+	BoardImportSourceUnknownLoggableException,
+} from '../error';
 import { type BoardImportSourceDefinition } from '../interface';
 import { BoardImportSourceRegistryService } from './board-import-source-registry.service';
 import { BoardImportSourceService } from './board-import-source.service';
@@ -32,6 +36,14 @@ describe(BoardImportSourceService.name, () => {
 		fileHosts: [],
 		switchKey: 'OVERLAPPING_SOURCE_ENABLED',
 	};
+	const importFile = { maxSizeInBytes: 8, check: jest.fn<void, [string]>() };
+	const fileDefinition: BoardImportSourceDefinition = {
+		type: 'file-source',
+		boardHosts: [],
+		fileHosts: [],
+		switchKey: 'FILE_SOURCE_ENABLED',
+		importFile,
+	};
 
 	beforeAll(async () => {
 		module = await Test.createTestingModule({
@@ -40,13 +52,17 @@ describe(BoardImportSourceService.name, () => {
 
 		service = module.get(BoardImportSourceService);
 		const registry = module.get(BoardImportSourceRegistryService);
-		[definition, otherDefinition, subdomainDefinition, overlappingDefinition].forEach((source) =>
+		[definition, otherDefinition, subdomainDefinition, overlappingDefinition, fileDefinition].forEach((source) =>
 			registry.registerSource(source)
 		);
 	});
 
 	afterAll(async () => {
 		await module.close();
+	});
+
+	afterEach(() => {
+		jest.resetAllMocks();
 	});
 
 	describe('resolveSource', () => {
@@ -149,6 +165,126 @@ describe(BoardImportSourceService.name, () => {
 				const result = service.resolveSource(link);
 
 				expect(result).toEqual({ type: otherDefinition.type, link });
+			});
+		});
+	});
+
+	describe('resolveFileSource', () => {
+		describe('when no source with the type is registered', () => {
+			it('should throw a source unknown exception', () => {
+				expect(() => service.resolveFileSource('removed-source', 'content')).toThrow(
+					BoardImportSourceUnknownLoggableException
+				);
+			});
+		});
+
+		describe('when the source has no import file', () => {
+			it('should throw a source unknown exception', () => {
+				expect(() => service.resolveFileSource(definition.type, 'content')).toThrow(
+					BoardImportSourceUnknownLoggableException
+				);
+			});
+		});
+
+		describe('when the content has more bytes than the source permits', () => {
+			const setup = () => {
+				const asciiContent = 'a'.repeat(importFile.maxSizeInBytes + 1);
+				// "ä" has 2 bytes in UTF-8, thus the content has fewer characters than the limit, but more bytes.
+				const multiByteContent = 'ä'.repeat(importFile.maxSizeInBytes / 2 + 1);
+
+				return { asciiContent, multiByteContent };
+			};
+
+			it('should throw a file too large exception for characters of one byte', () => {
+				const { asciiContent } = setup();
+
+				expect(() => service.resolveFileSource(fileDefinition.type, asciiContent)).toThrow(
+					BoardImportFileTooLargeLoggableException
+				);
+			});
+
+			it('should throw a file too large exception for characters of more than one byte', () => {
+				const { multiByteContent } = setup();
+
+				expect(() => service.resolveFileSource(fileDefinition.type, multiByteContent)).toThrow(
+					BoardImportFileTooLargeLoggableException
+				);
+			});
+
+			it('should not call the check of the source', () => {
+				const { multiByteContent } = setup();
+
+				expect(() => service.resolveFileSource(fileDefinition.type, multiByteContent)).toThrow();
+
+				expect(importFile.check).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the content has as many bytes as the source permits', () => {
+			const setup = () => {
+				const asciiContent = 'a'.repeat(importFile.maxSizeInBytes);
+				const multiByteContent = 'ä'.repeat(importFile.maxSizeInBytes / 2);
+
+				return { asciiContent, multiByteContent };
+			};
+
+			it('should return the source for characters of one byte', () => {
+				const { asciiContent } = setup();
+
+				const result = service.resolveFileSource(fileDefinition.type, asciiContent);
+
+				expect(result).toEqual({ type: fileDefinition.type, content: asciiContent });
+			});
+
+			it('should return the source for characters of more than one byte', () => {
+				const { multiByteContent } = setup();
+
+				const result = service.resolveFileSource(fileDefinition.type, multiByteContent);
+
+				expect(result).toEqual({ type: fileDefinition.type, content: multiByteContent });
+			});
+		});
+
+		describe('when the check of the source throws', () => {
+			const setup = () => {
+				const content = 'content';
+				const error = new Error('not an export');
+				importFile.check.mockImplementationOnce(() => {
+					throw error;
+				});
+
+				return { content, error };
+			};
+
+			it('should throw the same error', () => {
+				const { content, error } = setup();
+
+				expect(() => service.resolveFileSource(fileDefinition.type, content)).toThrow(error);
+			});
+		});
+
+		describe('when the source accepts the content', () => {
+			const setup = () => {
+				const content = 'content';
+
+				return { content };
+			};
+
+			it('should call the check of the source with the content', () => {
+				const { content } = setup();
+
+				service.resolveFileSource(fileDefinition.type, content);
+
+				expect(importFile.check).toHaveBeenCalledWith(content);
+			});
+
+			it('should return the source with the type and the content, and without a link', () => {
+				const { content } = setup();
+
+				const result = service.resolveFileSource(fileDefinition.type, content);
+
+				expect(result).toEqual({ type: fileDefinition.type, content });
+				expect(result).not.toHaveProperty('link');
 			});
 		});
 	});

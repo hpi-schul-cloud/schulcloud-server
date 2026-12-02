@@ -7,6 +7,7 @@ import {
 	type IntermediateCard,
 	type IntermediateElement,
 	IntermediateElementType,
+	IntermediateSectionWidth,
 	type PlannedCard,
 	PlannedCardColor,
 	PlannedElementType,
@@ -267,6 +268,144 @@ describe(BoardImportPlannerService.name, () => {
 			});
 		});
 
+		describe('when a section has a description and a card has a label', () => {
+			const setup = () => {
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							description: 'Description of the section',
+							cards: [
+								{ title: 'Card', label: 'Label', elements: [] },
+								{ title: 'Card without label', label: '  ', elements: [] },
+							],
+						},
+						{ title: 'Section without description', description: ' ', cards: [] },
+					],
+				});
+				const expectedNotes: BoardImportNote[] = [
+					{ type: BoardImportNoteType.SECTION_DESCRIPTION_LEFT_OUT, sectionTitle: 'Section' },
+					{ type: BoardImportNoteType.CARD_LABEL_LEFT_OUT, sectionTitle: 'Section', cardTitle: 'Card' },
+				];
+
+				return { board, expectedNotes };
+			};
+
+			it('should write a note for the description and for the label', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+
+			it('should not put the description and the label into the plan', () => {
+				const { board } = setup();
+
+				const result = service.plan(board);
+
+				const plan = JSON.stringify({ ...result, notes: [] });
+				expect(plan).not.toContain('Description of the section');
+				expect(plan).not.toContain('Label');
+			});
+		});
+
+		describe('when the board, sections and cards have properties that a board cannot have', () => {
+			const setup = () => {
+				const board = intermediateBoardFactory.build({
+					title: 'Board',
+					tags: ['tag'],
+					background: { color: '#123456', imageUrl: 'https://source.example/image.jpg' },
+					fontFamily: 'Arial',
+					sections: [
+						{
+							title: 'Section',
+							width: IntermediateSectionWidth.DOUBLE,
+							titleHidden: true,
+							cards: [{ title: 'Card', colorFilled: true, collapsed: true, titleHidden: true, elements: [] }],
+						},
+					],
+				});
+				const expectedPlan: BoardPlan = {
+					version: BOARD_PLAN_VERSION,
+					title: 'Board',
+					columns: [{ title: 'Section', cards: [{ title: 'Card', elements: [] }] }],
+					notes: [],
+				};
+
+				return { board, expectedPlan };
+			};
+
+			it('should plan the section and the card as all others and write no notes', () => {
+				const { board, expectedPlan } = setup();
+
+				const result = service.plan(board);
+
+				expect(result).toEqual(expectedPlan);
+			});
+		});
+
+		describe('when sections and cards are not shown to all readers in the source', () => {
+			const setup = () => {
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Hidden section',
+							hidden: true,
+							cards: [
+								{ title: 'Hidden card', hidden: true, elements: [] },
+								{ title: 'Card with hidden content', contentHidden: true, elements: [] },
+								{ title: 'Protected card', passwordProtected: true, elements: [] },
+								{ title: 'Card shown from a date', visibleFrom: '2026-12-24', elements: [] },
+								{ title: 'Card shown until a date', visibleUntil: '2026-12-31', elements: [] },
+								{
+									title: 'Card shown to all readers',
+									hidden: false,
+									contentHidden: false,
+									passwordProtected: false,
+									visibleFrom: ' ',
+									elements: [],
+								},
+							],
+						},
+						{ title: 'Section shown from a date', visibleFrom: '2026-12-24', cards: [] },
+						{ title: 'Section shown until a date', visibleUntil: '2026-12-31', cards: [] },
+						{ title: 'Section shown to all readers', hidden: false, cards: [] },
+					],
+				});
+				const type = BoardImportNoteType.ACCESS_RESTRICTION_LEFT_OUT;
+				const sectionTitle = 'Hidden section';
+				const expectedNotes: BoardImportNote[] = [
+					{ type, sectionTitle },
+					{ type, sectionTitle, cardTitle: 'Hidden card' },
+					{ type, sectionTitle, cardTitle: 'Card with hidden content' },
+					{ type, sectionTitle, cardTitle: 'Protected card' },
+					{ type, sectionTitle, cardTitle: 'Card shown from a date' },
+					{ type, sectionTitle, cardTitle: 'Card shown until a date' },
+					{ type, sectionTitle: 'Section shown from a date' },
+					{ type, sectionTitle: 'Section shown until a date' },
+				];
+
+				return { board, expectedNotes };
+			};
+
+			it('should write a note for each of them', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+
+			it('should plan them as all others', () => {
+				const { board } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns.map((column) => column.cards.length)).toEqual([6, 0, 0, 0]);
+			});
+		});
+
 		describe('when a section has empty cards', () => {
 			const setup = () => {
 				const emptyCard: IntermediateCard = { title: '', elements: [] };
@@ -375,6 +514,74 @@ describe(BoardImportPlannerService.name, () => {
 				const result = service.plan(board);
 
 				expect(result.columns[0].cards).toEqual([{ title, elements: expectedElements }]);
+			});
+		});
+
+		describe('when texts have formats that the text element does not know', () => {
+			const setup = () => {
+				const toText = (html: string): IntermediateElement => {
+					return { type: IntermediateElementType.TEXT, html };
+				};
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{ title: 'First', elements: [toText('<div style="text-align:center">Centre</div>')] },
+								{ title: 'Second', elements: [toText('<h1>Heading</h1><strike>Text</strike>')] },
+								{ title: 'Third', elements: [toText('<font size="7">Large</font>')] },
+							],
+						},
+					],
+				});
+				const expectedTexts = ['<p>Centre</p>', '<h4>Heading</h4><p><s>Text</s></p>', '<p>Large</p>'];
+				const expectedNotes: BoardImportNote[] = [{ type: BoardImportNoteType.TEXT_FORMATTING_LOST }];
+
+				return { board, expectedTexts, expectedNotes };
+			};
+
+			it('should plan the texts with the formats of the text element', () => {
+				const { board, expectedTexts } = setup();
+
+				const result = service.plan(board);
+
+				const elements = result.columns.flatMap((column) => column.cards.flatMap((card) => card.elements));
+				expect(elements).toEqual(
+					expectedTexts.map((html) => {
+						return { type: PlannedElementType.TEXT, html };
+					})
+				);
+			});
+
+			it('should add one note for the board', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+		});
+
+		describe('when a text has no content after the conversion', () => {
+			const setup = () => {
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [{ title: 'Card', elements: [{ type: IntermediateElementType.TEXT, html: '<div><br></div>' }] }],
+						},
+					],
+				});
+
+				return { board };
+			};
+
+			it('should plan no text element', () => {
+				const { board } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards[0].elements).toEqual([]);
 			});
 		});
 
@@ -518,6 +725,7 @@ describe(BoardImportPlannerService.name, () => {
 						'mailto:teacher@example.com',
 						' www.example.com/page ',
 						'example.com/redirect?to=https://example.org',
+						'//example.com/shared',
 					]);
 					const expectedElements = [
 						textElement,
@@ -526,6 +734,7 @@ describe(BoardImportPlannerService.name, () => {
 						{ type: PlannedElementType.LINK, url: 'mailto:teacher@example.com' },
 						{ type: PlannedElementType.LINK, url: 'https://www.example.com/page' },
 						{ type: PlannedElementType.LINK, url: 'https://example.com/redirect?to=https://example.org' },
+						{ type: PlannedElementType.LINK, url: 'https://example.com/shared' },
 					];
 
 					return { board, expectedElements };
@@ -557,6 +766,9 @@ describe(BoardImportPlannerService.name, () => {
 						'ftp://example.com/file',
 						'data:text/html,page',
 						'https://',
+						'/path',
+						'../page',
+						'#anchor',
 						'',
 					];
 					const { board, textElement, place } = setupBoard(urls);
@@ -655,10 +867,10 @@ describe(BoardImportPlannerService.name, () => {
 				expect(transparentCard.color).toBe(PlannedCardColor.GREEN);
 			});
 
-			it('should give a semi-transparent card the card colour of the colour that it shows on its section', () => {
+			it('should give a semi-transparent card the card colour of its own colour and not of its section', () => {
 				const [[, , , , , semiTransparentCard]] = planCards();
 
-				expect(semiTransparentCard.color).toBe(PlannedCardColor.CYAN);
+				expect(semiTransparentCard.color).toBe(PlannedCardColor.BLUE);
 			});
 
 			it('should give no colour to a card that is almost white', () => {
@@ -679,6 +891,27 @@ describe(BoardImportPlannerService.name, () => {
 				const result = service.plan(board);
 
 				expect(result.notes).toEqual([]);
+			});
+		});
+
+		describe('when a card has a light colour of low opacity on a section of another colour', () => {
+			const setup = () => {
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{ title: 'Orange', color: '#ea580c', cards: [{ title: 'Green', color: '#2ecc4024', elements: [] }] },
+					],
+				});
+				const expectedColor = PlannedCardColor.GREEN;
+
+				return { board, expectedColor };
+			};
+
+			it('should give the card the card colour of its own colour', () => {
+				const { board, expectedColor } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards[0].color).toBe(expectedColor);
 			});
 		});
 

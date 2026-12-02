@@ -18,17 +18,23 @@ import {
 import { ConfigurationModule } from '@infra/configuration';
 import { RuntimeConfigService } from '@infra/runtime-config';
 import { RuntimeConfigEntity } from '@infra/runtime-config/repo/entity/runtime-config.entity';
+import {
+	BOARD_IMPORT_EDUMAPS_EXPORT_MAX_SIZE_IN_BYTES,
+	BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
+} from '@modules/board-import-edumaps';
+import { readEdumapsFixture } from '@modules/board-import-edumaps/testing';
 import { BOARD_IMPORT_TASKCARDS_SOURCE_TYPE } from '@modules/board-import-taskcards';
 import { readTaskcardsFixture } from '@modules/board-import-taskcards/testing';
 import { EntityManager, ObjectId } from '@mikro-orm/mongodb';
 import { type INestApplication } from '@nestjs/common';
+import { type NestExpressApplication } from '@nestjs/platform-express';
 import { Readable } from 'node:stream';
 import { Test } from '@nestjs/testing';
 import { UserAndAccountTestFactory } from '@testing/factory/user-and-account.test.factory';
 import { TestApiClientBuilder } from '@testing/test-api-client-builder';
 import { TEST_JWT_CONFIG_TOKEN, TestJwtModuleConfig } from '@testing/test-jwt-module.config';
 import { BoardImportEvents } from '../../amqp';
-import { BoardImportApiTestModule } from '../../board-import-api.app.module';
+import { BoardImportApiTestModule, useBoardImportApiBodyParser } from '../../board-import-api.app.module';
 import { BoardImportWorkerTestModule } from '../../board-import-worker.app.module';
 import {
 	BOARD_IMPORT_CONFIG_TOKEN,
@@ -48,6 +54,7 @@ import {
 	PlannedElementType,
 } from '../../domain';
 import { BoardImportSourceReaderRegistryService } from '../../domain/service/board-import-source-reader-registry.service';
+import { PlannedCardColor } from '../../domain/type';
 import { BoardImportRunnerService } from '../../domain/service/board-import-runner.service';
 import { BoardImportSourceHttpClientService } from '../../domain/service/board-import-source-http-client.service';
 import { BoardImportJobEntity } from '../../repo/entity';
@@ -60,6 +67,7 @@ const taskcardsSource: BoardImportSource = {
 	type: BOARD_IMPORT_TASKCARDS_SOURCE_TYPE,
 	link: 'https://www.taskcards.de/#/board/793bed21-a8ac-4a26-910e-2c3305ac6c0d',
 };
+const edumapsExportFixture = 'export-pinboard.json';
 const buildTaskcardsJob = (): BoardImportJob => boardImportJobFactory.build({ source: taskcardsSource });
 
 describe('Board Import Controller (API)', () => {
@@ -77,7 +85,9 @@ describe('Board Import Controller (API)', () => {
 			imports: [BoardImportApiTestModule, ConfigurationModule.register(TEST_JWT_CONFIG_TOKEN, TestJwtModuleConfig)],
 		}).compile();
 
-		app = module.createNestApplication();
+		const expressApp = module.createNestApplication<NestExpressApplication>();
+		useBoardImportApiBodyParser(expressApp);
+		app = expressApp;
 		await app.init();
 		jwtConfig = module.get(TEST_JWT_CONFIG_TOKEN);
 		em = module.get(EntityManager);
@@ -346,6 +356,233 @@ describe('Board Import Controller (API)', () => {
 			});
 		});
 
+		describe('when the content is an Edumaps export', () => {
+			const setup = async () => {
+				const { loggedInClient, teacherUser } = await setupLoggedInClient();
+				const { target } = buildTaskcardsJob();
+				const sourceType = BOARD_IMPORT_EDUMAPS_SOURCE_TYPE;
+				const content = readEdumapsFixture(edumapsExportFixture);
+				const body = { sourceType, content, targetType: target.type, targetId: target.id };
+				const status = BoardImportJobStatus.WAITING;
+
+				return { loggedInClient, teacherUser, sourceType, content, target, body, status };
+			};
+
+			it('should return status 201 with the id and the status of the job, without the content', async () => {
+				const { loggedInClient, body, status } = await setup();
+
+				const response = await loggedInClient.post('', body);
+
+				expect(response.status).toEqual(201);
+				expect(response.body).toEqual({ id: expect.any(String), status, notes: [] });
+			});
+
+			it('should store the job with the content and without a link', async () => {
+				const { loggedInClient, teacherUser, sourceType, content, target, body, status } = await setup();
+
+				const response = await loggedInClient.post('', body);
+
+				const { id } = response.body as BoardImportJobResponse;
+				const document = await em.getCollection(BoardImportJobEntity).findOne({ _id: new ObjectId(id) });
+				expect(document).toMatchObject({
+					content,
+					sourceType,
+					targetType: target.type,
+					targetId: new ObjectId(target.id),
+					status,
+					userId: new ObjectId(teacherUser.id),
+					expiresAt: expect.any(Date),
+				});
+				expect(document?.link).toBeUndefined();
+			});
+
+			it('should send the id of the job to the import job queue', async () => {
+				const { loggedInClient, body } = await setup();
+
+				const response = await loggedInClient.post('', body);
+
+				const { id } = response.body as BoardImportJobResponse;
+				const message = await amqpConnection.channel.get(BoardImportEvents.IMPORT_JOB, { noAck: true });
+				expect(message && JSON.parse(message.content.toString())).toEqual({ jobId: id });
+			});
+		});
+
+		describe.each([
+			{
+				name: 'is larger than the limit of Edumaps',
+				sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
+				content: `{"formatversion":2,"mapdata":{"title":"${'a'.repeat(BOARD_IMPORT_EDUMAPS_EXPORT_MAX_SIZE_IN_BYTES)}"}}`,
+				status: 413,
+				type: 'BOARD_IMPORT_FILE_TOO_LARGE',
+			},
+			{
+				name: 'is not JSON',
+				sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
+				content: 'secret text of a file',
+				status: 400,
+				type: 'BOARD_IMPORT_EDUMAPS_FILE_NOT_JSON',
+			},
+			{
+				name: 'is an Edumaps export of the format version 1',
+				sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
+				content: '{"formatversion":1,"mapdata":{"title":"secret title"}}',
+				status: 400,
+				type: 'BOARD_IMPORT_EDUMAPS_FORMAT_VERSION_NOT_SUPPORTED',
+			},
+			{
+				name: 'is JSON of another tool',
+				sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
+				content: '{"board":{"name":"secret title"}}',
+				status: 400,
+				type: 'BOARD_IMPORT_EDUMAPS_FORMAT_VERSION_NOT_SUPPORTED',
+			},
+			{
+				name: 'is an Edumaps export without the title of the map',
+				sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
+				content: '{"formatversion":2,"mapdata":{"tags":"secret tags"}}',
+				status: 400,
+				type: 'BOARD_IMPORT_EDUMAPS_MAP_TITLE_MISSING',
+			},
+			{
+				name: 'is the export of a map that is not a pinboard',
+				sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
+				content: '{"formatversion":2,"mapdata":{"title":"Map","mapformat":"1"}}',
+				status: 400,
+				type: 'BOARD_IMPORT_EDUMAPS_MAP_TYPE_NOT_SUPPORTED',
+			},
+			{
+				name: 'has the type of a source that accepts only links',
+				sourceType: BOARD_IMPORT_TASKCARDS_SOURCE_TYPE,
+				content: readEdumapsFixture(edumapsExportFixture),
+				status: 400,
+				type: 'BOARD_IMPORT_SOURCE_UNKNOWN',
+			},
+			{
+				name: 'has the type of a source that does not exist',
+				sourceType: 'not-a-source',
+				content: readEdumapsFixture(edumapsExportFixture),
+				status: 400,
+				type: 'BOARD_IMPORT_SOURCE_UNKNOWN',
+			},
+		])('when the content $name', ({ sourceType, content, status, type }) => {
+			const setup = async () => {
+				const { loggedInClient } = await setupLoggedInClient();
+				const { target } = buildTaskcardsJob();
+				const body = { sourceType, content, targetType: target.type, targetId: target.id };
+
+				return { loggedInClient, body };
+			};
+
+			it('should return the status with the type of the error', async () => {
+				const { loggedInClient, body } = await setup();
+
+				const response = await loggedInClient.post('', body);
+
+				expect(response.status).toEqual(status);
+				expect(response.body).toEqual(expect.objectContaining({ type }));
+			});
+
+			it('should not show the content in the response', async () => {
+				const { loggedInClient, body } = await setup();
+
+				const response = await loggedInClient.post('', body);
+
+				expect(response.text).not.toContain('secret');
+				expect(response.text).not.toContain('formatversion');
+			});
+
+			it('should not store a job', async () => {
+				const { loggedInClient, body } = await setup();
+
+				const countBefore = await em.count(BoardImportJobEntity);
+
+				await loggedInClient.post('', body);
+
+				const countAfter = await em.count(BoardImportJobEntity);
+				expect(countAfter).toEqual(countBefore);
+			});
+
+			it('should not send a message to the import job queue', async () => {
+				const { loggedInClient, body } = await setup();
+
+				await loggedInClient.post('', body);
+
+				const message = await amqpConnection.channel.get(BoardImportEvents.IMPORT_JOB, { noAck: true });
+				expect(message).toBe(false);
+			});
+		});
+
+		describe('when the call has a link and a content', () => {
+			const setup = async () => {
+				const { loggedInClient } = await setupLoggedInClient();
+				const { source, target } = buildTaskcardsJob();
+				const body = {
+					link: source.link,
+					sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
+					content: readEdumapsFixture(edumapsExportFixture),
+					targetType: target.type,
+					targetId: target.id,
+				};
+
+				return { loggedInClient, body };
+			};
+
+			it('should return status 400 and store no job', async () => {
+				const { loggedInClient, body } = await setup();
+
+				const countBefore = await em.count(BoardImportJobEntity);
+
+				const response = await loggedInClient.post('', body);
+
+				const countAfter = await em.count(BoardImportJobEntity);
+				expect(response.status).toEqual(400);
+				expect(countAfter).toEqual(countBefore);
+			});
+		});
+
+		describe('when the content is an Edumaps export and Edumaps is switched off', () => {
+			const setup = async () => {
+				const { loggedInClient } = await setupLoggedInClient();
+				const { target } = buildTaskcardsJob();
+				const body = {
+					sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
+					content: readEdumapsFixture(edumapsExportFixture),
+					targetType: target.type,
+					targetId: target.id,
+				};
+				const type = 'BOARD_IMPORT_SOURCE_DISABLED';
+				await setSourceSwitch(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE, false);
+
+				return { loggedInClient, body, type };
+			};
+
+			it('should return status 403 with the type of the error and store no job', async () => {
+				const { loggedInClient, body, type } = await setup();
+
+				const countBefore = await em.count(BoardImportJobEntity);
+
+				const response = await loggedInClient.post('', body);
+
+				const countAfter = await em.count(BoardImportJobEntity);
+				expect(response.status).toEqual(403);
+				expect(response.body).toEqual(expect.objectContaining({ type }));
+				expect(countAfter).toEqual(countBefore);
+			});
+
+			it('should still accept a TaskCards link', async () => {
+				const { loggedInClient } = await setup();
+				const { source, target } = buildTaskcardsJob();
+
+				const response = await loggedInClient.post('', {
+					link: source.link,
+					targetType: target.type,
+					targetId: target.id,
+				});
+
+				expect(response.status).toEqual(201);
+			});
+		});
+
 		describe('when the registered sources are read', () => {
 			const setup = () => {
 				const sourceTypes = sourceRegistry.getAll().map((definition) => definition.type);
@@ -357,6 +594,12 @@ describe('Board Import Controller (API)', () => {
 				const { sourceTypes } = setup();
 
 				expect(sourceTypes).toContain(BOARD_IMPORT_TASKCARDS_SOURCE_TYPE);
+			});
+
+			it('should contain the Edumaps source', () => {
+				const { sourceTypes } = setup();
+
+				expect(sourceTypes).toContain(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE);
 			});
 		});
 
@@ -537,6 +780,32 @@ describe('Board Import Controller (API)', () => {
 			});
 		});
 
+		describe('when the job of the user has the content of an export file', () => {
+			const setup = async () => {
+				const { loggedInClient, teacherUser } = await setupLoggedInClient();
+				const content = readEdumapsFixture(edumapsExportFixture);
+				const entity = boardImportJobEntityFactory.build({
+					userId: new ObjectId(teacherUser.id),
+					link: undefined,
+					content,
+					sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
+				});
+				await em.persist(entity).flush();
+				em.clear();
+
+				return { loggedInClient, entity };
+			};
+
+			it('should return status 200 without the content', async () => {
+				const { loggedInClient, entity } = await setup();
+
+				const response = await loggedInClient.get(entity.id);
+
+				expect(response.status).toEqual(200);
+				expect(response.body).toEqual({ id: entity.id, status: entity.status, notes: [] });
+			});
+		});
+
 		describe('when the job of the user is finished with notes', () => {
 			const setup = async () => {
 				const { loggedInClient, teacherUser } = await setupLoggedInClient();
@@ -578,7 +847,18 @@ describe('Board Import Controller (API)', () => {
 				const plan = boardPlanFactory.build({
 					columns: [
 						{ title: 'First', cards: [{ title: 'Card', elements: [] }] },
-						{ title: 'Second', cards: [{ title: 'Card', elements: [] }] },
+						{
+							title: 'Second',
+							cards: [
+								{
+									title: 'Card',
+									elements: [
+										{ type: PlannedElementType.FILE, url: 'https://files.example/1', name: 'first.pdf' },
+										{ type: PlannedElementType.FILE, url: 'https://files.example/2', name: 'second.pdf' },
+									],
+								},
+							],
+						},
 					],
 				});
 				const note: BoardImportNote = {
@@ -593,17 +873,22 @@ describe('Board Import Controller (API)', () => {
 					plan,
 					checkpoints: [
 						{ columnId: new ObjectId(), cardIds: [new ObjectId()], notes: [note] },
-						{ columnId: new ObjectId(), cardIds: [] },
+						{
+							columnId: new ObjectId(),
+							cardIds: [],
+							openCard: { cardId: new ObjectId(), elementIds: [new ObjectId(), new ObjectId()], writtenElements: 1 },
+						},
 					],
 				});
 				await em.persist(entity).flush();
 				em.clear();
-				const progress = { total: 4, imported: 3 };
+				// 2 sections, 2 cards and 2 files. The second card is not complete, but its first file is.
+				const progress = { total: 6, imported: 4 };
 
 				return { loggedInClient, entity, note, progress };
 			};
 
-			it('should return the progress and the notes of the checkpoints', async () => {
+			it('should return the progress with the files and the notes of the checkpoints', async () => {
 				const { loggedInClient, entity, note, progress } = await setup();
 
 				const response = await loggedInClient.get(entity.id);
@@ -946,8 +1231,21 @@ describe('Board Import Worker (import as the user)', () => {
 			const expectedBoardTitle = 'Test Pinboard';
 			const expectedColumnTitles = ['Green', 'Yellow', 'Red', 'No color'];
 			const expectedCardTitles = ['FWU', 'Rich text', 'Foobar', 'Collapsed ugly card', 'Video call', 'PDF'];
-			const expectedLastText = 'Picture + colors changed';
-			const expectedNoteTypes = [BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT];
+			const expectedLastText = '<p>Picture + colors changed</p>';
+			const expectedFormattedText = [
+				'<p>Left</p><p>Right</p><p>Middle</p>',
+				'<p><strong>Fat </strong><strong><i>Italic </i></strong><s><strong><i>ST</i></strong></s>',
+				'<strong><i>\u00a0</i></strong><u><strong><i>Underline</i></strong></u>\u00a0<sub>sub</sub><sup>sup</sup>\u00a0</p>',
+				'<p><br /></p><p>Link (but where?)</p><p><br /></p>',
+				'<h4>H1</h4><h5>H2</h5><h5>H3</h5><h5>H6</h5>',
+				'<ul><li>ul1</li><li>ul2</li></ul><ol><li>ol1</li><li>ol2</li></ol>',
+				'<blockquote><p>A succeeding E2E test is what we want – Confuzius</p></blockquote>',
+				'<p>Code code code<br />Still code<br />\u00a0</p><p>very huge and comic</p><p>very small and Times</p>',
+			].join('');
+			const expectedNoteTypes = [
+				BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT,
+				BoardImportNoteType.TEXT_FORMATTING_LOST,
+			];
 			const expectedExporterNoteTypes = [BoardImportNoteType.ELEMENT_SIMPLIFIED];
 			const expectedLink = { url: linkUrl, title: linkTitle };
 			const expectedVideoConferenceTitle = 'Video call';
@@ -977,6 +1275,7 @@ describe('Board Import Worker (import as the user)', () => {
 				expectedColumnTitles,
 				expectedCardTitles,
 				expectedLastText,
+				expectedFormattedText,
 				expectedNoteTypes,
 				expectedExporterNoteTypes,
 				expectedLink,
@@ -1016,6 +1315,21 @@ describe('Board Import Worker (import as the user)', () => {
 				expect.anything(),
 				expect.objectContaining({
 					data: expect.objectContaining({ content: expect.objectContaining({ text: expectedLastText }) }),
+				})
+			);
+		});
+
+		it('should convert the formats of a text to the formats of the text element', async () => {
+			const { id, expectedFormattedText } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			expect(cardClient.updateCardElement).toHaveBeenCalledWith(
+				expect.anything(),
+				expect.anything(),
+				expect.objectContaining({
+					data: expect.objectContaining({ content: expect.objectContaining({ text: expectedFormattedText }) }),
 				})
 			);
 		});
@@ -1094,6 +1408,114 @@ describe('Board Import Worker (import as the user)', () => {
 		});
 	});
 
+	describe('when the job with an Edumaps export is in the queue', () => {
+		const setup = async () => {
+			const { teacherUser, teacherAccount } = UserAndAccountTestFactory.buildTeacher();
+			const entity = boardImportJobEntityFactory.build({
+				userId: new ObjectId(teacherUser.id),
+				link: undefined,
+				content: readEdumapsFixture(edumapsExportFixture),
+				sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
+			});
+			await em.persist([teacherUser, teacherAccount, entity]).flush();
+			em.clear();
+
+			const boardId = new ObjectId().toHexString();
+			boardsClient.createBoard.mockResolvedValueOnce({ id: boardId });
+			boardsClient.createBoardColumn.mockImplementation(() =>
+				Promise.resolve(createMock<ColumnResponse>({ id: new ObjectId().toHexString(), title: '', cards: [] }))
+			);
+			columnClient.createCard.mockImplementation((_token, _columnId, params) => {
+				const elements = (params.requiredEmptyElements ?? []).map((type) =>
+					createMock<CardResponse['elements'][number]>({ id: new ObjectId().toHexString(), type })
+				);
+				const card = createMock<CardResponse>({ id: new ObjectId().toHexString(), title: undefined, elements });
+
+				return Promise.resolve(card);
+			});
+			const expectedBoardTitle = 'Testboard';
+			const expectedTarget = { parentId: entity.targetId.toHexString(), parentType: entity.targetType };
+			const expectedColumnTitles = ['💡 Basics', '🎬 More colors and files', '✍️ More things', 'Unsupported stuff'];
+			const expectedCardCount = 13;
+			const expectedText = '<p>Comments, likes and evaluations</p>';
+			const expectedCardColor = PlannedCardColor.GREEN;
+			const expectedColumnColor = PlannedCardColor.DEEP_ORANGE;
+
+			return {
+				id: entity.id,
+				boardId,
+				expectedBoardTitle,
+				expectedTarget,
+				expectedColumnTitles,
+				expectedCardCount,
+				expectedText,
+				expectedCardColor,
+				expectedColumnColor,
+			};
+		};
+
+		it('should finish the job with a board that has the title of the map', async () => {
+			const { id, boardId, expectedBoardTitle, expectedTarget } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			const finishedJob = await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			expect(finishedJob.boardId?.toHexString()).toEqual(boardId);
+			expect(boardsClient.createBoard).toHaveBeenCalledWith(
+				expect.anything(),
+				expect.objectContaining({ title: expectedBoardTitle, ...expectedTarget })
+			);
+		});
+
+		it('should create one column for each column of the map and one card with its text for each box', async () => {
+			const { id, expectedColumnTitles, expectedCardCount, expectedText } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			expect(columnClient.updateBoardColumnTitle.mock.calls.map((call) => call[2].title)).toEqual(expectedColumnTitles);
+			expect(columnClient.createCard).toHaveBeenCalledTimes(expectedCardCount);
+			expect(cardClient.updateCardElement).toHaveBeenCalledTimes(expectedCardCount);
+			expect(cardClient.updateCardElement).toHaveBeenCalledWith(
+				expect.anything(),
+				expect.anything(),
+				expect.objectContaining({
+					data: expect.objectContaining({ content: expect.objectContaining({ text: expectedText }) }),
+				})
+			);
+		});
+
+		it('should plan the card colour of the box with a colour and the colour of its column for the others', async () => {
+			const { id, expectedCardColor, expectedColumnColor } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			const finishedJob = await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			const [cardWithColor, cardWithoutColor] = finishedJob.plan?.columns[1].cards ?? [];
+			expect(cardWithColor.color).toEqual(expectedCardColor);
+			expect(cardWithoutColor.color).toEqual(expectedColumnColor);
+		});
+
+		it('should send no request to the source', async () => {
+			const { id } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			expect(sourceHttpClient.request).not.toHaveBeenCalled();
+			expect(sourceHttpClient.requestFile).not.toHaveBeenCalled();
+		});
+
+		it('should not store the content in the plan of the job', async () => {
+			const { id } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			const finishedJob = await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			expect(JSON.stringify(finishedJob.plan)).not.toContain('formatversion');
+		});
+	});
+
 	describe('when the source of the job is not readable', () => {
 		const setup = async () => {
 			const { teacherUser, teacherAccount } = UserAndAccountTestFactory.buildTeacher();
@@ -1123,6 +1545,12 @@ describe('Board Import Worker (import as the user)', () => {
 	describe('when the app is created', () => {
 		it('should contain the reader of TaskCards', () => {
 			const reader = app.get(BoardImportSourceReaderRegistryService).findByType(sourceType);
+
+			expect(reader).toBeDefined();
+		});
+
+		it('should contain the reader of Edumaps', () => {
+			const reader = app.get(BoardImportSourceReaderRegistryService).findByType(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE);
 
 			expect(reader).toBeDefined();
 		});

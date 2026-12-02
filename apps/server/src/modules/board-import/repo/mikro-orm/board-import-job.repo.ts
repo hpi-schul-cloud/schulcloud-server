@@ -8,6 +8,7 @@ import {
 	BoardImportJobRejectedError,
 	type BoardImportJobRepo,
 	type BoardImportNote,
+	type BoardImportOpenCard,
 	type BoardPlan,
 	BoardImportJobStatus,
 	BoardImportJobUnreadableError,
@@ -123,7 +124,8 @@ export class BoardImportJobMikroOrmRepo
 	}
 
 	public async setPlan(id: EntityId, attempts: number, plan: BoardPlan): Promise<void> {
-		await this.updateInAttempt(id, attempts, { $set: { plan } });
+		// Each later attempt runs from the plan, so the job keeps no copy of the export file.
+		await this.updateInAttempt(id, attempts, { $set: { plan }, $unset: { content: '' } });
 	}
 
 	public async addColumnCheckpoint(id: EntityId, attempts: number, columnId: EntityId): Promise<void> {
@@ -132,21 +134,46 @@ export class BoardImportJobMikroOrmRepo
 		await this.updateInAttempt(id, attempts, { $push: { checkpoints: checkpoint } });
 	}
 
-	public async addCardCheckpoint(
+	public async setOpenCard(
 		id: EntityId,
 		attempts: number,
 		columnIndex: number,
-		cardId: EntityId,
+		openCard: BoardImportOpenCard,
 		notes: BoardImportNote[]
 	): Promise<void> {
-		const storedNotes = BoardImportJobMapper.mapNotesToEmbeddables(notes);
+		const storedOpenCard = BoardImportJobMapper.mapOpenCardToEmbeddable(openCard);
 
 		await this.updateInAttempt(id, attempts, {
-			$push: {
-				[`checkpoints.${columnIndex}.cardIds`]: new ObjectId(cardId),
-				[`checkpoints.${columnIndex}.notes`]: { $each: storedNotes },
-			},
+			$set: { [`checkpoints.${columnIndex}.openCard`]: storedOpenCard },
+			$push: this.pushNotes(columnIndex, notes),
 		});
+	}
+
+	public async setWrittenElements(
+		id: EntityId,
+		attempts: number,
+		columnIndex: number,
+		writtenElements: number,
+		notes: BoardImportNote[]
+	): Promise<void> {
+		await this.updateInAttempt(id, attempts, {
+			$set: { [`checkpoints.${columnIndex}.openCard.writtenElements`]: writtenElements },
+			$push: this.pushNotes(columnIndex, notes),
+		});
+	}
+
+	public async closeOpenCard(id: EntityId, attempts: number, columnIndex: number, cardId: EntityId): Promise<void> {
+		await this.updateInAttempt(id, attempts, {
+			$push: { [`checkpoints.${columnIndex}.cardIds`]: new ObjectId(cardId) },
+			$unset: { [`checkpoints.${columnIndex}.openCard`]: '' },
+		});
+	}
+
+	private pushNotes(columnIndex: number, notes: BoardImportNote[]): Record<string, unknown> {
+		const storedNotes = BoardImportJobMapper.mapNotesToEmbeddables(notes);
+		const push = { [`checkpoints.${columnIndex}.notes`]: { $each: storedNotes } };
+
+		return push;
 	}
 
 	private async updateInAttempt(id: EntityId, attempts: number, update: AttemptUpdate): Promise<void> {

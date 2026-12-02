@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { type BoardImportSourceDefinition } from '../interface';
+import {
+	BOARD_IMPORT_FILE_MAX_SIZE_IN_BYTES,
+	type BoardImportFileDefinition,
+	type BoardImportSourceDefinition,
+} from '../interface';
 import { isHostName, SUBDOMAIN_PREFIX } from './board-import-host-name';
 
 // A source module puts its definition here when the app starts. Thus the import knows only the imported sources.
@@ -24,6 +28,7 @@ export class BoardImportSourceRegistryService {
 			boardHosts: Object.freeze([...definition.boardHosts]),
 			fileHosts: Object.freeze([...definition.fileHosts]),
 			switchKey: definition.switchKey,
+			importFile: this.copyImportFile(definition),
 		});
 		this.definitions.set(definition.type, storedDefinition);
 	}
@@ -38,6 +43,23 @@ export class BoardImportSourceRegistryService {
 		const definitions = [...this.definitions.values()];
 
 		return definitions;
+	}
+
+	private copyImportFile(definition: BoardImportSourceDefinition): BoardImportFileDefinition | undefined {
+		const { importFile } = definition;
+		if (!importFile) {
+			return undefined;
+		}
+		if (importFile.maxSizeInBytes > BOARD_IMPORT_FILE_MAX_SIZE_IN_BYTES) {
+			throw new Error(`The import source "${definition.type}" accepts a file that is too large for the import API`);
+		}
+
+		const copy: BoardImportFileDefinition = Object.freeze({
+			maxSizeInBytes: importFile.maxSizeInBytes,
+			check: importFile.check.bind(importFile),
+		});
+
+		return copy;
 	}
 
 	private isHostEntry(entry: string): boolean {

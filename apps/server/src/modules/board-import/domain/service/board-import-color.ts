@@ -20,6 +20,7 @@ export interface LabColor {
 export interface ColorPaletteEntry<T> {
 	value: T;
 	lab: LabColor;
+	hue: number;
 }
 
 export const WHITE: RgbColor = { red: 255, green: 255, blue: 255, alpha: 1 };
@@ -61,12 +62,19 @@ export const toLabColor = (color: RgbColor): LabColor => {
 	return lab;
 };
 
+// 0 is a grey, black or white. A larger value is a stronger colour.
+export const getChroma = (color: LabColor): number => Math.hypot(color.a, color.b);
+
+// The angle of the colour on the colour wheel of RGB, from 0 to 360. It has no meaning for a grey.
+// The hue of CIE-Lab is not used, because there a pure blue is nearer to purple than to other blues.
+export const getHue = (color: RgbColor): number => toColor(color).hue();
+
 export const createColorPaletteEntry = <T>(value: T, cssColor: string): ColorPaletteEntry<T> => {
 	const color = parseCssColor(cssColor);
 	if (color === undefined) {
 		throw new Error(`The palette colour ${cssColor} is not readable.`);
 	}
-	const entry: ColorPaletteEntry<T> = { value, lab: toLabColor(color) };
+	const entry: ColorPaletteEntry<T> = { value, lab: toLabColor(color), hue: getHue(color) };
 
 	return entry;
 };
@@ -74,7 +82,19 @@ export const createColorPaletteEntry = <T>(value: T, cssColor: string): ColorPal
 const getDistance = (first: LabColor, second: LabColor): number =>
 	Math.hypot(first.lightness - second.lightness, first.a - second.a, first.b - second.b);
 
+const getHueDistance = (first: number, second: number): number => {
+	const difference = Math.abs(first - second);
+	const distance = Math.min(difference, 360 - difference);
+
+	return distance;
+};
+
 // Gives the value of the entry with the smallest distance in CIE-Lab, or undefined for an empty palette.
 // For a good result the palette needs entries of different lightness for each value.
 export const findNearestPaletteValue = <T>(color: LabColor, palette: ColorPaletteEntry<T>[]): T | undefined =>
 	minBy(palette, (entry) => getDistance(color, entry.lab))?.value;
+
+// Gives the value of the entry with the nearest hue, or undefined for an empty palette. The lightness and the
+// strength of the colour are not compared, so a palette with one entry for each value is sufficient.
+export const findPaletteValueWithNearestHue = <T>(hue: number, palette: ColorPaletteEntry<T>[]): T | undefined =>
+	minBy(palette, (entry) => getHueDistance(hue, entry.hue))?.value;
