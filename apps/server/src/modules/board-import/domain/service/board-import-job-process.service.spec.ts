@@ -3,7 +3,7 @@ import { Logger } from '@infra/logger';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../../board-import.config';
 import { boardImportJobFactory } from '../../testing';
-import { BoardImportJobUnreadableError } from '../error';
+import { BoardImportJobRejectedError, BoardImportJobUnreadableError } from '../error';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import { BoardImportJobLogReason, BoardImportJobStatus } from '../type';
 import { BoardImportJobProcessService } from './board-import-job-process.service';
@@ -73,7 +73,7 @@ describe(BoardImportJobProcessService.name, () => {
 				repo.findById.mockResolvedValueOnce(job);
 				repo.startAttempt.mockResolvedValueOnce(startedJob);
 				runner.run.mockResolvedValueOnce();
-				repo.closeAttempt.mockResolvedValueOnce(true);
+				repo.finishAttempt.mockResolvedValueOnce(true);
 
 				return { job, startedJob, now };
 			};
@@ -93,13 +93,9 @@ describe(BoardImportJobProcessService.name, () => {
 
 				await service.process(job.id);
 
-				expect(repo.closeAttempt).toHaveBeenCalledTimes(1);
-				expect(repo.closeAttempt).toHaveBeenCalledWith(
-					startedJob.id,
-					startedJob.attempts,
-					BoardImportJobStatus.FINISHED
-				);
-				expect(runner.run.mock.invocationCallOrder[0]).toBeLessThan(repo.closeAttempt.mock.invocationCallOrder[0]);
+				expect(repo.finishAttempt).toHaveBeenCalledTimes(1);
+				expect(repo.finishAttempt).toHaveBeenCalledWith(startedJob.id, startedJob.attempts);
+				expect(runner.run.mock.invocationCallOrder[0]).toBeLessThan(repo.finishAttempt.mock.invocationCallOrder[0]);
 			});
 
 			it('should abort the signal after the import', async () => {
@@ -133,23 +129,22 @@ describe(BoardImportJobProcessService.name, () => {
 					attempts: attempts + 1,
 					startedAt,
 				});
-				const status = BoardImportJobStatus.FINISHED;
 
 				repo.findById.mockResolvedValueOnce(job);
 				repo.startAttempt.mockResolvedValueOnce(startedJob);
 				runner.run.mockResolvedValueOnce();
-				repo.closeAttempt.mockResolvedValueOnce(true);
+				repo.finishAttempt.mockResolvedValueOnce(true);
 
-				return { job, startedJob, status };
+				return { job, startedJob };
 			};
 
 			it('should process the job again', async () => {
-				const { job, startedJob, status } = setup();
+				const { job, startedJob } = setup();
 
 				await service.process(job.id);
 
 				expect(runner.run).toHaveBeenCalledWith(startedJob, expect.any(AbortSignal));
-				expect(repo.closeAttempt).toHaveBeenCalledWith(startedJob.id, startedJob.attempts, status);
+				expect(repo.finishAttempt).toHaveBeenCalledWith(startedJob.id, startedJob.attempts);
 			});
 		});
 
@@ -173,7 +168,8 @@ describe(BoardImportJobProcessService.name, () => {
 				await service.process(job.id);
 
 				expect(runner.run).not.toHaveBeenCalled();
-				expect(repo.closeAttempt).not.toHaveBeenCalled();
+				expect(repo.finishAttempt).not.toHaveBeenCalled();
+				expect(repo.failAttempt).not.toHaveBeenCalled();
 				expect(logger.warning).toHaveBeenCalledWith(...logEntry);
 			});
 		});
@@ -186,24 +182,23 @@ describe(BoardImportJobProcessService.name, () => {
 					attempts,
 					startedAt: new Date(),
 				});
-				const status = BoardImportJobStatus.FAILED;
 				const logEntry = [
 					'Board import job failed',
-					{ jobId: job.id, reason: BoardImportJobLogReason.MAX_ATTEMPTS, attempts: attempts },
+					{ jobId: job.id, userId: job.userId, reason: BoardImportJobLogReason.MAX_ATTEMPTS, attempts: attempts },
 				] as const;
 
 				repo.findById.mockResolvedValueOnce(job);
-				repo.closeAttempt.mockResolvedValueOnce(true);
+				repo.failAttempt.mockResolvedValueOnce(true);
 
-				return { job, status, logEntry };
+				return { job, logEntry };
 			};
 
 			it('should save the status failed and not run the import', async () => {
-				const { job, status, logEntry } = setup();
+				const { job, logEntry } = setup();
 
 				await service.process(job.id);
 
-				expect(repo.closeAttempt).toHaveBeenCalledWith(job.id, job.attempts, status);
+				expect(repo.failAttempt).toHaveBeenCalledWith(job.id, job.attempts, logEntry[1].reason);
 				expect(runner.run).not.toHaveBeenCalled();
 				expect(logger.warning).toHaveBeenCalledWith(...logEntry);
 			});
@@ -216,24 +211,23 @@ describe(BoardImportJobProcessService.name, () => {
 
 				const startedAt = new Date(now.getTime() - config.jobMaxDurationInMinutes * 60 * 1000);
 				const job = boardImportJobFactory.build({ status: BoardImportJobStatus.RUNNING, attempts: 1, startedAt });
-				const status = BoardImportJobStatus.FAILED;
 				const logEntry = [
 					'Board import job failed',
-					{ jobId: job.id, reason: BoardImportJobLogReason.MAX_DURATION, attempts: job.attempts },
+					{ jobId: job.id, userId: job.userId, reason: BoardImportJobLogReason.MAX_DURATION, attempts: job.attempts },
 				] as const;
 
 				repo.findById.mockResolvedValueOnce(job);
-				repo.closeAttempt.mockResolvedValueOnce(true);
+				repo.failAttempt.mockResolvedValueOnce(true);
 
-				return { job, status, logEntry };
+				return { job, logEntry };
 			};
 
 			it('should save the status failed and not run the import', async () => {
-				const { job, status, logEntry } = setup();
+				const { job, logEntry } = setup();
 
 				await service.process(job.id);
 
-				expect(repo.closeAttempt).toHaveBeenCalledWith(job.id, job.attempts, status);
+				expect(repo.failAttempt).toHaveBeenCalledWith(job.id, job.attempts, logEntry[1].reason);
 				expect(runner.run).not.toHaveBeenCalled();
 				expect(logger.warning).toHaveBeenCalledWith(...logEntry);
 			});
@@ -250,7 +244,6 @@ describe(BoardImportJobProcessService.name, () => {
 					attempts: 1,
 					startedAt: new Date(),
 				});
-				const status = BoardImportJobStatus.FAILED;
 				const maxDurationInMs = config.jobMaxDurationInMinutes * 60 * 1000;
 				let signal: AbortSignal | undefined;
 
@@ -261,22 +254,26 @@ describe(BoardImportJobProcessService.name, () => {
 
 					return new Promise<void>(() => {});
 				});
-				repo.closeAttempt.mockResolvedValueOnce(true);
+				repo.failAttempt.mockResolvedValueOnce(true);
 
 				const getSignal = (): AbortSignal | undefined => signal;
 
-				return { job, startedJob, status, maxDurationInMs, getSignal };
+				return { job, startedJob, maxDurationInMs, getSignal };
 			};
 
 			it('should abort the import and save the status failed', async () => {
-				const { job, startedJob, status, maxDurationInMs, getSignal } = setup();
+				const { job, startedJob, maxDurationInMs, getSignal } = setup();
 
 				const result = service.process(job.id);
 				await jest.advanceTimersByTimeAsync(maxDurationInMs);
 				await result;
 
 				expect(getSignal()?.aborted).toEqual(true);
-				expect(repo.closeAttempt).toHaveBeenCalledWith(startedJob.id, startedJob.attempts, status);
+				expect(repo.failAttempt).toHaveBeenCalledWith(
+					startedJob.id,
+					startedJob.attempts,
+					BoardImportJobLogReason.MAX_DURATION
+				);
 			});
 		});
 
@@ -293,26 +290,63 @@ describe(BoardImportJobProcessService.name, () => {
 					attempts: config.jobMaxAttempts,
 					startedAt: job.startedAt,
 				});
-				const status = BoardImportJobStatus.FAILED;
 				const logEntry = [
 					'Board import job failed',
-					{ jobId: job.id, reason: BoardImportJobLogReason.MAX_ATTEMPTS, attempts: config.jobMaxAttempts },
+					{
+						jobId: job.id,
+						userId: startedJob.userId,
+						reason: BoardImportJobLogReason.MAX_ATTEMPTS,
+						attempts: config.jobMaxAttempts,
+					},
 				] as const;
 
 				repo.findById.mockResolvedValueOnce(job);
 				repo.startAttempt.mockResolvedValueOnce(startedJob);
 				runner.run.mockRejectedValueOnce(new Error('import failed'));
-				repo.closeAttempt.mockResolvedValueOnce(true);
+				repo.failAttempt.mockResolvedValueOnce(true);
 
-				return { job, startedJob, status, logEntry };
+				return { job, startedJob, logEntry };
 			};
 
 			it('should resolve and save the status failed', async () => {
-				const { job, startedJob, status, logEntry } = setup();
+				const { job, startedJob, logEntry } = setup();
 
 				await service.process(job.id);
 
-				expect(repo.closeAttempt).toHaveBeenCalledWith(startedJob.id, startedJob.attempts, status);
+				expect(repo.failAttempt).toHaveBeenCalledWith(startedJob.id, startedJob.attempts, logEntry[1].reason);
+				expect(logger.warning).toHaveBeenCalledWith(...logEntry);
+			});
+		});
+
+		describe('when the import rejects the job and the job has attempts left', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build();
+				const startedJob = boardImportJobFactory.build({
+					id: job.id,
+					status: BoardImportJobStatus.RUNNING,
+					attempts: 1,
+					startedAt: new Date(),
+				});
+				const reason = BoardImportJobLogReason.BOARD_API_FORBIDDEN;
+				const logEntry = [
+					'Board import job failed',
+					{ jobId: job.id, userId: startedJob.userId, reason, attempts: startedJob.attempts },
+				] as const;
+
+				repo.findById.mockResolvedValueOnce(job);
+				repo.startAttempt.mockResolvedValueOnce(startedJob);
+				runner.run.mockRejectedValueOnce(new BoardImportJobRejectedError(reason));
+				repo.failAttempt.mockResolvedValueOnce(true);
+
+				return { job, startedJob, logEntry };
+			};
+
+			it('should resolve and save the status failed with the reason', async () => {
+				const { job, startedJob, logEntry } = setup();
+
+				await service.process(job.id);
+
+				expect(repo.failAttempt).toHaveBeenCalledWith(startedJob.id, startedJob.attempts, logEntry[1].reason);
 				expect(logger.warning).toHaveBeenCalledWith(...logEntry);
 			});
 		});
@@ -340,7 +374,8 @@ describe(BoardImportJobProcessService.name, () => {
 
 				await expect(service.process(job.id)).rejects.toThrow(error);
 
-				expect(repo.closeAttempt).not.toHaveBeenCalled();
+				expect(repo.finishAttempt).not.toHaveBeenCalled();
+				expect(repo.failAttempt).not.toHaveBeenCalled();
 			});
 
 			it('should abort the signal', async () => {
@@ -370,7 +405,7 @@ describe(BoardImportJobProcessService.name, () => {
 				repo.findById.mockResolvedValueOnce(job);
 				repo.startAttempt.mockResolvedValueOnce(startedJob);
 				runner.run.mockResolvedValueOnce();
-				repo.closeAttempt.mockResolvedValueOnce(false);
+				repo.finishAttempt.mockResolvedValueOnce(false);
 
 				return { job, logEntry };
 			};
@@ -399,7 +434,7 @@ describe(BoardImportJobProcessService.name, () => {
 				] as const;
 
 				repo.findById.mockResolvedValueOnce(job);
-				repo.closeAttempt.mockResolvedValueOnce(false);
+				repo.failAttempt.mockResolvedValueOnce(false);
 
 				return { job, logEntry };
 			};
@@ -502,7 +537,8 @@ describe(BoardImportJobProcessService.name, () => {
 
 				await service.process(id);
 
-				expect(repo.closeAttempt).not.toHaveBeenCalled();
+				expect(repo.finishAttempt).not.toHaveBeenCalled();
+				expect(repo.failAttempt).not.toHaveBeenCalled();
 				expect(runner.run).not.toHaveBeenCalled();
 				expect(logger.warning).toHaveBeenCalledWith(...logEntry);
 			});
@@ -528,7 +564,8 @@ describe(BoardImportJobProcessService.name, () => {
 
 					await service.process(job.id);
 
-					expect(repo.closeAttempt).not.toHaveBeenCalled();
+					expect(repo.finishAttempt).not.toHaveBeenCalled();
+					expect(repo.failAttempt).not.toHaveBeenCalled();
 					expect(runner.run).not.toHaveBeenCalled();
 					expect(logger.warning).toHaveBeenCalledWith(...logEntry);
 				});

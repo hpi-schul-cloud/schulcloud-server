@@ -1,13 +1,23 @@
 import { type AuthorizableObject, DomainObject } from '@shared/domain/domain-object';
 import { type EntityId } from '@shared/domain/types';
-import { BoardImportJobStatus, type BoardImportTarget } from '../type';
+import {
+	BOARD_PLAN_VERSION,
+	type BoardImportCheckpoint,
+	type BoardImportJobLogReason,
+	BoardImportJobStatus,
+	type BoardImportNote,
+	type BoardImportProgress,
+	type BoardImportSource,
+	type BoardImportTarget,
+	type BoardPlan,
+} from '../type';
 
 export interface BoardImportJobProps extends AuthorizableObject {
 	status: BoardImportJobStatus;
 
 	userId: EntityId;
 
-	link: string;
+	source: BoardImportSource;
 
 	target: BoardImportTarget;
 
@@ -16,6 +26,14 @@ export interface BoardImportJobProps extends AuthorizableObject {
 	attempts: number;
 
 	startedAt?: Date;
+
+	boardId?: EntityId;
+
+	failureReason?: BoardImportJobLogReason;
+
+	plan?: BoardPlan;
+
+	checkpoints: BoardImportCheckpoint[];
 }
 
 export class BoardImportJob extends DomainObject<BoardImportJobProps> {
@@ -27,8 +45,8 @@ export class BoardImportJob extends DomainObject<BoardImportJobProps> {
 		return this.props.userId;
 	}
 
-	get link(): string {
-		return this.props.link;
+	get source(): BoardImportSource {
+		return this.props.source;
 	}
 
 	get target(): BoardImportTarget {
@@ -45,6 +63,51 @@ export class BoardImportJob extends DomainObject<BoardImportJobProps> {
 
 	get startedAt(): Date | undefined {
 		return this.props.startedAt;
+	}
+
+	get boardId(): EntityId | undefined {
+		return this.props.boardId;
+	}
+
+	get failureReason(): BoardImportJobLogReason | undefined {
+		return this.props.failureReason;
+	}
+
+	get plan(): BoardPlan | undefined {
+		return this.props.plan;
+	}
+
+	get checkpoints(): BoardImportCheckpoint[] {
+		return this.props.checkpoints;
+	}
+
+	// The notes of the plan, then the notes of the exporter in the order of the plan.
+	public getAllNotes(): BoardImportNote[] {
+		const planNotes = this.props.plan?.notes ?? [];
+		const exporterNotes = this.props.checkpoints.flatMap((checkpoint) => checkpoint.notes);
+		const notes = [...planNotes, ...exporterNotes];
+
+		return notes;
+	}
+
+	public getProgress(): BoardImportProgress | undefined {
+		const { plan, checkpoints } = this.props;
+		if (plan?.version !== BOARD_PLAN_VERSION) {
+			return undefined;
+		}
+
+		const total = plan.columns.reduce((count, column) => count + 1 + column.cards.length, 0);
+		const imported = checkpoints.reduce((count, checkpoint) => count + 1 + checkpoint.cardIds.length, 0);
+
+		return { total, imported };
+	}
+
+	// The maximum duration counts from the first start. A job that did not start yet counts from now.
+	public getDeadline(maxDurationInMs: number, now: Date): Date {
+		const startedAt = this.props.startedAt ?? now;
+		const deadline = new Date(startedAt.getTime() + maxDurationInMs);
+
+		return deadline;
 	}
 
 	public isClosed(): boolean {

@@ -1,0 +1,715 @@
+import { intermediateBoardFactory } from '../../testing';
+import {
+	BOARD_PLAN_VERSION,
+	type BoardImportNote,
+	BoardImportNoteType,
+	type BoardPlan,
+	type IntermediateCard,
+	type IntermediateElement,
+	IntermediateElementType,
+	type PlannedCard,
+	PlannedCardColor,
+	PlannedElementType,
+} from '../type';
+import {
+	BOARD_TITLE_FALLBACK,
+	BOARD_TITLE_MAX_LENGTH,
+	BoardImportPlannerService,
+} from './board-import-planner.service';
+
+describe(BoardImportPlannerService.name, () => {
+	const service = new BoardImportPlannerService();
+
+	describe('plan', () => {
+		describe('when the board has sections with cards and text', () => {
+			const setup = () => {
+				const html = '<p>Text <strong>bold</strong></p>';
+				const board = intermediateBoardFactory.build({
+					title: 'Board',
+					sections: [
+						{
+							title: 'First',
+							cards: [
+								{ title: 'Card 1', elements: [{ type: IntermediateElementType.TEXT, html }] },
+								{ title: 'Card 2', elements: [] },
+							],
+						},
+						{ title: 'Second', cards: [{ title: '', elements: [{ type: IntermediateElementType.TEXT, html }] }] },
+					],
+				});
+				const expectedPlan: BoardPlan = {
+					version: BOARD_PLAN_VERSION,
+					title: 'Board',
+					columns: [
+						{
+							title: 'First',
+							cards: [
+								{ title: 'Card 1', elements: [{ type: PlannedElementType.TEXT, html }] },
+								{ title: 'Card 2', elements: [] },
+							],
+						},
+						{ title: 'Second', cards: [{ title: '', elements: [{ type: PlannedElementType.TEXT, html }] }] },
+					],
+					notes: [],
+				};
+
+				return { board, expectedPlan };
+			};
+
+			it('should plan one column for each section and one card for each card, in the order of the source', () => {
+				const { board, expectedPlan } = setup();
+
+				const result = service.plan(board);
+
+				expect(result).toEqual(expectedPlan);
+			});
+
+			it('should write no notes', () => {
+				const { board } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual([]);
+			});
+		});
+
+		describe('when the title of the board has the maximum length', () => {
+			const setup = () => {
+				const title = 'a'.repeat(BOARD_TITLE_MAX_LENGTH);
+				const board = intermediateBoardFactory.build({ title });
+
+				return { board, title };
+			};
+
+			it('should keep the title and write no note', () => {
+				const { board, title } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.title).toEqual(title);
+				expect(result.notes).toEqual([]);
+			});
+		});
+
+		describe('when the title of the board is too long', () => {
+			const setup = () => {
+				const expectedTitle = 'a'.repeat(BOARD_TITLE_MAX_LENGTH);
+				const board = intermediateBoardFactory.build({ title: `${expectedTitle}b` });
+				const expectedNotes: BoardImportNote[] = [{ type: BoardImportNoteType.BOARD_TITLE_SHORTENED }];
+
+				return { board, expectedTitle, expectedNotes };
+			};
+
+			it('should shorten the title to the maximum length', () => {
+				const { board, expectedTitle } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.title).toEqual(expectedTitle);
+			});
+
+			it('should write a note', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+		});
+
+		describe('when a long title has characters of two UTF-16 code units', () => {
+			const setup = () => {
+				const expectedTitle = '😀'.repeat(BOARD_TITLE_MAX_LENGTH);
+				const board = intermediateBoardFactory.build({ title: `${expectedTitle}😀` });
+
+				return { board, expectedTitle };
+			};
+
+			it('should count each of these characters once and keep it whole', () => {
+				const { board, expectedTitle } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.title).toEqual(expectedTitle);
+			});
+		});
+
+		describe.each(['', ' \n '])('when the title of the board is %j', (title) => {
+			const setup = () => {
+				const board = intermediateBoardFactory.build({ title });
+
+				return { board };
+			};
+
+			it('should use the fallback title and write no note', () => {
+				const { board } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.title).toEqual(BOARD_TITLE_FALLBACK);
+				expect(result.notes).toEqual([]);
+			});
+		});
+
+		describe.each(['<Mathe>', '&lt;Mathe&gt;'])('when the title of the board is %j', (title) => {
+			const setup = () => {
+				const board = intermediateBoardFactory.build({ title });
+				const expectedNotes: BoardImportNote[] = [{ type: BoardImportNoteType.BOARD_TITLE_REPLACED }];
+
+				return { board, expectedNotes };
+			};
+
+			it('should use the fallback title and write a note', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.title).toEqual(BOARD_TITLE_FALLBACK);
+				expect(result.notes).toEqual(expectedNotes);
+			});
+		});
+
+		describe('when the title of the board has HTML', () => {
+			const setup = () => {
+				const board = intermediateBoardFactory.build({ title: '<b>Mathe</b> &amp; Physik' });
+				const expectedTitle = 'Mathe & Physik';
+
+				return { board, expectedTitle };
+			};
+
+			it('should use the text without HTML and write no note', () => {
+				const { board, expectedTitle } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.title).toEqual(expectedTitle);
+				expect(result.notes).toEqual([]);
+			});
+		});
+
+		describe('when the title of the board has more HTML than the maximum length', () => {
+			const setup = () => {
+				const expectedTitle = 'Mathe 5a';
+				const board = intermediateBoardFactory.build({
+					title: `<span style="${'color: red; '.repeat(BOARD_TITLE_MAX_LENGTH)}">${expectedTitle}</span>`,
+				});
+
+				return { board, expectedTitle };
+			};
+
+			it('should keep the text and write no note', () => {
+				const { board, expectedTitle } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.title).toEqual(expectedTitle);
+				expect(result.notes).toEqual([]);
+			});
+		});
+
+		describe('when titles have line breaks', () => {
+			const setup = () => {
+				const board = intermediateBoardFactory.build({
+					title: ' Board\r\ntitle ',
+					sections: [{ title: 'Section \n title', cards: [{ title: 'Card\n\n title\n', elements: [] }] }],
+				});
+				const expectedPlan: BoardPlan = {
+					version: BOARD_PLAN_VERSION,
+					title: 'Board title',
+					columns: [{ title: 'Section title', cards: [{ title: 'Card title', elements: [] }] }],
+					notes: [],
+				};
+
+				return { board, expectedPlan };
+			};
+
+			it('should replace each line break with one space', () => {
+				const { board, expectedPlan } = setup();
+
+				const result = service.plan(board);
+
+				expect(result).toEqual(expectedPlan);
+			});
+		});
+
+		describe('when titles of a section and a card are longer than the maximum length of the board title', () => {
+			const setup = () => {
+				const title = 'a'.repeat(BOARD_TITLE_MAX_LENGTH + 1);
+				const board = intermediateBoardFactory.build({ sections: [{ title, cards: [{ title, elements: [] }] }] });
+
+				return { board, title };
+			};
+
+			it('should keep the titles', () => {
+				const { board, title } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns).toEqual([{ title, cards: [{ title, elements: [] }] }]);
+				expect(result.notes).toEqual([]);
+			});
+		});
+
+		describe('when the board has a description', () => {
+			const setup = () => {
+				const board = intermediateBoardFactory.build({ description: 'Description' });
+				const expectedNotes: BoardImportNote[] = [{ type: BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT }];
+
+				return { board, expectedNotes };
+			};
+
+			it('should write a note', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+		});
+
+		describe('when a section has empty cards', () => {
+			const setup = () => {
+				const emptyCard: IntermediateCard = { title: '', elements: [] };
+				const cardWithTitle: IntermediateCard = { title: 'Card', elements: [] };
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{ title: 'First', cards: [emptyCard, cardWithTitle, { title: ' \n', elements: [] }] },
+						{ title: 'Second', cards: [emptyCard] },
+						{ title: 'Third', cards: [] },
+					],
+				});
+				const expectedColumns = [
+					{ title: 'First', cards: [{ title: 'Card', elements: [] }] },
+					{ title: 'Second', cards: [] },
+					{ title: 'Third', cards: [] },
+				];
+
+				return { board, expectedColumns };
+			};
+
+			it('should leave out the empty cards and keep the empty sections', () => {
+				const { board, expectedColumns } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns).toEqual(expectedColumns);
+			});
+
+			it('should write no notes', () => {
+				const { board } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual([]);
+			});
+		});
+
+		describe('when cards have a video conference', () => {
+			const setup = () => {
+				const html = '<p>Text</p>';
+				const title = 'Card';
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{
+									title,
+									elements: [
+										{ type: IntermediateElementType.VIDEO_CONFERENCE },
+										{ type: IntermediateElementType.TEXT, html },
+									],
+								},
+								{ title: '', elements: [{ type: IntermediateElementType.VIDEO_CONFERENCE }] },
+							],
+						},
+					],
+				});
+				const expectedCards = [
+					{
+						title,
+						elements: [
+							{ type: PlannedElementType.VIDEO_CONFERENCE, title },
+							{ type: PlannedElementType.TEXT, html },
+						],
+					},
+					{ title: '', elements: [{ type: PlannedElementType.VIDEO_CONFERENCE, title: '' }] },
+				];
+
+				return { board, expectedCards };
+			};
+
+			it('should plan a video conference element with the title of the card, at the position of the source', () => {
+				const { board, expectedCards } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards).toEqual(expectedCards);
+			});
+
+			it('should write no note', () => {
+				const { board } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual([]);
+			});
+		});
+
+		describe('when a card with a video conference has HTML in its title', () => {
+			const setup = () => {
+				const title = 'Tom &amp; <b>Jerry</b>';
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{ title: 'Section', cards: [{ title, elements: [{ type: IntermediateElementType.VIDEO_CONFERENCE }] }] },
+					],
+				});
+				const expectedElements = [{ type: PlannedElementType.VIDEO_CONFERENCE, title: 'Tom & Jerry' }];
+
+				return { board, title, expectedElements };
+			};
+
+			it('should keep the title of the card and plan the video conference with the title that the board shows', () => {
+				const { board, title, expectedElements } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards).toEqual([{ title, elements: expectedElements }]);
+			});
+		});
+
+		describe('when cards have elements that the board cannot get', () => {
+			const setup = () => {
+				const html = '<p>Text</p>';
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{
+									title: 'Card',
+									elements: [
+										{ type: IntermediateElementType.TEXT, html },
+										{ type: IntermediateElementType.FILE, name: 'file.pdf' },
+										{ type: IntermediateElementType.NOT_SUPPORTED, kind: 'contact' },
+									],
+								},
+								{ title: '', elements: [{ type: IntermediateElementType.FILE, name: 'file.pdf' }] },
+							],
+						},
+					],
+				});
+				const expectedColumns = [
+					{ title: 'Section', cards: [{ title: 'Card', elements: [{ type: PlannedElementType.TEXT, html }] }] },
+				];
+				const place = { sectionTitle: 'Section', cardTitle: 'Card' };
+				const type = BoardImportNoteType.ELEMENT_LEFT_OUT;
+				const expectedNotes: BoardImportNote[] = [
+					{ type, ...place, elementType: IntermediateElementType.FILE },
+					{ type, ...place, elementType: IntermediateElementType.NOT_SUPPORTED, elementKind: 'contact' },
+					{ type, sectionTitle: 'Section', cardTitle: '', elementType: IntermediateElementType.FILE },
+				];
+
+				return { board, expectedColumns, expectedNotes };
+			};
+
+			it('should plan only the other elements and leave out a card that has nothing left', () => {
+				const { board, expectedColumns } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns).toEqual(expectedColumns);
+			});
+
+			it('should write a note with the place for each element that it leaves out', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+		});
+
+		describe('when cards have files', () => {
+			const setup = () => {
+				const url = 'https://files.source.example/attachments/1';
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{
+									title: 'Card',
+									elements: [
+										{
+											type: IntermediateElementType.FILE,
+											name: 'photo.jpg',
+											url,
+											mimeType: 'image/jpeg',
+											sizeInBytes: 1,
+										},
+										{ type: IntermediateElementType.FILE, name: ' two\nlines.pdf ', url },
+										{ type: IntermediateElementType.FILE, name: 'no-address.pdf' },
+									],
+								},
+							],
+						},
+					],
+				});
+				const type = PlannedElementType.FILE;
+				const expectedElements = [
+					{ type, url, name: 'photo.jpg', mimeType: 'image/jpeg' },
+					{ type, url, name: 'two lines.pdf' },
+				];
+				const expectedNotes: BoardImportNote[] = [
+					{
+						type: BoardImportNoteType.ELEMENT_LEFT_OUT,
+						sectionTitle: 'Section',
+						cardTitle: 'Card',
+						elementType: IntermediateElementType.FILE,
+					},
+				];
+
+				return { board, expectedElements, expectedNotes };
+			};
+
+			it('should plan a file element with the address, the name and the type for each file that has an address', () => {
+				const { board, expectedElements } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards[0].elements).toStrictEqual(expectedElements);
+			});
+
+			it('should write a note only for the file that has no address', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+		});
+
+		describe('when cards have links', () => {
+			const setupBoard = (urls: string[]) => {
+				const html = '<p>Text</p>';
+				const linkElements: IntermediateElement[] = urls.map((url) => {
+					return { type: IntermediateElementType.LINK, url };
+				});
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [{ title: 'Card', elements: [{ type: IntermediateElementType.TEXT, html }, ...linkElements] }],
+						},
+					],
+				});
+				const textElement = { type: PlannedElementType.TEXT, html };
+				const place = { sectionTitle: 'Section', cardTitle: 'Card' };
+
+				return { board, textElement, place };
+			};
+
+			describe('when the links have a permitted protocol', () => {
+				const setup = () => {
+					const { board, textElement } = setupBoard([
+						'https://example.com/page?a=1&b=2',
+						'http://example.com',
+						'mailto:teacher@example.com',
+						' www.example.com/page ',
+						'example.com/redirect?to=https://example.org',
+					]);
+					const expectedElements = [
+						textElement,
+						{ type: PlannedElementType.LINK, url: 'https://example.com/page?a=1&b=2' },
+						{ type: PlannedElementType.LINK, url: 'http://example.com/' },
+						{ type: PlannedElementType.LINK, url: 'mailto:teacher@example.com' },
+						{ type: PlannedElementType.LINK, url: 'https://www.example.com/page' },
+						{ type: PlannedElementType.LINK, url: 'https://example.com/redirect?to=https://example.org' },
+					];
+
+					return { board, expectedElements };
+				};
+
+				it('should plan a link element at the position of the source', () => {
+					const { board, expectedElements } = setup();
+
+					const result = service.plan(board);
+
+					expect(result.columns[0].cards[0].elements).toEqual(expectedElements);
+				});
+
+				it('should write no notes', () => {
+					const { board } = setup();
+
+					const result = service.plan(board);
+
+					expect(result.notes).toEqual([]);
+				});
+			});
+
+			describe('when the links have another protocol or are not parseable', () => {
+				const setup = () => {
+					const urls = [
+						'javascript:alert(1)',
+						'tel:110',
+						'sms:123',
+						'ftp://example.com/file',
+						'data:text/html,page',
+						'https://',
+						'',
+					];
+					const { board, textElement, place } = setupBoard(urls);
+					const expectedNotes: BoardImportNote[] = urls.map(() => {
+						return {
+							type: BoardImportNoteType.ELEMENT_LEFT_OUT,
+							...place,
+							elementType: IntermediateElementType.LINK,
+						};
+					});
+
+					return { board, textElement, expectedNotes };
+				};
+
+				it('should leave out the links', () => {
+					const { board, textElement } = setup();
+
+					const result = service.plan(board);
+
+					expect(result.columns[0].cards[0].elements).toEqual([textElement]);
+				});
+
+				it('should write a note with the place for each link', () => {
+					const { board, expectedNotes } = setup();
+
+					const result = service.plan(board);
+
+					expect(result.notes).toEqual(expectedNotes);
+				});
+			});
+		});
+
+		describe('when sections and cards have a colour', () => {
+			const setup = () => {
+				const green = '#4caf50';
+				const blue = '#2196f3';
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Green section',
+							color: green,
+							cards: [
+								{ title: 'Card with its own colour', color: blue, elements: [] },
+								{ title: 'Card without colour', elements: [] },
+								{ title: 'Card that is almost white', color: '#fafafa', elements: [] },
+								{ title: 'Card with a colour that is not readable', color: 'no colour', elements: [] },
+								{ title: 'Card that is transparent', color: 'transparent', elements: [] },
+								{ title: 'Card that is semi-transparent', color: 'rgba(33, 150, 243, 0.5)', elements: [] },
+							],
+						},
+						{
+							title: 'Section without colour',
+							cards: [
+								{ title: 'Card with its own colour', color: blue, elements: [] },
+								{ title: 'Card without colour', elements: [] },
+							],
+						},
+					],
+				});
+
+				return { board };
+			};
+
+			const planCards = (): PlannedCard[][] => {
+				const { board } = setup();
+
+				const result = service.plan(board);
+
+				const cards = result.columns.map((column) => column.cards);
+
+				return cards;
+			};
+
+			it('should give a card the card colour that is nearest to its own colour', () => {
+				const [[cardInGreenSection], [cardInSectionWithoutColor]] = planCards();
+
+				expect(cardInGreenSection.color).toBe(PlannedCardColor.BLUE);
+				expect(cardInSectionWithoutColor.color).toBe(PlannedCardColor.BLUE);
+			});
+
+			it('should give a card without colour the colour of its section', () => {
+				const [[, cardWithoutColor]] = planCards();
+
+				expect(cardWithoutColor.color).toBe(PlannedCardColor.GREEN);
+			});
+
+			it('should give a card with a colour that is not readable the colour of its section', () => {
+				const [[, , , cardWithUnreadableColor]] = planCards();
+
+				expect(cardWithUnreadableColor.color).toBe(PlannedCardColor.GREEN);
+			});
+
+			it('should give a transparent card the colour of its section', () => {
+				const [[, , , , transparentCard]] = planCards();
+
+				expect(transparentCard.color).toBe(PlannedCardColor.GREEN);
+			});
+
+			it('should give a semi-transparent card the card colour of the colour that it shows on its section', () => {
+				const [[, , , , , semiTransparentCard]] = planCards();
+
+				expect(semiTransparentCard.color).toBe(PlannedCardColor.CYAN);
+			});
+
+			it('should give no colour to a card that is almost white', () => {
+				const [[, , cardThatIsAlmostWhite]] = planCards();
+
+				expect(cardThatIsAlmostWhite).not.toHaveProperty('color');
+			});
+
+			it('should give no colour to a card when the card and its section have no colour', () => {
+				const [, [, cardWithoutColor]] = planCards();
+
+				expect(cardWithoutColor).not.toHaveProperty('color');
+			});
+
+			it('should write no notes', () => {
+				const { board } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual([]);
+			});
+		});
+
+		describe('when the title is too long and the board has a description and other elements', () => {
+			const setup = () => {
+				const board = intermediateBoardFactory.build({
+					title: 'a'.repeat(BOARD_TITLE_MAX_LENGTH + 1),
+					description: 'Description',
+					sections: [
+						{
+							title: 'Section',
+							cards: [{ title: 'Card', elements: [{ type: IntermediateElementType.FILE, name: 'file.pdf' }] }],
+						},
+					],
+				});
+				const expectedTypes = [
+					BoardImportNoteType.BOARD_TITLE_SHORTENED,
+					BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT,
+					BoardImportNoteType.ELEMENT_LEFT_OUT,
+				];
+
+				return { board, expectedTypes };
+			};
+
+			it('should write the notes of the board before the notes of the cards', () => {
+				const { board, expectedTypes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes.map((note) => note.type)).toEqual(expectedTypes);
+			});
+		});
+	});
+});
