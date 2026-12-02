@@ -13,6 +13,7 @@ export {
 	PlannedElementType,
 	PlannedFileElement,
 } from './board-plan';
+export { BoardImportInput } from './board-import-input';
 export { BoardImportSource } from './board-import-source';
 export { BoardImportTarget, BoardImportTargetType } from './board-import-target';
 export {

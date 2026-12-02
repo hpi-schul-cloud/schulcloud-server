@@ -10,6 +10,8 @@ export { BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN, BoardImportPublicApiConfig } from
 export { BoardImportModule } from './board-import.module';
 export { BoardImportSourceReaderModule } from './board-import-source-reader.module';
 export {
+	BoardImportFileDefinition,
+	BoardImportFileRejectedLoggableException,
 	BoardImportJob,
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,

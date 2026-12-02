@@ -124,7 +124,8 @@ export class BoardImportJobMikroOrmRepo
 	}
 
 	public async setPlan(id: EntityId, attempts: number, plan: BoardPlan): Promise<void> {
-		await this.updateInAttempt(id, attempts, { $set: { plan } });
+		// Each later attempt runs from the plan, so the job keeps no copy of the export file.
+		await this.updateInAttempt(id, attempts, { $set: { plan }, $unset: { content: '' } });
 	}
 
 	public async addColumnCheckpoint(id: EntityId, attempts: number, columnId: EntityId): Promise<void> {

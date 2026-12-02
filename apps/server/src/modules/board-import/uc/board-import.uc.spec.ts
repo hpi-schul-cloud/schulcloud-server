@@ -5,6 +5,9 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN, BoardImportPublicApiConfig } from '../board-import.config';
 import { RuntimeConfigService } from '@infra/runtime-config';
 import {
+	BoardImportFileRejectedLoggableException,
+	BoardImportFileTooLargeLoggableException,
+	type BoardImportInput,
 	BoardImportJobService,
 	BoardImportLinkInvalidLoggableException,
 	BoardImportSourceDisabledLoggableException,
@@ -61,28 +64,44 @@ describe(BoardImportUc.name, () => {
 	});
 
 	describe('startImport', () => {
+		const setupLinkJob = () => {
+			const link = 'https://source.example/board/1';
+			const job = boardImportJobFactory.build({ source: { type: 'test-source', link } });
+			const input: BoardImportInput = { link };
+
+			return { job, input };
+		};
+
+		const setupFileJob = () => {
+			const sourceType = 'file-source';
+			const content = '{"title":"Test board"}';
+			const job = boardImportJobFactory.build({ source: { type: sourceType, link: undefined, content } });
+			const input: BoardImportInput = { sourceType, content };
+
+			return { job, input };
+		};
+
 		describe('when the feature is disabled', () => {
 			const setup = () => {
-				const job = boardImportJobFactory.build();
+				const { job, input } = setupLinkJob();
 				config.featureBoardImportEnabled = false;
 
-				return { job };
+				return { job, input };
 			};
 
 			it('should throw a feature disabled exception', async () => {
-				const { job } = setup();
+				const { job, input } = setup();
 
-				await expect(uc.startImport(job.userId, job.source.link, job.target)).rejects.toThrow(
-					FeatureDisabledLoggableException
-				);
+				await expect(uc.startImport(job.userId, input, job.target)).rejects.toThrow(FeatureDisabledLoggableException);
 			});
 
 			it('should not check the link, read the switch or create a job', async () => {
-				const { job } = setup();
+				const { job, input } = setup();
 
-				await expect(uc.startImport(job.userId, job.source.link, job.target)).rejects.toThrow();
+				await expect(uc.startImport(job.userId, input, job.target)).rejects.toThrow();
 
 				expect(boardImportSourceService.resolveSource).not.toHaveBeenCalled();
+				expect(boardImportSourceService.resolveFileSource).not.toHaveBeenCalled();
 				expect(runtimeConfigService.getBoolean).not.toHaveBeenCalled();
 				expect(boardImportJobService.create).not.toHaveBeenCalled();
 			});
@@ -92,7 +111,7 @@ describe(BoardImportUc.name, () => {
 			'when the check of the link throws %p',
 			(Exception) => {
 				const setup = () => {
-					const job = boardImportJobFactory.build();
+					const { job, input } = setupLinkJob();
 					const error = new Exception();
 					config.featureBoardImportEnabled = true;
 
@@ -100,19 +119,19 @@ describe(BoardImportUc.name, () => {
 						throw error;
 					});
 
-					return { job, error };
+					return { job, input, error };
 				};
 
 				it('should throw the same exception', async () => {
-					const { job, error } = setup();
+					const { job, input, error } = setup();
 
-					await expect(uc.startImport(job.userId, job.source.link, job.target)).rejects.toBe(error);
+					await expect(uc.startImport(job.userId, input, job.target)).rejects.toBe(error);
 				});
 
 				it('should not read the switch or create a job', async () => {
-					const { job } = setup();
+					const { job, input } = setup();
 
-					await expect(uc.startImport(job.userId, job.source.link, job.target)).rejects.toThrow();
+					await expect(uc.startImport(job.userId, input, job.target)).rejects.toThrow();
 
 					expect(runtimeConfigService.getBoolean).not.toHaveBeenCalled();
 					expect(boardImportJobService.create).not.toHaveBeenCalled();
@@ -122,27 +141,27 @@ describe(BoardImportUc.name, () => {
 
 		describe('when the source is switched off', () => {
 			const setup = () => {
-				const job = boardImportJobFactory.build();
+				const { job, input } = setupLinkJob();
 				config.featureBoardImportEnabled = true;
 
 				boardImportSourceService.resolveSource.mockReturnValueOnce(job.source);
 				runtimeConfigService.getBoolean.mockResolvedValueOnce(false);
 
-				return { job };
+				return { job, input };
 			};
 
 			it('should throw a source disabled exception', async () => {
-				const { job } = setup();
+				const { job, input } = setup();
 
-				await expect(uc.startImport(job.userId, job.source.link, job.target)).rejects.toThrow(
+				await expect(uc.startImport(job.userId, input, job.target)).rejects.toThrow(
 					BoardImportSourceDisabledLoggableException
 				);
 			});
 
 			it('should not create a job', async () => {
-				const { job } = setup();
+				const { job, input } = setup();
 
-				await expect(uc.startImport(job.userId, job.source.link, job.target)).rejects.toThrow();
+				await expect(uc.startImport(job.userId, input, job.target)).rejects.toThrow();
 
 				expect(boardImportJobService.create).not.toHaveBeenCalled();
 			});
@@ -150,20 +169,20 @@ describe(BoardImportUc.name, () => {
 
 		describe('when the switch cannot be read', () => {
 			const setup = () => {
-				const job = boardImportJobFactory.build();
+				const { job, input } = setupLinkJob();
 				const error = new Error('database not available');
 				config.featureBoardImportEnabled = true;
 
 				boardImportSourceService.resolveSource.mockReturnValueOnce(job.source);
 				runtimeConfigService.getBoolean.mockRejectedValueOnce(error);
 
-				return { job, error };
+				return { job, input, error };
 			};
 
 			it('should throw the error and not create a job', async () => {
-				const { job, error } = setup();
+				const { job, input, error } = setup();
 
-				await expect(uc.startImport(job.userId, job.source.link, job.target)).rejects.toBe(error);
+				await expect(uc.startImport(job.userId, input, job.target)).rejects.toBe(error);
 
 				expect(boardImportJobService.create).not.toHaveBeenCalled();
 			});
@@ -171,7 +190,7 @@ describe(BoardImportUc.name, () => {
 
 		describe('when the source is switched on', () => {
 			const setup = () => {
-				const job = boardImportJobFactory.build();
+				const { job, input } = setupLinkJob();
 				const switchKey = 'TEST_SOURCE_ENABLED';
 				config.featureBoardImportEnabled = true;
 
@@ -180,60 +199,174 @@ describe(BoardImportUc.name, () => {
 				runtimeConfigService.getBoolean.mockResolvedValueOnce(true);
 				boardImportJobService.create.mockResolvedValueOnce(job);
 
-				return { job, switchKey };
+				return { job, input, switchKey };
 			};
 
 			it('should check the link', async () => {
-				const { job } = setup();
+				const { job, input } = setup();
 
-				await uc.startImport(job.userId, job.source.link, job.target);
+				await uc.startImport(job.userId, input, job.target);
 
 				expect(boardImportSourceService.resolveSource).toHaveBeenCalledWith(job.source.link);
 			});
 
 			it('should read the switch of the source', async () => {
-				const { job, switchKey } = setup();
+				const { job, input, switchKey } = setup();
 
-				await uc.startImport(job.userId, job.source.link, job.target);
+				await uc.startImport(job.userId, input, job.target);
 
 				expect(boardImportSourceService.getSwitchKey).toHaveBeenCalledWith(job.source.type);
 				expect(runtimeConfigService.getBoolean).toHaveBeenCalledWith(switchKey);
 			});
 
 			it('should create the job for the user, the source and the target', async () => {
-				const { job } = setup();
+				const { job, input } = setup();
 
-				await uc.startImport(job.userId, job.source.link, job.target);
+				await uc.startImport(job.userId, input, job.target);
 
 				expect(boardImportJobService.create).toHaveBeenCalledWith(job.userId, job.source, job.target);
 			});
 
 			it('should return the job', async () => {
-				const { job } = setup();
+				const { job, input } = setup();
 
-				const result = await uc.startImport(job.userId, job.source.link, job.target);
+				const result = await uc.startImport(job.userId, input, job.target);
 
 				expect(result).toBe(job);
 			});
 		});
 
+		describe('when the input is an export file and the source is switched on', () => {
+			const setup = () => {
+				const { job, input } = setupFileJob();
+				const switchKey = 'FILE_SOURCE_ENABLED';
+				config.featureBoardImportEnabled = true;
+
+				boardImportSourceService.resolveFileSource.mockReturnValueOnce(job.source);
+				boardImportSourceService.getSwitchKey.mockReturnValueOnce(switchKey);
+				runtimeConfigService.getBoolean.mockResolvedValueOnce(true);
+				boardImportJobService.create.mockResolvedValueOnce(job);
+
+				return { job, input, switchKey };
+			};
+
+			it('should check the content of the file for the source type', async () => {
+				const { job, input } = setup();
+
+				await uc.startImport(job.userId, input, job.target);
+
+				expect(boardImportSourceService.resolveFileSource).toHaveBeenCalledWith(job.source.type, job.source.content);
+				expect(boardImportSourceService.resolveSource).not.toHaveBeenCalled();
+			});
+
+			it('should read the switch of the source', async () => {
+				const { job, input, switchKey } = setup();
+
+				await uc.startImport(job.userId, input, job.target);
+
+				expect(boardImportSourceService.getSwitchKey).toHaveBeenCalledWith(job.source.type);
+				expect(runtimeConfigService.getBoolean).toHaveBeenCalledWith(switchKey);
+			});
+
+			it('should create the job for the user, the source and the target', async () => {
+				const { job, input } = setup();
+
+				await uc.startImport(job.userId, input, job.target);
+
+				expect(boardImportJobService.create).toHaveBeenCalledWith(job.userId, job.source, job.target);
+			});
+
+			it('should return the job', async () => {
+				const { job, input } = setup();
+
+				const result = await uc.startImport(job.userId, input, job.target);
+
+				expect(result).toBe(job);
+			});
+		});
+
+		describe('when the input is an export file and the source is switched off', () => {
+			const setup = () => {
+				const { job, input } = setupFileJob();
+				config.featureBoardImportEnabled = true;
+
+				runtimeConfigService.getBoolean.mockResolvedValueOnce(false);
+
+				return { job, input };
+			};
+
+			it('should throw a source disabled exception and not create a job', async () => {
+				const { job, input } = setup();
+
+				await expect(uc.startImport(job.userId, input, job.target)).rejects.toThrow(
+					BoardImportSourceDisabledLoggableException
+				);
+
+				expect(boardImportJobService.create).not.toHaveBeenCalled();
+			});
+
+			it('should not check the content of the file', async () => {
+				const { job, input } = setup();
+
+				await expect(uc.startImport(job.userId, input, job.target)).rejects.toThrow();
+
+				expect(boardImportSourceService.resolveFileSource).not.toHaveBeenCalled();
+			});
+		});
+
+		describe.each([
+			new BoardImportSourceUnknownLoggableException(),
+			new BoardImportFileTooLargeLoggableException('file-source', 1),
+			new BoardImportFileRejectedLoggableException({
+				type: 'TEST_FILE_REJECTED',
+				title: 'Test File Rejected',
+				defaultMessage: 'The file is not an export.',
+			}),
+		])('when the check of the file throws %p', (error) => {
+			const setup = () => {
+				const { job, input } = setupFileJob();
+				config.featureBoardImportEnabled = true;
+
+				runtimeConfigService.getBoolean.mockResolvedValueOnce(true);
+				boardImportSourceService.resolveFileSource.mockImplementationOnce(() => {
+					throw error;
+				});
+
+				return { job, input };
+			};
+
+			it('should throw the same exception', async () => {
+				const { job, input } = setup();
+
+				await expect(uc.startImport(job.userId, input, job.target)).rejects.toBe(error);
+			});
+
+			it('should not create a job', async () => {
+				const { job, input } = setup();
+
+				await expect(uc.startImport(job.userId, input, job.target)).rejects.toThrow();
+
+				expect(boardImportJobService.create).not.toHaveBeenCalled();
+			});
+		});
+
 		describe('when two imports start one after the other', () => {
 			const setup = () => {
-				const job = boardImportJobFactory.build();
+				const { job, input } = setupLinkJob();
 				config.featureBoardImportEnabled = true;
 
 				boardImportSourceService.resolveSource.mockReturnValueOnce(job.source).mockReturnValueOnce(job.source);
 				runtimeConfigService.getBoolean.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
 				boardImportJobService.create.mockResolvedValueOnce(job);
 
-				return { job };
+				return { job, input };
 			};
 
 			it('should read the switch for each start', async () => {
-				const { job } = setup();
+				const { job, input } = setup();
 
-				await uc.startImport(job.userId, job.source.link, job.target);
-				await expect(uc.startImport(job.userId, job.source.link, job.target)).rejects.toThrow(
+				await uc.startImport(job.userId, input, job.target);
+				await expect(uc.startImport(job.userId, input, job.target)).rejects.toThrow(
 					BoardImportSourceDisabledLoggableException
 				);
 

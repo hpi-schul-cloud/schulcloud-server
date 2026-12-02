@@ -8,9 +8,12 @@ import {
 	type LoggerConfig,
 } from '@infra/logger';
 import { BoardImportApiInternalAppModule } from '@modules/board-import/board-import-api-internal.app.module';
-import { BoardImportApiAppModule } from '@modules/board-import/board-import-api.app.module';
+import {
+	BoardImportApiAppModule,
+	useBoardImportApiBodyParser,
+} from '@modules/board-import/board-import-api.app.module';
 import { NestFactory } from '@nestjs/core';
-import { ExpressAdapter } from '@nestjs/platform-express';
+import { ExpressAdapter, type NestExpressApplication } from '@nestjs/platform-express';
 import express from 'express';
 import { install as sourceMapInstall } from 'source-map-support';
 import { AppStartLoggable, enableOpenApiDocs } from './helpers';
@@ -21,7 +24,7 @@ async function bootstrap(): Promise<void> {
 
 	const nestExpress = express();
 	const nestExpressAdapter = new ExpressAdapter(nestExpress);
-	const nestApp = await NestFactory.create(BoardImportApiAppModule, nestExpressAdapter);
+	const nestApp = await NestFactory.create<NestExpressApplication>(BoardImportApiAppModule, nestExpressAdapter);
 	enableOpenApiDocs(nestApp, 'docs');
 
 	nestApp.useLogger(await nestApp.resolve(LegacyLogger));
@@ -31,6 +34,8 @@ async function bootstrap(): Promise<void> {
 
 	const loggerConfig = await nestApp.resolve<LoggerConfig>(LOGGER_CONFIG_TOKEN);
 	nestApp.use(createRequestLoggerMiddleware(loggerConfig));
+	// After the request logger, so that the log also contains the requests that the body parser rejects.
+	useBoardImportApiBodyParser(nestApp);
 
 	await nestApp.init();
 
