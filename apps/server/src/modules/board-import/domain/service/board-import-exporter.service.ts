@@ -344,10 +344,9 @@ export class BoardImportExporterService {
 		const toPosition = index === -1 ? undefined : index;
 		const linkElementId = await this.createElement(cardId, ContentElementType.LINK, session, toPosition);
 
-		const content = await this.linkPreviewService.buildLinkContent(linkElementId, url, session);
-		// The name of the file tells the user more than the title that a file address gives.
-		const title = file.name === '' ? content.title : file.name;
-		const data: LinkElementContentBody = { type: ContentElementType.LINK, content: { ...content, title } };
+		// No preview: its request would go to a source that can be slow, for each file that is not transferred.
+		const content = { url, title: file.name, description: '', imageUrl: '', originalImageUrl: '' };
+		const data: LinkElementContentBody = { type: ContentElementType.LINK, content };
 		await session.call((token) => this.cardClient.updateCardElement(token, linkElementId, { data }));
 
 		return true;

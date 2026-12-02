@@ -687,14 +687,12 @@ describe(BoardImportExporterService.name, () => {
 				};
 				const content = {
 					url: missingFile.url,
-					title: 'Title of the address',
+					title: missingFile.name,
 					description: '',
 					imageUrl: '',
 					originalImageUrl: '',
 				};
-				const expectedLinkParams = {
-					data: { type: ContentElementType.LINK, content: { ...content, title: missingFile.name } },
-				};
+				const expectedLinkParams = { data: { type: ContentElementType.LINK, content } };
 
 				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
 				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
@@ -704,7 +702,6 @@ describe(BoardImportExporterService.name, () => {
 				cardClient.createCardElement.mockResolvedValueOnce(
 					createMock<CardControllerCreateElement201Response>({ id: linkElementId })
 				);
-				linkPreviewService.buildLinkContent.mockResolvedValueOnce(content);
 
 				return {
 					token,
@@ -735,12 +732,12 @@ describe(BoardImportExporterService.name, () => {
 				]);
 			});
 
-			it('should set the address of the file as the link, with its preview and the file name as the title', async () => {
-				const { token, session, job, planWithFiles, missingFile, linkElementId, expectedLinkParams } = setup();
+			it('should set the address of the file as the link, with the file name as the title and no preview', async () => {
+				const { token, session, job, planWithFiles, linkElementId, expectedLinkParams } = setup();
 
 				await service.export(job, session, planWithFiles);
 
-				expect(linkPreviewService.buildLinkContent.mock.calls).toEqual([[linkElementId, missingFile.url, session]]);
+				expect(linkPreviewService.buildLinkContent).not.toHaveBeenCalled();
 				expect(cardClient.updateCardElement).toHaveBeenCalledWith(token, linkElementId, expectedLinkParams);
 			});
 
@@ -816,7 +813,7 @@ describe(BoardImportExporterService.name, () => {
 				});
 				const card = buildCard(undefined, [newId()]);
 				const linkElementId = newId();
-				const content = { url: file.url, title: 'Title', description: '', imageUrl: '', originalImageUrl: '' };
+				const content = { url: file.url, title: '', description: '', imageUrl: '', originalImageUrl: '' };
 
 				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
 				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
@@ -826,7 +823,6 @@ describe(BoardImportExporterService.name, () => {
 				cardClient.createCardElement.mockResolvedValueOnce(
 					createMock<CardControllerCreateElement201Response>({ id: linkElementId })
 				);
-				linkPreviewService.buildLinkContent.mockResolvedValueOnce(content);
 
 				return { token, session, job, planWithFile, card, linkElementId, content };
 			};
@@ -839,7 +835,7 @@ describe(BoardImportExporterService.name, () => {
 				expect(cardClient.createCardElement.mock.calls).toEqual([[token, card.id, { type: ContentElementType.LINK }]]);
 			});
 
-			it('should keep the title of the preview for a file without a name', async () => {
+			it('should set an empty title for a file without a name', async () => {
 				const { token, session, job, planWithFile, linkElementId, content } = setup();
 
 				await service.export(job, session, planWithFile);
