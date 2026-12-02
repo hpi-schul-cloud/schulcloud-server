@@ -1,4 +1,4 @@
-export { BoardImportNote, BoardImportNoteType } from './board-import-note';
+export { BoardImportFileNoteReason, BoardImportNote, BoardImportNoteType } from './board-import-note';
 export { BoardImportJobLogReason } from './board-import-job-log-reason.enum';
 export { BoardImportJobStatus } from './board-import-job-status.enum';
 export { BoardImportCheckpoint, BoardImportOpenCard } from './board-import-checkpoint';

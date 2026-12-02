@@ -6,6 +6,8 @@ Accepted (2026-11-30)
 
 [0021](0021-checkpoints-for-the-elements-of-a-card.md) replaces the consequence for a worker that stops during a card: the new attempt continues the card and transfers only the files that are not complete (2026-12-01).
 
+[0022](0022-link-to-the-source-for-a-file-that-is-not-transferred.md) replaces the decisions about the size limit, the time limit and the errors of a file: a file that is not transferred becomes a link to the file in the source (2026-12-02).
+
 ## Context
 
 A card of a source board can have files. The import must put each file into a file element of the board. The file must belong to the user, and it must go through the permission check and the virus scan of the file storage.

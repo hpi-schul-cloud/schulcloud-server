@@ -127,6 +127,12 @@ export class BoardImportJob extends DomainObject<BoardImportJobProps> {
 		return deadline;
 	}
 
+	public hasAttemptsLeft(maxAttempts: number): boolean {
+		const hasAttemptsLeft = this.props.attempts < maxAttempts;
+
+		return hasAttemptsLeft;
+	}
+
 	public isClosed(): boolean {
 		const isClosed =
 			this.props.status === BoardImportJobStatus.FINISHED || this.props.status === BoardImportJobStatus.FAILED;

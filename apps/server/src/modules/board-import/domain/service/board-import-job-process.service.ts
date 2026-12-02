@@ -121,7 +121,7 @@ export class BoardImportJobProcessService {
 	}
 
 	private hasAttemptsLeft(job: BoardImportJob): boolean {
-		const hasAttemptsLeft = job.attempts < this.config.jobMaxAttempts;
+		const hasAttemptsLeft = job.hasAttemptsLeft(this.config.jobMaxAttempts);
 
 		return hasAttemptsLeft;
 	}

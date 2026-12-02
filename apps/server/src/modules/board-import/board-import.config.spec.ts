@@ -1,5 +1,5 @@
 import { validateSync } from 'class-validator';
-import { BoardImportConfig, BoardImportSourceRequestConfig } from './board-import.config';
+import { BoardImportConfig, BoardImportFileConfig, BoardImportSourceRequestConfig } from './board-import.config';
 
 describe(BoardImportConfig.name, () => {
 	describe('jobRetentionInDays', () => {
@@ -89,6 +89,43 @@ describe(BoardImportSourceRequestConfig.name, () => {
 
 			expect(errors).toHaveLength(1);
 			expect(errors[0].constraints).toHaveProperty('max');
+		});
+	});
+});
+
+describe(BoardImportFileConfig.name, () => {
+	type Limit = 'maxSizeInBytes' | 'maxTransferDurationInMinutes';
+
+	const setup = (limit?: { property: Limit; value: number }) => {
+		const config = new BoardImportFileConfig();
+		if (limit) {
+			config[limit.property] = limit.value;
+		}
+
+		return { config };
+	};
+
+	describe('when no value is set', () => {
+		it('should be valid with the default limits', () => {
+			const { config } = setup();
+
+			const errors = validateSync(config);
+
+			expect(errors).toHaveLength(0);
+			expect(config).toEqual({ maxSizeInBytes: 2684354560, maxTransferDurationInMinutes: 10 });
+		});
+	});
+
+	describe('when a limit is not positive', () => {
+		it.each<{ property: Limit; value: number }>([
+			{ property: 'maxSizeInBytes', value: 0 },
+			{ property: 'maxTransferDurationInMinutes', value: 0 },
+		])('should be invalid for $property = $value', (limit) => {
+			const { config } = setup(limit);
+
+			const errors = validateSync(config);
+
+			expect(errors).toHaveLength(1);
 		});
 	});
 });

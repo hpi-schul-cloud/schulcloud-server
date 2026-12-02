@@ -665,7 +665,7 @@ describe(BoardImportPlannerService.name, () => {
 				});
 				const type = PlannedElementType.FILE;
 				const expectedElements = [
-					{ type, url, name: 'photo.jpg', mimeType: 'image/jpeg' },
+					{ type, url, name: 'photo.jpg', mimeType: 'image/jpeg', sizeInBytes: 1 },
 					{ type, url, name: 'two lines.pdf' },
 				];
 				const expectedNotes: BoardImportNote[] = [
@@ -680,7 +680,7 @@ describe(BoardImportPlannerService.name, () => {
 				return { board, expectedElements, expectedNotes };
 			};
 
-			it('should plan a file element with the address, the name and the type for each file that has an address', () => {
+			it('should plan a file element with the address, the name, the type and the size for each file that has an address', () => {
 				const { board, expectedElements } = setup();
 
 				const result = service.plan(board);

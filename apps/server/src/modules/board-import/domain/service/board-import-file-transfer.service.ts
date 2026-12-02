@@ -1,51 +1,87 @@
 import { JwtPayloadVo } from '@infra/auth-guard';
 import { FileRecordParentType, FilesStorageClientAdapter, StorageLocation } from '@infra/common-cartridge-clients';
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { type EntityId } from '@shared/domain/types';
 import { isAxiosError } from 'axios';
-import { type PlannedFileElement } from '../type';
+import {
+	BOARD_IMPORT_CONFIG_TOKEN,
+	BOARD_IMPORT_FILE_CONFIG_TOKEN,
+	BoardImportConfig,
+	BoardImportFileConfig,
+} from '../../board-import.config';
+import { type BoardImportJob } from '../do';
+import { BoardImportJobRejectedError, BoardImportSourceFileTooLargeError } from '../error';
+import { BoardImportFileNoteReason, BoardImportJobLogReason, type PlannedFileElement } from '../type';
 import { BoardImportSourceHttpClientService } from './board-import-source-http-client.service';
 import { type BoardImportUserSession } from './board-import-user-session';
 
-// Sends a file of the source to the file storage as a file of a board element. See ADR 0019.
+const MILLISECONDS_PER_MINUTE = 60 * 1000;
+// The source does not give the file, and a new attempt cannot change that.
+const FILE_NOT_AVAILABLE_REASONS = new Set<BoardImportJobLogReason>([
+	BoardImportJobLogReason.SOURCE_FILE_NOT_READABLE,
+	BoardImportJobLogReason.SOURCE_LINK_REJECTED,
+	BoardImportJobLogReason.SOURCE_TOO_MANY_REDIRECTS,
+]);
+
+// Sends a file of the source to the file storage as a file of a board element. See ADR 0019 and ADR 0022.
 @Injectable()
 export class BoardImportFileTransferService {
 	constructor(
 		private readonly httpClient: BoardImportSourceHttpClientService,
-		private readonly filesStorageClient: FilesStorageClientAdapter
+		private readonly filesStorageClient: FilesStorageClientAdapter,
+		@Inject(BOARD_IMPORT_CONFIG_TOKEN) private readonly config: BoardImportConfig,
+		@Inject(BOARD_IMPORT_FILE_CONFIG_TOKEN) private readonly fileConfig: BoardImportFileConfig
 	) {}
 
-	// Returns false when the file storage refuses the file for good, for example because it is too large.
-	// Rejects with BoardImportJobRejectedError when a new attempt cannot help, and with another error when it can.
+	// Resolves with undefined when the element has the file, and with a reason when the import must continue without
+	// the file. Rejects with BoardImportJobRejectedError when a new attempt cannot help, and with another error when
+	// it can.
 	public async transfer(
+		job: BoardImportJob,
 		elementId: EntityId,
 		file: PlannedFileElement,
-		sourceType: string,
 		session: BoardImportUserSession
-	): Promise<boolean> {
+	): Promise<BoardImportFileNoteReason | undefined> {
+		if (file.sizeInBytes !== undefined && file.sizeInBytes > this.fileConfig.maxSizeInBytes) {
+			return BoardImportFileNoteReason.TOO_LARGE;
+		}
+		const timeLimitInMs = this.getTimeLimitInMs(job);
+		if (timeLimitInMs <= 0) {
+			return BoardImportFileNoteReason.TIME_LIMIT;
+		}
+
+		const timeLimit = new AbortController();
+		const timer = setTimeout(() => timeLimit.abort(), timeLimitInMs);
+		const signal = AbortSignal.any([session.signal, timeLimit.signal]);
+
 		try {
 			// A stream can be read only one time, so each call loads the file from the source again.
-			await session.call((token) => this.loadAndUpload(token, elementId, file, sourceType, session.signal));
+			await session.call((token) => this.loadAndUpload(token, elementId, file, job.source.type, signal));
 		} catch (error) {
-			if (!this.isRefusedForGood(error)) {
+			// An error after the job ended must end the attempt.
+			const reason = session.signal.aborted ? undefined : this.findReason(error, job, timeLimit.signal.aborted);
+			if (reason === undefined) {
 				throw error;
 			}
 
-			return false;
+			return reason;
+		} finally {
+			clearTimeout(timer);
 		}
 
-		return true;
+		return undefined;
 	}
 
-	// Transfers the file only if the element does not have it from an attempt before. Returns the same as transfer.
+	// Transfers the file only if the element does not have it from an attempt before. Resolves and rejects in the
+	// same way as transfer.
 	// An upload that stopped can leave a file without content behind. While it exists, the file storage gives a new
 	// file with the same name another name.
 	public async transferIfMissing(
+		job: BoardImportJob,
 		elementId: EntityId,
 		file: PlannedFileElement,
-		sourceType: string,
 		session: BoardImportUserSession
-	): Promise<boolean> {
+	): Promise<BoardImportFileNoteReason | undefined> {
 		const records = await session.call((token) =>
 			this.filesStorageClient.list(
 				token,
@@ -57,16 +93,55 @@ export class BoardImportFileTransferService {
 		);
 		const hasFile = records.some((record) => record.isUploading !== true);
 		if (hasFile) {
-			return true;
+			return undefined;
 		}
 
 		for (const record of records) {
 			await session.call((token) => this.deleteFileIfExists(token, record.id));
 		}
 
-		const isTransferred = await this.transfer(elementId, file, sourceType, session);
+		const reason = await this.transfer(job, elementId, file, session);
 
-		return isTransferred;
+		return reason;
+	}
+
+	// One file has a time limit of its own, and all files of a job share a time that counts from the first start of
+	// the job. The rest of the maximum duration of the job is for the other content of the board.
+	private getTimeLimitInMs(job: BoardImportJob): number {
+		const now = new Date();
+		const jobFileTransferTimeInMs = this.config.jobFileTransferTimeInMinutes * MILLISECONDS_PER_MINUTE;
+		const remainingTimeInMs = job.getDeadline(jobFileTransferTimeInMs, now).getTime() - now.getTime();
+		const maxTransferDurationInMs = this.fileConfig.maxTransferDurationInMinutes * MILLISECONDS_PER_MINUTE;
+		const timeLimitInMs = Math.min(remainingTimeInMs, maxTransferDurationInMs);
+
+		return timeLimitInMs;
+	}
+
+	// Gives undefined for an error that must end the attempt.
+	private findReason(
+		error: unknown,
+		job: BoardImportJob,
+		isTimeLimitReached: boolean
+	): BoardImportFileNoteReason | undefined {
+		if (isTimeLimitReached) {
+			return BoardImportFileNoteReason.TIME_LIMIT;
+		}
+		if (error instanceof BoardImportSourceFileTooLargeError) {
+			return BoardImportFileNoteReason.TOO_LARGE;
+		}
+		if (error instanceof BoardImportJobRejectedError) {
+			return FILE_NOT_AVAILABLE_REASONS.has(error.reason) ? BoardImportFileNoteReason.NOT_AVAILABLE : undefined;
+		}
+		if (this.isRefusedForGood(error)) {
+			return BoardImportFileNoteReason.REFUSED;
+		}
+
+		// No later attempt can transfer the file. A 401 is not a failure of the file, see ADR 0011.
+		const isUnauthorized = isAxiosError(error) && error.response?.status === HttpStatus.UNAUTHORIZED;
+		const isLastAttempt = !job.hasAttemptsLeft(this.config.jobMaxAttempts);
+		const reason = isLastAttempt && !isUnauthorized ? BoardImportFileNoteReason.NOT_AVAILABLE : undefined;
+
+		return reason;
 	}
 
 	// The file storage can remove the record of a stopped upload itself, also between the list and this request.
@@ -106,7 +181,8 @@ export class BoardImportFileTransferService {
 		signal: AbortSignal
 	): Promise<void> {
 		const { url, name, mimeType } = file;
-		const data = await this.httpClient.requestFile({ url, sourceType, signal });
+		const { maxSizeInBytes } = this.fileConfig;
+		const data = await this.httpClient.requestFile({ url, sourceType, signal, maxSizeInBytes });
 		// An error of a stream that has no listener ends the process.
 		data.on('error', () => undefined);
 
@@ -121,11 +197,14 @@ export class BoardImportFileTransferService {
 				signal
 			);
 		} catch (error) {
-			const isStreamError = data.errored !== null;
+			const streamError = data.errored;
 			// When the file storage answered before it read the whole file, only an error of the stream ends the upload
 			// request.
 			data.destroy(new Error('Upload of the file ended'));
-			if (isStreamError) {
+			if (streamError instanceof BoardImportSourceFileTooLargeError) {
+				throw streamError;
+			}
+			if (streamError !== null) {
 				// The error of the stream is not passed on, because it can contain the URL of the file.
 				throw new Error('File of the source not loaded');
 			}

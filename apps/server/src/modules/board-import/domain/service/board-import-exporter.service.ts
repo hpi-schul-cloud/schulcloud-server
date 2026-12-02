@@ -20,6 +20,7 @@ import { type BoardImportJob } from '../do';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import {
 	type BoardImportCheckpoint,
+	type BoardImportFileNoteReason,
 	type BoardImportNote,
 	BoardImportNoteType,
 	type BoardImportOpenCard,
@@ -29,9 +30,11 @@ import {
 	type PlannedColumn,
 	type PlannedElement,
 	PlannedElementType,
+	type PlannedFileElement,
 } from '../type';
 import { BoardImportFileTransferService } from './board-import-file-transfer.service';
 import { BoardImportLinkPreviewService } from './board-import-link-preview.service';
+import { toSafeLinkUrl } from './board-import-link-url';
 import { type BoardImportUserSession } from './board-import-user-session';
 
 const CONTENT_ELEMENT_TYPES: Record<PlannedElementType, ContentElementType> = {
@@ -43,6 +46,12 @@ const CONTENT_ELEMENT_TYPES: Record<PlannedElementType, ContentElementType> = {
 
 type ElementData =
 	FileElementContentBody | LinkElementContentBody | RichTextElementContentBody | VideoConferenceElementContentBody;
+
+// An element that the card does not keep, with the data for its note.
+interface RemovedElement {
+	noteType: BoardImportNoteType;
+	reason?: BoardImportFileNoteReason;
+}
 
 const isVideoConference = (element: PlannedElement): boolean => element.type === PlannedElementType.VIDEO_CONFERENCE;
 
@@ -65,7 +74,7 @@ const CARD_COLORS: Record<PlannedCardColor, Colors> = {
 };
 
 // Creates the board of a board plan through the API of the board, and continues it from the checkpoints of the job.
-// See ADR 0015, ADR 0016, ADR 0018, ADR 0019 and ADR 0021.
+// See ADR 0015, ADR 0016, ADR 0018, ADR 0019, ADR 0021 and ADR 0022.
 @Injectable()
 export class BoardImportExporterService {
 	constructor(
@@ -220,24 +229,25 @@ export class BoardImportExporterService {
 				continue;
 			}
 
-			const isWritten = await this.writeElement(elementId, plannedElement, job.source.type, isContinued, session);
+			const removedElement = await this.writeElement(job, cardId, elementId, plannedElement, isContinued, session);
 			if (!putsFileIntoStorage(plannedElement)) {
 				continue;
 			}
 
-			const notes: BoardImportNote[] = isWritten
-				? []
-				: [
+			const notes: BoardImportNote[] = removedElement
+				? [
 						{
-							type: BoardImportNoteType.ELEMENT_LEFT_OUT,
+							type: removedElement.noteType,
 							sectionTitle: plannedColumn.title,
 							cardTitle: plannedCard.title,
 							elementType: plannedElement.type,
+							reason: removedElement.reason,
 						},
-					];
+					]
+				: [];
 			await this.boardImportJobRepo.setWrittenElements(job.id, job.attempts, columnIndex, index + 1, notes);
 			// The note is stored first. Thus a new attempt does not need the element that is deleted here.
-			if (!isWritten) {
+			if (removedElement) {
 				await session.call((token) => this.cardClient.deleteCardElement(token, elementId));
 			}
 		}
@@ -281,29 +291,36 @@ export class BoardImportExporterService {
 	private async createElement(
 		cardId: EntityId,
 		type: ContentElementType,
-		session: BoardImportUserSession
+		session: BoardImportUserSession,
+		toPosition?: number
 	): Promise<EntityId> {
-		const element = await session.call((token) => this.cardClient.createCardElement(token, cardId, { type }));
+		const element = await session.call((token) =>
+			this.cardClient.createCardElement(token, cardId, { type, toPosition })
+		);
 
 		return element.id;
 	}
 
-	// Returns false when the element must be left out.
+	// Resolves with the element when the card must not keep it.
 	private async writeElement(
+		job: BoardImportJob,
+		cardId: EntityId,
 		elementId: EntityId,
 		plannedElement: PlannedElement,
-		sourceType: string,
 		isContinued: boolean,
 		session: BoardImportUserSession
-	): Promise<boolean> {
+	): Promise<RemovedElement | undefined> {
 		// The file storage needs the element as the parent of the file, so the file comes after the element.
 		if (plannedElement.type === PlannedElementType.FILE) {
 			// A card that continues can have the file already.
-			const isTransferred = isContinued
-				? await this.fileTransferService.transferIfMissing(elementId, plannedElement, sourceType, session)
-				: await this.fileTransferService.transfer(elementId, plannedElement, sourceType, session);
-			if (!isTransferred) {
-				return false;
+			const reason = isContinued
+				? await this.fileTransferService.transferIfMissing(job, elementId, plannedElement, session)
+				: await this.fileTransferService.transfer(job, elementId, plannedElement, session);
+			if (reason !== undefined) {
+				const isReplaced = await this.addLinkToFile(cardId, elementId, plannedElement, session);
+				const noteType = isReplaced ? BoardImportNoteType.FILE_REPLACED_BY_LINK : BoardImportNoteType.ELEMENT_LEFT_OUT;
+
+				return { noteType, reason };
 			}
 		}
 
@@ -311,6 +328,34 @@ export class BoardImportExporterService {
 		if (data !== undefined) {
 			await session.call((token) => this.cardClient.updateCardElement(token, elementId, { data }));
 		}
+
+		return undefined;
+	}
+
+	// Puts a link to the file in the source at the place of the file element. See ADR 0022.
+	// Resolves with false when the board must not get the address of the file as a link.
+	private async addLinkToFile(
+		cardId: EntityId,
+		fileElementId: EntityId,
+		file: PlannedFileElement,
+		session: BoardImportUserSession
+	): Promise<boolean> {
+		const url = toSafeLinkUrl(file.url);
+		if (url === undefined) {
+			return false;
+		}
+
+		// The card can have fewer elements than the plan, so the position comes from the card.
+		const cards = await session.call((token) => this.cardClient.getAllBoardCardsByIds(token, [cardId]));
+		const index = cards.data.at(0)?.elements.findIndex((element) => element.id === fileElementId);
+		const toPosition = index === -1 ? undefined : index;
+		const linkElementId = await this.createElement(cardId, ContentElementType.LINK, session, toPosition);
+
+		const content = await this.linkPreviewService.buildLinkContent(linkElementId, url, session);
+		// The name of the file tells the user more than the title that a file address gives.
+		const title = file.name === '' ? content.title : file.name;
+		const data: LinkElementContentBody = { type: ContentElementType.LINK, content: { ...content, title } };
+		await session.call((token) => this.cardClient.updateCardElement(token, linkElementId, { data }));
 
 		return true;
 	}

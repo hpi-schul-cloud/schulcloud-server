@@ -48,6 +48,7 @@ import {
 	BoardImportJobLogReason,
 	BoardImportJobStatus,
 	type BoardImportNote,
+	BoardImportFileNoteReason,
 	BoardImportNoteType,
 	type BoardImportSource,
 	BoardImportSourceRegistryService,
@@ -824,6 +825,13 @@ describe('Board Import Controller (API)', () => {
 						cardTitle: 'Card',
 						elementType: 'not-supported',
 						elementKind: 'contact',
+					},
+					{
+						type: BoardImportNoteType.FILE_REPLACED_BY_LINK,
+						sectionTitle: 'Section',
+						cardTitle: 'Card',
+						elementType: 'file',
+						reason: BoardImportFileNoteReason.TOO_LARGE,
 					},
 				];
 				const entity = boardImportJobEntityFactory.build({

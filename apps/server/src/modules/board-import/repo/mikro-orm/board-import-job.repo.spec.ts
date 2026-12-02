@@ -8,6 +8,7 @@ import {
 	BoardImportJobRejectedError,
 	BoardImportJobStatus,
 	BoardImportJobUnreadableError,
+	BoardImportFileNoteReason,
 	type BoardImportNote,
 	BoardImportNoteType,
 	type BoardImportOpenCard,
@@ -929,6 +930,30 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 						firstCheckpoint,
 						{ ...secondCheckpoint, notes: [note], openCard: { ...openCard, writtenElements } },
 					]);
+				});
+			});
+
+			describe('when a note has the reason why a file is not transferred', () => {
+				const setup = async () => {
+					const result = await setupColumn(true);
+					const fileNote: BoardImportNote = {
+						type: BoardImportNoteType.FILE_REPLACED_BY_LINK,
+						sectionTitle: 'Section',
+						cardTitle: 'Card',
+						elementType: PlannedElementType.FILE,
+						reason: BoardImportFileNoteReason.TOO_LARGE,
+					};
+
+					return { ...result, fileNote };
+				};
+
+				it('should store the note with its reason', async () => {
+					const { id, columnIndex, fileNote } = await setup();
+
+					await repo.setWrittenElements(id, runningAttempt.attempts, columnIndex, 1, [fileNote]);
+
+					const job = await repo.findById(id);
+					expect(job?.checkpoints.at(columnIndex)?.notes).toEqual([fileNote]);
 				});
 			});
 		});

@@ -6,6 +6,7 @@ export const BOARD_IMPORT_CONFIG_TOKEN = 'BOARD_IMPORT_CONFIG_TOKEN';
 export const BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN = 'BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN';
 export const BOARD_IMPORT_SERVER_API_CONFIG_TOKEN = 'BOARD_IMPORT_SERVER_API_CONFIG_TOKEN';
 export const BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN = 'BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN';
+export const BOARD_IMPORT_FILE_CONFIG_TOKEN = 'BOARD_IMPORT_FILE_CONFIG_TOKEN';
 
 @Configuration()
 export class BoardImportPublicApiConfig {
@@ -51,6 +52,15 @@ export class BoardImportConfig {
 	@Max(MAX_TIMER_DELAY_IN_MINUTES)
 	public jobMaxDurationInMinutes = 25;
 
+	// The time for the files of a job, from its first start. Must stay below the maximum duration of a job, so that
+	// the job has time to write the rest of the board. See ADR 0022.
+	@ConfigProperty('BOARD_IMPORT_JOB_FILE_TRANSFER_TIME_IN_MINUTES')
+	@StringToNumber()
+	@IsNumber()
+	@IsPositive()
+	@Max(MAX_TIMER_DELAY_IN_MINUTES)
+	public jobFileTransferTimeInMinutes = 20;
+
 	@ConfigProperty('BOARD_IMPORT_JOB_RETRY_DELAY_IN_SECONDS')
 	@StringToNumber()
 	@IsNumber()
@@ -82,4 +92,21 @@ export class BoardImportSourceRequestConfig {
 	@IsInt()
 	@Min(0)
 	public maxRedirects = 3;
+}
+
+// The limits for one file. A file above a limit becomes a link to the file in the source. See ADR 0022.
+@Configuration()
+export class BoardImportFileConfig {
+	@ConfigProperty('BOARD_IMPORT_FILE_MAX_SIZE_IN_BYTES')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	public maxSizeInBytes = 2684354560;
+
+	@ConfigProperty('BOARD_IMPORT_FILE_MAX_TRANSFER_DURATION_IN_MINUTES')
+	@StringToNumber()
+	@IsNumber()
+	@IsPositive()
+	@Max(MAX_TIMER_DELAY_IN_MINUTES)
+	public maxTransferDurationInMinutes = 10;
 }
