@@ -4,12 +4,22 @@ import { type EntityId } from '@shared/domain/types';
 import { BaseDomainObjectRepo } from '@shared/repo/base-domain-object.repo';
 import {
 	type BoardImportJob,
+	BoardImportJobLogReason,
+	BoardImportJobRejectedError,
 	type BoardImportJobRepo,
+	type BoardImportNote,
+	type BoardPlan,
 	BoardImportJobStatus,
 	BoardImportJobUnreadableError,
 } from '../../domain';
 import { BoardImportJobEntity } from '../entity';
 import { BoardImportJobMapper } from '../mapper';
+
+interface AttemptUpdate {
+	$set?: Record<string, unknown>;
+	$unset?: Record<string, ''>;
+	$push?: Record<string, unknown>;
+}
 
 export class BoardImportJobMikroOrmRepo
 	extends BaseDomainObjectRepo<BoardImportJob, BoardImportJobEntity>
@@ -67,17 +77,17 @@ export class BoardImportJobMikroOrmRepo
 		return domainObject;
 	}
 
-	public async closeAttempt(
-		id: EntityId,
-		attempts: number,
-		status: BoardImportJobStatus.FINISHED | BoardImportJobStatus.FAILED
-	): Promise<boolean> {
-		const updatedCount = await this.em.nativeUpdate(
-			BoardImportJobEntity,
-			{ id, status: BoardImportJobStatus.RUNNING, attempts },
-			{ status, updatedAt: new Date() }
-		);
-		const isClosed = updatedCount > 0;
+	public async finishAttempt(id: EntityId, attempts: number): Promise<boolean> {
+		const isClosed = await this.closeAttempt(id, attempts, { status: BoardImportJobStatus.FINISHED });
+
+		return isClosed;
+	}
+
+	public async failAttempt(id: EntityId, attempts: number, reason: BoardImportJobLogReason): Promise<boolean> {
+		const isClosed = await this.closeAttempt(id, attempts, {
+			status: BoardImportJobStatus.FAILED,
+			failureReason: reason,
+		});
 
 		return isClosed;
 	}
@@ -104,14 +114,67 @@ export class BoardImportJobMikroOrmRepo
 		return isFailed;
 	}
 
-	public async setBoardId(id: EntityId, boardId: EntityId): Promise<void> {
-		await this.em.nativeUpdate(BoardImportJobEntity, { id }, { boardId: new ObjectId(boardId), updatedAt: new Date() });
+	public async setBoardId(id: EntityId, attempts: number, boardId: EntityId): Promise<void> {
+		await this.updateInAttempt(id, attempts, { $set: { boardId: new ObjectId(boardId) } });
 	}
 
-	public async removeBoardId(id: EntityId): Promise<void> {
-		await this.em
-			.getCollection(BoardImportJobEntity)
-			.updateOne({ _id: new ObjectId(id) }, { $unset: { boardId: '' }, $set: { updatedAt: new Date() } });
+	public async resetBoard(id: EntityId, attempts: number): Promise<void> {
+		await this.updateInAttempt(id, attempts, { $unset: { boardId: '', checkpoints: '' } });
+	}
+
+	public async setPlan(id: EntityId, attempts: number, plan: BoardPlan): Promise<void> {
+		await this.updateInAttempt(id, attempts, { $set: { plan } });
+	}
+
+	public async addColumnCheckpoint(id: EntityId, attempts: number, columnId: EntityId): Promise<void> {
+		const checkpoint = BoardImportJobMapper.mapCheckpointToEmbeddable({ columnId, cardIds: [], notes: [] });
+
+		await this.updateInAttempt(id, attempts, { $push: { checkpoints: checkpoint } });
+	}
+
+	public async addCardCheckpoint(
+		id: EntityId,
+		attempts: number,
+		columnIndex: number,
+		cardId: EntityId,
+		notes: BoardImportNote[]
+	): Promise<void> {
+		const storedNotes = BoardImportJobMapper.mapNotesToEmbeddables(notes);
+
+		await this.updateInAttempt(id, attempts, {
+			$push: {
+				[`checkpoints.${columnIndex}.cardIds`]: new ObjectId(cardId),
+				[`checkpoints.${columnIndex}.notes`]: { $each: storedNotes },
+			},
+		});
+	}
+
+	private async updateInAttempt(id: EntityId, attempts: number, update: AttemptUpdate): Promise<void> {
+		const result = await this.em.getCollection(BoardImportJobEntity).updateOne(
+			{ _id: new ObjectId(id), status: BoardImportJobStatus.RUNNING, attempts },
+			{ ...update, $set: { ...update.$set, updatedAt: new Date() } },
+			// Without this option, the driver stores the fields that a note does not have as null.
+			{ ignoreUndefined: true }
+		);
+
+		if (result.matchedCount === 0) {
+			throw new BoardImportJobRejectedError(BoardImportJobLogReason.OUTDATED_ATTEMPT);
+		}
+	}
+
+	private async closeAttempt(
+		id: EntityId,
+		attempts: number,
+		endState: Pick<EntityData<BoardImportJobEntity>, 'status' | 'failureReason'>
+	): Promise<boolean> {
+		const updatedCount = await this.em.nativeUpdate(
+			BoardImportJobEntity,
+			{ id, status: BoardImportJobStatus.RUNNING, attempts },
+			{ ...endState, updatedAt: new Date() }
+		);
+		const isClosed = updatedCount > 0;
+
+		return isClosed;
 	}
 
 	private mapEntityToDO(entity: BoardImportJobEntity): BoardImportJob {

@@ -11,7 +11,7 @@ export class BoardImportUserSession {
 
 	constructor(
 		private readonly job: BoardImportJob,
-		private readonly signal: AbortSignal,
+		public readonly signal: AbortSignal,
 		private readonly boardImportTokenService: BoardImportTokenService
 	) {}
 

@@ -13,5 +13,8 @@ export enum BoardImportJobLogReason {
 	SOURCE_NOT_READABLE = 'source-not-readable',
 	SOURCE_RESPONSE_TOO_LARGE = 'source-response-too-large',
 	SOURCE_TOO_MANY_REDIRECTS = 'source-too-many-redirects',
+	SOURCE_FILE_NOT_READABLE = 'source-file-not-readable',
 	SOURCE_UNKNOWN = 'source-unknown',
+	SOURCE_BOARD_TYPE_NOT_SUPPORTED = 'source-board-type-not-supported',
+	PLAN_VERSION_NOT_SUPPORTED = 'plan-version-not-supported',
 }

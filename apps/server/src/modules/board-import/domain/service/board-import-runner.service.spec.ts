@@ -1,11 +1,12 @@
 import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { boardImportJobFactory } from '../../testing';
-import { BoardImportPlaceholderBoardService } from './board-import-placeholder-board.service';
+import { boardImportJobFactory, boardPlanFactory, intermediateBoardFactory } from '../../testing';
 import { BoardImportJobRejectedError } from '../error';
-import { BoardImportJobLogReason } from '../type';
+import { BOARD_PLAN_VERSION, BoardImportJobLogReason, BoardImportNoteType } from '../type';
+import { BoardImportExporterService } from './board-import-exporter.service';
+import { BoardImportPlannerService } from './board-import-planner.service';
 import { BoardImportRunnerService } from './board-import-runner.service';
-import { type BoardImportSourceReader } from '../interface';
+import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo, type BoardImportSourceReader } from '../interface';
 import { BoardImportSourceReaderRegistryService } from './board-import-source-reader-registry.service';
 import { BoardImportTokenService } from './board-import-token.service';
 
@@ -13,7 +14,9 @@ describe(BoardImportRunnerService.name, () => {
 	let module: TestingModule;
 	let service: BoardImportRunnerService;
 	let tokenService: DeepMocked<BoardImportTokenService>;
-	let placeholderBoardService: DeepMocked<BoardImportPlaceholderBoardService>;
+	let repo: DeepMocked<BoardImportJobRepo>;
+	let plannerService: DeepMocked<BoardImportPlannerService>;
+	let exporterService: DeepMocked<BoardImportExporterService>;
 	let readerRegistry: DeepMocked<BoardImportSourceReaderRegistryService>;
 
 	beforeAll(async () => {
@@ -21,10 +24,9 @@ describe(BoardImportRunnerService.name, () => {
 			providers: [
 				BoardImportRunnerService,
 				{ provide: BoardImportTokenService, useValue: createMock<BoardImportTokenService>() },
-				{
-					provide: BoardImportPlaceholderBoardService,
-					useValue: createMock<BoardImportPlaceholderBoardService>(),
-				},
+				{ provide: BOARD_IMPORT_JOB_REPO, useValue: createMock<BoardImportJobRepo>() },
+				{ provide: BoardImportPlannerService, useValue: createMock<BoardImportPlannerService>() },
+				{ provide: BoardImportExporterService, useValue: createMock<BoardImportExporterService>() },
 				{
 					provide: BoardImportSourceReaderRegistryService,
 					useValue: createMock<BoardImportSourceReaderRegistryService>(),
@@ -34,7 +36,9 @@ describe(BoardImportRunnerService.name, () => {
 
 		service = module.get(BoardImportRunnerService);
 		tokenService = module.get(BoardImportTokenService);
-		placeholderBoardService = module.get(BoardImportPlaceholderBoardService);
+		repo = module.get(BOARD_IMPORT_JOB_REPO);
+		plannerService = module.get(BoardImportPlannerService);
+		exporterService = module.get(BoardImportExporterService);
 		readerRegistry = module.get(BoardImportSourceReaderRegistryService);
 	});
 
@@ -51,47 +55,64 @@ describe(BoardImportRunnerService.name, () => {
 			const job = boardImportJobFactory.build();
 			const { signal } = new AbortController();
 			const token = 'token';
-			const sourceResponse = '{"data":{"board":{}}}';
+			const board = intermediateBoardFactory.build();
+
+			const plan = boardPlanFactory.build({
+				title: board.title,
+				notes: [{ type: BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT }],
+			});
 
 			const reader = createMock<BoardImportSourceReader>();
 
 			tokenService.createToken.mockResolvedValueOnce(token);
 			readerRegistry.findByType.mockReturnValueOnce(reader);
-			reader.readBoard.mockResolvedValueOnce(sourceResponse);
+			reader.readBoard.mockResolvedValueOnce(board);
+			plannerService.plan.mockReturnValueOnce(plan);
 
-			return { job, signal, token, sourceResponse, reader };
+			return { job, signal, token, board, plan, reader };
 		};
 
-		describe('when the board is written', () => {
+		describe('when the board is created', () => {
 			const setup = () => {
-				const { job, signal, token, sourceResponse, reader } = setupRun();
+				const { job, signal, token, board, plan, reader } = setupRun();
 
-				placeholderBoardService.write.mockImplementationOnce(async (_job, session) => {
+				exporterService.export.mockImplementationOnce(async (_job, session) => {
 					await session.call(() => Promise.resolve());
 				});
 
-				return { job, signal, token, sourceResponse, reader };
+				return { job, signal, token, board, plan, reader };
 			};
 
-			it('should write the board of the job with a token for the job', async () => {
-				const { job, signal } = setup();
+			it('should create the board of the plan with a token for the job', async () => {
+				const { job, signal, plan } = setup();
 
 				await service.run(job, signal);
 
-				expect(placeholderBoardService.write).toHaveBeenCalledWith(job, expect.anything(), expect.anything());
+				expect(exporterService.export).toHaveBeenCalledWith(job, expect.anything(), plan);
 				expect(tokenService.createToken).toHaveBeenCalledWith(job);
 			});
 
-			it('should read the source before it writes the board with the answer of the source', async () => {
-				const { job, signal, sourceResponse, reader } = setup();
+			it('should read the source and plan the board before it creates the board', async () => {
+				const { job, signal, board, reader } = setup();
 
 				await service.run(job, signal);
 
 				expect(readerRegistry.findByType).toHaveBeenCalledWith(job.source.type);
 				expect(reader.readBoard).toHaveBeenCalledWith(job, signal);
-				expect(placeholderBoardService.write).toHaveBeenCalledWith(job, expect.anything(), sourceResponse);
+				expect(plannerService.plan).toHaveBeenCalledWith(board);
 				expect(reader.readBoard.mock.invocationCallOrder[0]).toBeLessThan(
-					placeholderBoardService.write.mock.invocationCallOrder[0]
+					exporterService.export.mock.invocationCallOrder[0]
+				);
+			});
+
+			it('should store the plan in the job before it creates the board', async () => {
+				const { job, signal, plan } = setup();
+
+				await service.run(job, signal);
+
+				expect(repo.setPlan).toHaveBeenCalledWith(job.id, job.attempts, plan);
+				expect(repo.setPlan.mock.invocationCallOrder[0]).toBeLessThan(
+					exporterService.export.mock.invocationCallOrder[0]
 				);
 			});
 
@@ -104,12 +125,69 @@ describe(BoardImportRunnerService.name, () => {
 			});
 		});
 
+		describe('when the job has a plan from an attempt before', () => {
+			const setup = () => {
+				const plan = boardPlanFactory.build();
+				const job = boardImportJobFactory.build({ plan });
+				const { signal } = new AbortController();
+
+				return { job, signal, plan };
+			};
+
+			it('should create the board of the stored plan', async () => {
+				const { job, signal, plan } = setup();
+
+				await service.run(job, signal);
+
+				expect(exporterService.export).toHaveBeenCalledWith(job, expect.anything(), plan);
+			});
+
+			it('should not read the source and not plan the board again', async () => {
+				const { job, signal } = setup();
+
+				await service.run(job, signal);
+
+				expect(readerRegistry.findByType).not.toHaveBeenCalled();
+				expect(plannerService.plan).not.toHaveBeenCalled();
+				expect(repo.setPlan).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the stored plan of the job has another version', () => {
+			const setup = () => {
+				const plan = boardPlanFactory.build({ version: BOARD_PLAN_VERSION + 1 });
+				const job = boardImportJobFactory.build({ plan });
+				const { signal } = new AbortController();
+				const reason = BoardImportJobLogReason.PLAN_VERSION_NOT_SUPPORTED;
+
+				return { job, signal, reason };
+			};
+
+			it('should reject the job with the reason that the version is not supported', async () => {
+				const { job, signal, reason } = setup();
+
+				const error: unknown = await service.run(job, signal).catch((e: unknown) => e);
+
+				expect(error).toBeInstanceOf(BoardImportJobRejectedError);
+				expect(error).toMatchObject({ reason });
+			});
+
+			it('should create no board and not read the source', async () => {
+				const { job, signal } = setup();
+
+				await service.run(job, signal).catch(() => undefined);
+
+				expect(exporterService.export).not.toHaveBeenCalled();
+				expect(readerRegistry.findByType).not.toHaveBeenCalled();
+			});
+		});
+
 		describe('when a request fails', () => {
 			const setup = () => {
 				const { job, signal, token } = setupRun();
 				const error = new Error('request failed');
 
-				placeholderBoardService.write.mockImplementationOnce(async (_job, session) => {
+				exporterService.export.mockImplementationOnce(async (_job, session) => {
 					await session.call(() => Promise.reject(error));
 				});
 
@@ -144,12 +222,12 @@ describe(BoardImportRunnerService.name, () => {
 				await expect(service.run(job, signal)).rejects.toBe(error);
 			});
 
-			it('should write no board and create no token', async () => {
+			it('should create no board and create no token', async () => {
 				const { job, signal } = setup();
 
 				await service.run(job, signal).catch(() => undefined);
 
-				expect(placeholderBoardService.write).not.toHaveBeenCalled();
+				expect(exporterService.export).not.toHaveBeenCalled();
 				expect(tokenService.createToken).not.toHaveBeenCalled();
 			});
 		});
@@ -167,12 +245,39 @@ describe(BoardImportRunnerService.name, () => {
 				return { job, signal, error };
 			};
 
-			it('should pass the error and write no board', async () => {
+			it('should pass the error and create no board', async () => {
 				const { job, signal, error } = setup();
 
 				await expect(service.run(job, signal)).rejects.toBe(error);
 
-				expect(placeholderBoardService.write).not.toHaveBeenCalled();
+				expect(exporterService.export).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the run is aborted during the read of the source', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build();
+				const controller = new AbortController();
+				const reason = new Error('maximum duration reached');
+				const reader = createMock<BoardImportSourceReader>();
+
+				readerRegistry.findByType.mockReturnValueOnce(reader);
+				reader.readBoard.mockImplementationOnce(() => {
+					controller.abort(reason);
+
+					return Promise.resolve(intermediateBoardFactory.build());
+				});
+
+				return { job, signal: controller.signal, reason };
+			};
+
+			it('should pass the reason, store no plan and create no board', async () => {
+				const { job, signal, reason } = setup();
+
+				await expect(service.run(job, signal)).rejects.toBe(reason);
+
+				expect(repo.setPlan).not.toHaveBeenCalled();
+				expect(exporterService.export).not.toHaveBeenCalled();
 			});
 		});
 
@@ -187,14 +292,14 @@ describe(BoardImportRunnerService.name, () => {
 				return { job, signal, reason };
 			};
 
-			it('should reject the job with the reason that the source is unknown and write no board', async () => {
+			it('should reject the job with the reason that the source is unknown and create no board', async () => {
 				const { job, signal, reason } = setup();
 
 				const error: unknown = await service.run(job, signal).catch((e: unknown) => e);
 
 				expect(error).toBeInstanceOf(BoardImportJobRejectedError);
 				expect(error).toMatchObject({ reason });
-				expect(placeholderBoardService.write).not.toHaveBeenCalled();
+				expect(exporterService.export).not.toHaveBeenCalled();
 				expect(tokenService.createToken).not.toHaveBeenCalled();
 			});
 		});
