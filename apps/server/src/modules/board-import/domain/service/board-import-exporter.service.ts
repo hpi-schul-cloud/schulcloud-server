@@ -4,6 +4,7 @@ import {
 	type BoardResponse,
 	BoardsClientAdapter,
 	CardClientAdapter,
+	type CardResponseElementsInner,
 	Colors,
 	ColumnClientAdapter,
 	ContentElementType,
@@ -20,6 +21,7 @@ import { type BoardImportJob } from '../do';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import {
 	type BoardImportCheckpoint,
+	BoardImportFileTransferFailure,
 	type BoardImportNote,
 	BoardImportNoteType,
 	type BoardImportOpenCard,
@@ -222,7 +224,7 @@ export class BoardImportExporterService {
 				continue;
 			}
 
-			const noteType = await this.writeElement(job, cardId, elementId, plannedElement, isContinued, session);
+			const noteType = await this.writeElement(job, openCard, elementId, plannedElement, isContinued, session);
 			if (!putsFileIntoStorage(plannedElement)) {
 				continue;
 			}
@@ -296,7 +298,7 @@ export class BoardImportExporterService {
 	// Resolves with the type of the note when the card must not keep the element.
 	private async writeElement(
 		job: BoardImportJob,
-		cardId: EntityId,
+		openCard: BoardImportOpenCard,
 		elementId: EntityId,
 		plannedElement: PlannedElement,
 		isContinued: boolean,
@@ -309,9 +311,15 @@ export class BoardImportExporterService {
 				? await this.fileTransferService.transferIfMissing(job, elementId, plannedElement, session)
 				: await this.fileTransferService.transfer(job, elementId, plannedElement, session);
 			if (transferFailure !== undefined) {
-				const isReplaced = await this.addLinkToFile(cardId, elementId, plannedElement, session);
-				const noteType = isReplaced ? BoardImportNoteType.FILE_REPLACED_BY_LINK : BoardImportNoteType.ELEMENT_LEFT_OUT;
-				this.logger.warning('Board import file not transferred', { jobId: job.id, transferFailure, isReplaced });
+				this.logger.warning('Board import file not transferred', { jobId: job.id, transferFailure });
+				const noteType = await this.replaceFileByLink(
+					openCard,
+					elementId,
+					plannedElement,
+					transferFailure,
+					isContinued,
+					session
+				);
 
 				return noteType;
 			}
@@ -326,30 +334,49 @@ export class BoardImportExporterService {
 	}
 
 	// Puts a link to the file in the source at the place of the file element. See ADR 0022.
-	// Resolves with false when the board must not get the address of the file as a link.
-	private async addLinkToFile(
-		cardId: EntityId,
+	// The address of a file that the source did not give is broken, so that file gets no link.
+	private async replaceFileByLink(
+		openCard: BoardImportOpenCard,
 		fileElementId: EntityId,
 		file: PlannedFileElement,
+		transferFailure: BoardImportFileTransferFailure,
+		isContinued: boolean,
 		session: BoardImportUserSession
-	): Promise<boolean> {
-		const url = toSafeLinkUrl(file.url);
+	): Promise<BoardImportNoteType> {
+		const url = transferFailure === BoardImportFileTransferFailure.NOT_AVAILABLE ? undefined : toSafeLinkUrl(file.url);
 		if (url === undefined) {
-			return false;
+			return BoardImportNoteType.ELEMENT_LEFT_OUT;
 		}
 
+		const { cardId } = openCard;
 		// The card can have fewer elements than the plan, so the position comes from the card.
 		const cards = await session.call((token) => this.cardClient.getAllBoardCardsByIds(token, [cardId]));
-		const index = cards.data.at(0)?.elements.findIndex((element) => element.id === fileElementId);
+		const elements = cards.data.at(0)?.elements ?? [];
+		const index = elements.findIndex((element) => element.id === fileElementId);
 		const toPosition = index === -1 ? undefined : index;
-		const linkElementId = await this.createElement(cardId, ContentElementType.LINK, session, toPosition);
+		const linkFromBefore = isContinued && index > 0 ? elements.at(index - 1) : undefined;
+		const linkElementId =
+			linkFromBefore !== undefined && this.isLinkForFile(linkFromBefore, openCard, url)
+				? linkFromBefore.id
+				: await this.createElement(cardId, ContentElementType.LINK, session, toPosition);
 
 		// No preview: its request would go to a source that can be slow, for each file that is not transferred.
 		const content = { url, title: file.name, description: '', imageUrl: '', originalImageUrl: '' };
 		const data: LinkElementContentBody = { type: ContentElementType.LINK, content };
 		await session.call((token) => this.cardClient.updateCardElement(token, linkElementId, { data }));
 
-		return true;
+		return BoardImportNoteType.FILE_REPLACED_BY_LINK;
+	}
+
+	// An attempt before can stop after it created the link and before it stored the note. The link is not in the plan
+	// and is empty or has the address of the file.
+	private isLinkForFile(element: CardResponseElementsInner, openCard: BoardImportOpenCard, url: string): boolean {
+		const linkUrl =
+			element.type === ContentElementType.LINK && 'url' in element.content ? element.content.url : undefined;
+		const isLinkForFile =
+			linkUrl !== undefined && (linkUrl === '' || linkUrl === url) && !openCard.elementIds.includes(element.id);
+
+		return isLinkForFile;
 	}
 
 	private async buildElementData(

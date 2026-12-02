@@ -6,6 +6,7 @@ import {
 	FilesStorageClientAdapter,
 	StorageLocation,
 } from '@infra/common-cartridge-clients';
+import { Logger } from '@infra/logger';
 import { ObjectId } from '@mikro-orm/mongodb';
 import { HttpStatus } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -35,6 +36,7 @@ describe(BoardImportFileTransferService.name, () => {
 	let service: BoardImportFileTransferService;
 	let httpClient: DeepMocked<BoardImportSourceHttpClientService>;
 	let filesStorageClient: DeepMocked<FilesStorageClientAdapter>;
+	let logger: DeepMocked<Logger>;
 	const config = new BoardImportConfig();
 	const fileConfig = new BoardImportFileConfig();
 	const MILLISECONDS_PER_MINUTE = 60 * 1000;
@@ -47,12 +49,14 @@ describe(BoardImportFileTransferService.name, () => {
 				{ provide: FilesStorageClientAdapter, useValue: createMock<FilesStorageClientAdapter>() },
 				{ provide: BOARD_IMPORT_CONFIG_TOKEN, useValue: config },
 				{ provide: BOARD_IMPORT_FILE_CONFIG_TOKEN, useValue: fileConfig },
+				{ provide: Logger, useValue: createMock<Logger>() },
 			],
 		}).compile();
 
 		service = module.get(BoardImportFileTransferService);
 		httpClient = module.get(BoardImportSourceHttpClientService);
 		filesStorageClient = module.get(FilesStorageClientAdapter);
+		logger = module.get(Logger);
 	});
 
 	afterAll(async () => {
@@ -468,6 +472,45 @@ describe(BoardImportFileTransferService.name, () => {
 				const result = await service.transfer(job, elementId, file, session);
 
 				expect(result).toBe(BoardImportFileTransferFailure.NOT_AVAILABLE);
+			});
+
+			it('should log the kind of the error without its message', async () => {
+				const { session, elementId, file, job } = setup();
+
+				await service.transfer(job, elementId, file, session);
+
+				expect(logger.warning).toHaveBeenCalledWith('Board import file transfer failed in the last attempt', {
+					jobId: job.id,
+					errorName: 'Error',
+					status: undefined,
+					code: undefined,
+				});
+			});
+		});
+
+		describe('when the file storage is not available in the last permitted attempt', () => {
+			const setup = () => {
+				const result = setupTransfer({ attempts: config.jobMaxAttempts });
+				const status = HttpStatus.SERVICE_UNAVAILABLE;
+				const error = axiosErrorFactory.build({ response: axiosResponseFactory.build({ status }) });
+				httpClient.requestFile.mockResolvedValueOnce(result.data);
+				filesStorageClient.uploadStream.mockRejectedValueOnce(error);
+
+				return { ...result, error, status };
+			};
+
+			it('should log the status and the code of the error', async () => {
+				const { session, elementId, file, job, error, status } = setup();
+
+				const result = await service.transfer(job, elementId, file, session);
+
+				expect(result).toBe(BoardImportFileTransferFailure.NOT_AVAILABLE);
+				expect(logger.warning).toHaveBeenCalledWith('Board import file transfer failed in the last attempt', {
+					jobId: job.id,
+					errorName: error.name,
+					status,
+					code: error.code,
+				});
 			});
 		});
 

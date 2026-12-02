@@ -1,5 +1,6 @@
 import { JwtPayloadVo } from '@infra/auth-guard';
 import { FileRecordParentType, FilesStorageClientAdapter, StorageLocation } from '@infra/common-cartridge-clients';
+import { Logger } from '@infra/logger';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { type EntityId } from '@shared/domain/types';
 import { isAxiosError } from 'axios';
@@ -30,7 +31,8 @@ export class BoardImportFileTransferService {
 		private readonly httpClient: BoardImportSourceHttpClientService,
 		private readonly filesStorageClient: FilesStorageClientAdapter,
 		@Inject(BOARD_IMPORT_CONFIG_TOKEN) private readonly config: BoardImportConfig,
-		@Inject(BOARD_IMPORT_FILE_CONFIG_TOKEN) private readonly fileConfig: BoardImportFileConfig
+		@Inject(BOARD_IMPORT_FILE_CONFIG_TOKEN) private readonly fileConfig: BoardImportFileConfig,
+		private readonly logger: Logger
 	) {}
 
 	// Resolves with undefined when the element has the file, and with the failure when the import must continue without
@@ -145,7 +147,18 @@ export class BoardImportFileTransferService {
 		// No later attempt can transfer the file. A 401 is not a failure of the file, see ADR 0011.
 		const isUnauthorized = isAxiosError(error) && error.response?.status === HttpStatus.UNAUTHORIZED;
 		const isLastAttempt = !job.hasAttemptsLeft(this.config.jobMaxAttempts);
-		const transferFailure = isLastAttempt && !isUnauthorized ? BoardImportFileTransferFailure.NOT_AVAILABLE : undefined;
+		if (!isLastAttempt || isUnauthorized) {
+			return undefined;
+		}
+
+		// The message of the error is not logged, because it can contain the URL of the file.
+		this.logger.warning('Board import file transfer failed in the last attempt', {
+			jobId: job.id,
+			errorName: error instanceof Error || isAxiosError(error) ? error.name : typeof error,
+			status: isAxiosError(error) ? error.response?.status : undefined,
+			code: isAxiosError(error) ? error.code : undefined,
+		});
+		const transferFailure = BoardImportFileTransferFailure.NOT_AVAILABLE;
 
 		return transferFailure;
 	}
