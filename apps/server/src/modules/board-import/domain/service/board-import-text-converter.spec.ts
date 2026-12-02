@@ -62,6 +62,11 @@ describe(convertBoardImportText.name, () => {
 				'<ul><li><strong>a</strong></li><li><strong>b</strong></li></ul>',
 			],
 			[
+				'a format of a list with a nested list next to the items',
+				'<ul style="font-weight:bold"><li>a</li><ul><li>b</li></ul></ul>',
+				'<ul><li><strong>a</strong></li><ul><li><strong>b</strong></li></ul></ul>',
+			],
+			[
 				'a format of a table and of a row',
 				'<table style="color:#af1b1b"><tr style="font-style:italic"><td>a</td><th>b</th></tr></table>',
 				'<figure class="table"><table><tbody><tr><td><i><span style="color:#af1b1b">a</span></i></td>' +
@@ -201,6 +206,11 @@ describe(convertBoardImportText.name, () => {
 			['a quotation', '<p><q>a</q></p>', '<p>a</p>'],
 			['the start of a numbered list', '<ol start="3"><li>a</li></ol>', '<ol><li>a</li></ol>'],
 			['a reversed numbered list', '<ol reversed><li>a</li></ol>', '<ol><li>a</li></ol>'],
+			[
+				'a format of a list with text next to the items',
+				'<ul style="font-weight:bold">a<li>b</li></ul>',
+				'<ul>a<li><strong>b</strong></li></ul>',
+			],
 			[
 				'a cell over two columns',
 				'<table><tr><td colspan="2">a</td></tr></table>',

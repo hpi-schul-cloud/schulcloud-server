@@ -6,7 +6,7 @@ import { toSafeLinkUrl } from './board-import-link-url';
 import { type EditorColor, toEditorBackgroundColor, toEditorTextColor } from './board-import-text-color';
 
 export interface ConvertedText {
-	// Empty when the source has no text.
+	// Empty when the source has no text, table or horizontal line.
 	html: string;
 	hasLostFormatting: boolean;
 }
@@ -398,11 +398,12 @@ class TextPreparation {
 	}
 
 	// The items or cells of a list or of a part of a table. Undefined for other elements.
+	// Google Docs and Word put a nested list directly into its parent list, so it counts as an item.
 	private findCells(block: SourceElement): SourceElement[] | undefined {
 		const selection = this.document(block);
 		let cells: ReturnType<CheerioAPI> | undefined;
 		if (LISTS.has(block.name)) {
-			cells = selection.children('li');
+			cells = selection.children(['li', ...LISTS].join(','));
 		} else if (block.name === 'table') {
 			cells = selection.children(TABLE_SECTIONS.join(',')).children('tr').children('td, th');
 		} else if (TABLE_SECTIONS.includes(block.name)) {
@@ -419,6 +420,10 @@ class TextPreparation {
 	private wrapBlockContent(block: SourceElement, wrapper: string): void {
 		const cells = this.findCells(block);
 		if (cells !== undefined) {
+			if (LISTS.has(block.name)) {
+				const cellNodes: SourceNode[] = cells;
+				this.hasLostFormatting ||= block.children.some((child) => hasContent(child) && !cellNodes.includes(child));
+			}
 			for (const cell of cells) {
 				this.wrapBlockContent(cell, wrapper);
 			}
