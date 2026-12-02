@@ -4,13 +4,18 @@ export enum EdumapsExportError {
 	MAP_TITLE_MISSING = 'map-title-missing',
 }
 
+export type EdumapsObject = Record<string, unknown>;
+
 export interface EdumapsExport {
 	title: string;
+	mapdata: EdumapsObject;
+	// The columns of the map. Entries that are not objects are left out.
+	paths: EdumapsObject[];
 }
 
 const SUPPORTED_FORMAT_VERSION = 2;
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
+const isEdumapsObject = (value: unknown): value is EdumapsObject =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const parseJson = (content: string): { value: unknown } | undefined => {
@@ -23,7 +28,10 @@ const parseJson = (content: string): { value: unknown } | undefined => {
 	}
 };
 
-// Reads only the fields that the import uses. Other fields of the export are not checked.
+export const toEdumapsObjects = (value: unknown): EdumapsObject[] =>
+	Array.isArray(value) ? value.filter(isEdumapsObject) : [];
+
+// Checks only the format version and the title. Other fields of the export are not checked.
 export const parseEdumapsExport = (content: string): EdumapsExport | EdumapsExportError => {
 	const parsed = parseJson(content);
 	if (!parsed) {
@@ -31,19 +39,20 @@ export const parseEdumapsExport = (content: string): EdumapsExport | EdumapsExpo
 	}
 
 	const json = parsed.value;
-	if (!isObject(json)) {
+	if (!isEdumapsObject(json)) {
 		return EdumapsExportError.FORMAT_VERSION_NOT_SUPPORTED;
 	}
 	if (json.formatversion !== SUPPORTED_FORMAT_VERSION) {
 		return EdumapsExportError.FORMAT_VERSION_NOT_SUPPORTED;
 	}
 
-	const title = isObject(json.mapdata) ? json.mapdata.title : undefined;
+	const mapdata = isEdumapsObject(json.mapdata) ? json.mapdata : {};
+	const { title } = mapdata;
 	if (typeof title !== 'string' || title.trim() === '') {
 		return EdumapsExportError.MAP_TITLE_MISSING;
 	}
 
-	const edumapsExport: EdumapsExport = { title };
+	const edumapsExport: EdumapsExport = { title, mapdata, paths: toEdumapsObjects(json.paths) };
 
 	return edumapsExport;
 };

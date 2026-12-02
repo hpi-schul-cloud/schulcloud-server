@@ -54,6 +54,7 @@ import {
 	PlannedElementType,
 } from '../../domain';
 import { BoardImportSourceReaderRegistryService } from '../../domain/service/board-import-source-reader-registry.service';
+import { PlannedCardColor } from '../../domain/type';
 import { BoardImportRunnerService } from '../../domain/service/board-import-runner.service';
 import { BoardImportSourceHttpClientService } from '../../domain/service/board-import-source-http-client.service';
 import { BoardImportJobEntity } from '../../repo/entity';
@@ -441,6 +442,13 @@ describe('Board Import Controller (API)', () => {
 				content: '{"formatversion":2,"mapdata":{"tags":"secret tags"}}',
 				status: 400,
 				type: 'BOARD_IMPORT_EDUMAPS_MAP_TITLE_MISSING',
+			},
+			{
+				name: 'is the export of a map that is not a pinboard',
+				sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
+				content: '{"formatversion":2,"mapdata":{"title":"Map","mapformat":"1"}}',
+				status: 400,
+				type: 'BOARD_IMPORT_EDUMAPS_MAP_TYPE_NOT_SUPPORTED',
 			},
 			{
 				name: 'has the type of a source that accepts only links',
@@ -1414,13 +1422,39 @@ describe('Board Import Worker (import as the user)', () => {
 
 			const boardId = new ObjectId().toHexString();
 			boardsClient.createBoard.mockResolvedValueOnce({ id: boardId });
+			boardsClient.createBoardColumn.mockImplementation(() =>
+				Promise.resolve(createMock<ColumnResponse>({ id: new ObjectId().toHexString(), title: '', cards: [] }))
+			);
+			columnClient.createCard.mockImplementation((_token, _columnId, params) => {
+				const elements = (params.requiredEmptyElements ?? []).map((type) =>
+					createMock<CardResponse['elements'][number]>({ id: new ObjectId().toHexString(), type })
+				);
+				const card = createMock<CardResponse>({ id: new ObjectId().toHexString(), title: undefined, elements });
+
+				return Promise.resolve(card);
+			});
 			const expectedBoardTitle = 'Testboard';
 			const expectedTarget = { parentId: entity.targetId.toHexString(), parentType: entity.targetType };
+			const expectedColumnTitles = ['💡 Basics', '🎬 More colors and files', '✍️ More things', 'Unsupported stuff'];
+			const expectedCardCount = 13;
+			const expectedText = '<p>Comments, likes and evaluations</p>';
+			const expectedCardColor = PlannedCardColor.GREEN;
+			const expectedColumnColor = PlannedCardColor.DEEP_ORANGE;
 
-			return { id: entity.id, boardId, expectedBoardTitle, expectedTarget };
+			return {
+				id: entity.id,
+				boardId,
+				expectedBoardTitle,
+				expectedTarget,
+				expectedColumnTitles,
+				expectedCardCount,
+				expectedText,
+				expectedCardColor,
+				expectedColumnColor,
+			};
 		};
 
-		it('should finish the job with a board that has the title of the map and no columns', async () => {
+		it('should finish the job with a board that has the title of the map', async () => {
 			const { id, boardId, expectedBoardTitle, expectedTarget } = await setup();
 
 			await publishJob(amqpConnection, id);
@@ -1431,7 +1465,35 @@ describe('Board Import Worker (import as the user)', () => {
 				expect.anything(),
 				expect.objectContaining({ title: expectedBoardTitle, ...expectedTarget })
 			);
-			expect(boardsClient.createBoardColumn).not.toHaveBeenCalled();
+		});
+
+		it('should create one column for each column of the map and one card with its text for each box', async () => {
+			const { id, expectedColumnTitles, expectedCardCount, expectedText } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			expect(columnClient.updateBoardColumnTitle.mock.calls.map((call) => call[2].title)).toEqual(expectedColumnTitles);
+			expect(columnClient.createCard).toHaveBeenCalledTimes(expectedCardCount);
+			expect(cardClient.updateCardElement).toHaveBeenCalledTimes(expectedCardCount);
+			expect(cardClient.updateCardElement).toHaveBeenCalledWith(
+				expect.anything(),
+				expect.anything(),
+				expect.objectContaining({
+					data: expect.objectContaining({ content: expect.objectContaining({ text: expectedText }) }),
+				})
+			);
+		});
+
+		it('should plan the card colour of the box with a colour and the colour of its column for the others', async () => {
+			const { id, expectedCardColor, expectedColumnColor } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			const finishedJob = await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			const [cardWithColor, cardWithoutColor] = finishedJob.plan?.columns[1].cards ?? [];
+			expect(cardWithColor.color).toEqual(expectedCardColor);
+			expect(cardWithoutColor.color).toEqual(expectedColumnColor);
 		});
 
 		it('should send no request to the source', async () => {
