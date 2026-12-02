@@ -210,6 +210,35 @@ describe(BoardImportPadletReaderService.name, () => {
 			});
 		});
 
+		describe.each([
+			{
+				name: 'has another host and API version',
+				pagePostsUrl: 'https://api.padlet.com/api/12/wishes',
+				expectedSectionsUrl: 'https://api.padlet.com/api/12/wall_sections?wall_id=274318366',
+			},
+			{
+				name: 'has no API version',
+				pagePostsUrl: 'https://cdn.padlet.com/wishes',
+				expectedSectionsUrl: sectionsUrl,
+			},
+		])('when the address of the posts $name', ({ pagePostsUrl, expectedSectionsUrl }) => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				const page = `<link id="starting-state-preload" href="${startingStateUrl}"><link id="wishes-preload" href="${pagePostsUrl}">`;
+				mockBodies(page, startingStateBody, postsBody, sectionsBody);
+
+				return { job, signal, expectedSectionsUrl };
+			};
+
+			it('should read the sections from the matching address', async () => {
+				const { job, signal, expectedSectionsUrl: url } = setup();
+
+				await service.readBoard(job, signal);
+
+				expectRequest(4, url, signal);
+			});
+		});
+
 		describe('when the posts have more than one page', () => {
 			const setup = (next: string | number, nextUrl: string) => {
 				const { job, signal } = setupJob();

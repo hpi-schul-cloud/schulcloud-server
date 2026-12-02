@@ -15,8 +15,11 @@ import { parsePadletLink } from './board-import-padlet-link';
 import { findPadletPreloadLinks, type PadletPreloadLinks } from './board-import-padlet-page';
 import { isJsonObject, type JsonObject, toJsonObjects } from './padlet-json';
 
-// The page of a Padlet does not name this address.
-const SECTIONS_PATH = '/api/10/wall_sections';
+// The page of a Padlet names no address for the sections. The import tries the API version of the posts, and the
+// known version when the address of the posts has none.
+const API_VERSION_PREFIX_PATTERN = /^\/api\/\d+\//;
+const SECTIONS_RESOURCE = 'wall_sections';
+const DEFAULT_SECTIONS_PATH = `/api/10/${SECTIONS_RESOURCE}`;
 const SECTIONS_WALL_PARAM = 'wall_id';
 const POSTS_PAGE_PARAM = 'page_start';
 const NEXT_PAGE_ADDRESS_PATTERN = /^(https?:\/\/|\/)/i;
@@ -49,7 +52,9 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 		}
 
 		const { wall, posts } = await this.readWallAndPosts(preloadLinks, signal);
-		const sections = hasPadletSections(wall) ? await this.readSections(wall, page.url, signal) : [];
+		const sections = hasPadletSections(wall)
+			? await this.readSections(wall, preloadLinks.postsUrl, page.url, signal)
+			: [];
 		const intermediateBoard = mapPadletBoard({ wall, sections, posts }, job.source);
 
 		return intermediateBoard;
@@ -137,13 +142,18 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 		return nextUrl.href;
 	}
 
-	private async readSections(wall: JsonObject, pageUrl: string, signal: AbortSignal): Promise<JsonObject[]> {
+	private async readSections(
+		wall: JsonObject,
+		postsUrl: string,
+		pageUrl: string,
+		signal: AbortSignal
+	): Promise<JsonObject[]> {
 		const wallId = wall.id;
 		if ((typeof wallId !== 'number' && typeof wallId !== 'string') || wallId === '') {
 			throw this.notReadable();
 		}
 
-		const url = new URL(SECTIONS_PATH, pageUrl);
+		const url = this.buildSectionsUrl(postsUrl, pageUrl);
 		url.searchParams.set(SECTIONS_WALL_PARAM, String(wallId));
 		const list = await this.readList(url.href, signal);
 		const sections = toJsonObjects(list.data);
@@ -153,6 +163,17 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 		}
 
 		return sections;
+	}
+
+	private buildSectionsUrl(postsUrl: string, pageUrl: string): URL {
+		const { origin, pathname } = new URL(postsUrl);
+		const apiVersionPrefix = API_VERSION_PREFIX_PATTERN.exec(pathname)?.[0];
+		const url =
+			apiVersionPrefix === undefined
+				? new URL(DEFAULT_SECTIONS_PATH, pageUrl)
+				: new URL(`${apiVersionPrefix}${SECTIONS_RESOURCE}`, origin);
+
+		return url;
 	}
 
 	// The cards of a board are in the right sections only when each list is complete. So a list that is not readable
