@@ -23,10 +23,10 @@ describe(BoardImportPadletReaderService.name, () => {
 	const shelfBodies = [
 		readPadletFixture('page-shelf.html'),
 		readPadletFixture('starting-state-shelf.json'),
-		readPadletFixture('sections-shelf.json'),
 		readPadletFixture('posts-shelf.json'),
+		readPadletFixture('sections-shelf.json'),
 	];
-	const [pageBody, startingStateBody, sectionsBody, postsBody] = shelfBodies;
+	const [pageBody, startingStateBody, postsBody, sectionsBody] = shelfBodies;
 	const shelfTitle = 'My supercalifragilisticexpialidocious padlet';
 	const shelfSectionTitles = ['Bilders', 'Keine Bilders', 'Leer'];
 
@@ -83,12 +83,13 @@ describe(BoardImportPadletReaderService.name, () => {
 		);
 	};
 
-	const expectRequest = (call: number, url: string, signal: AbortSignal): void => {
+	// A request for the posts has a signal of its own.
+	const expectRequest = (call: number, url: string, signal?: AbortSignal): void => {
 		expect(httpClient.request).toHaveBeenNthCalledWith(call, {
 			method: 'GET',
 			url,
 			sourceType: BOARD_IMPORT_PADLET_SOURCE_TYPE,
-			signal,
+			signal: signal ?? expect.any(AbortSignal),
 		});
 	};
 
@@ -109,6 +110,27 @@ describe(BoardImportPadletReaderService.name, () => {
 	};
 
 	describe('readBoard', () => {
+		describe('when the posts are read', () => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				mockResponses({ body: pageBody });
+				// The answers never come, so the test sees which requests are open at the same time.
+				httpClient.request.mockReturnValue(new Promise(() => {}));
+				const requestCount = 3;
+
+				return { job, signal, requestCount };
+			};
+
+			it('should not wait for the starting state', async () => {
+				const { job, signal, requestCount } = setup();
+
+				void service.readBoard(job, signal);
+				await new Promise(setImmediate);
+
+				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
+			});
+		});
+
 		describe('when the Padlet shows sections', () => {
 			const setup = () => {
 				const { job, signal } = setupJob();
@@ -127,7 +149,7 @@ describe(BoardImportPadletReaderService.name, () => {
 				expect(result.sections.map((section) => section.title)).toEqual(shelfSectionTitles);
 			});
 
-			it('should read the page, the starting state, the sections and the posts', async () => {
+			it('should read the page, the starting state, the posts and the sections', async () => {
 				const { job, signal, requestCount } = setup();
 
 				await service.readBoard(job, signal);
@@ -135,8 +157,8 @@ describe(BoardImportPadletReaderService.name, () => {
 				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
 				expectRequest(1, link, signal);
 				expectRequest(2, startingStateUrl, signal);
-				expectRequest(3, sectionsUrl, signal);
-				expectRequest(4, postsUrl, signal);
+				expectRequest(3, postsUrl);
+				expectRequest(4, sectionsUrl, signal);
 			});
 		});
 
@@ -171,10 +193,10 @@ describe(BoardImportPadletReaderService.name, () => {
 				mockResponses(
 					{ body: pageBody, url: `${host}/owner/board-s025kpuw3zlaz14xz0s1` },
 					{ body: startingStateBody },
-					{ body: sectionsBody },
-					{ body: postsBody }
+					{ body: postsBody },
+					{ body: sectionsBody }
 				);
-				const urls = [startingStateUrl, sectionsUrl, postsUrl].map((url) => url.replace('https://padlet.com', host));
+				const urls = [startingStateUrl, postsUrl, sectionsUrl].map((url) => url.replace('https://padlet.com', host));
 
 				return { job, signal, urls };
 			};
@@ -184,7 +206,7 @@ describe(BoardImportPadletReaderService.name, () => {
 
 				await service.readBoard(job, signal);
 
-				urls.forEach((url, index) => expectRequest(index + 2, url, signal));
+				urls.forEach((url, index) => expectRequest(index + 2, url));
 			});
 		});
 
@@ -192,7 +214,7 @@ describe(BoardImportPadletReaderService.name, () => {
 			const setup = (next: string | number, nextUrl: string) => {
 				const { job, signal } = setupJob();
 				const firstPage = JSON.stringify({ data: [], meta: { next } });
-				mockBodies(pageBody, startingStateBody, sectionsBody, firstPage, postsBody);
+				mockBodies(pageBody, startingStateBody, firstPage, postsBody, sectionsBody);
 				const requestCount = 5;
 
 				return { job, signal, nextUrl, requestCount };
@@ -212,7 +234,7 @@ describe(BoardImportPadletReaderService.name, () => {
 				await service.readBoard(job, signal);
 
 				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
-				expectRequest(5, nextUrl, signal);
+				expectRequest(4, nextUrl);
 			});
 		});
 
@@ -220,7 +242,7 @@ describe(BoardImportPadletReaderService.name, () => {
 			const setup = () => {
 				const { job, signal } = setupJob();
 				const repeatedPage = JSON.stringify({ data: [], meta: { next: postsUrl } });
-				mockBodies(pageBody, startingStateBody, sectionsBody, repeatedPage);
+				mockBodies(pageBody, startingStateBody, repeatedPage, sectionsBody);
 				const requestCount = 4;
 
 				return { job, signal, requestCount };
@@ -242,7 +264,7 @@ describe(BoardImportPadletReaderService.name, () => {
 		])('when a page of the posts has $name', ({ postsPage }) => {
 			const setup = () => {
 				const { job, signal } = setupJob();
-				mockBodies(pageBody, startingStateBody, sectionsBody, JSON.stringify(postsPage));
+				mockBodies(pageBody, startingStateBody, JSON.stringify(postsPage), sectionsBody);
 				const requestCount = 4;
 
 				return { job, signal, requestCount };
@@ -319,7 +341,7 @@ describe(BoardImportPadletReaderService.name, () => {
 		describe('when the source does not give the starting state', () => {
 			const setup = (status: number) => {
 				const { job, signal } = setupJob();
-				mockResponses({ body: pageBody }, { status, body: '' });
+				mockResponses({ body: pageBody }, { status, body: '' }, { status, body: '' });
 
 				return { job, signal };
 			};
@@ -330,6 +352,16 @@ describe(BoardImportPadletReaderService.name, () => {
 				const error = await readBoardError(job, signal);
 
 				expectNotReadable(error);
+			});
+
+			it('should end the read of the posts', async () => {
+				const { job, signal } = setup(403);
+
+				await readBoardError(job, signal);
+
+				const { signal: postsSignal } = httpClient.request.mock.calls[2][0];
+				expect(postsSignal.aborted).toBe(true);
+				expect(signal.aborted).toBe(false);
 			});
 		});
 
@@ -380,7 +412,7 @@ describe(BoardImportPadletReaderService.name, () => {
 		])('when a page of the posts $name', ({ response }) => {
 			const setup = () => {
 				const { job, signal } = setupJob();
-				mockResponses({ body: pageBody }, { body: startingStateBody }, { body: sectionsBody }, response);
+				mockResponses({ body: pageBody }, { body: startingStateBody }, response);
 
 				return { job, signal };
 			};
@@ -401,7 +433,7 @@ describe(BoardImportPadletReaderService.name, () => {
 		])('when the answer for the sections $name', ({ response }) => {
 			const setup = () => {
 				const { job, signal } = setupJob();
-				mockResponses({ body: pageBody }, { body: startingStateBody }, response);
+				mockResponses({ body: pageBody }, { body: startingStateBody }, { body: postsBody }, response);
 
 				return { job, signal };
 			};
@@ -419,7 +451,7 @@ describe(BoardImportPadletReaderService.name, () => {
 			const setup = () => {
 				const { job, signal } = setupJob();
 				const startingState = JSON.stringify({ wall: { title: 'Board', wish_arrangement: { group_by: 'section' } } });
-				mockBodies(pageBody, startingState);
+				mockBodies(pageBody, startingState, postsBody);
 
 				return { job, signal };
 			};
@@ -438,7 +470,7 @@ describe(BoardImportPadletReaderService.name, () => {
 				const { job, signal } = setupJob();
 				const id = 'wall 1';
 				const startingState = JSON.stringify({ wall: { id, wish_arrangement: { group_by: 'section' } } });
-				mockBodies(pageBody, startingState, sectionsBody, postsBody);
+				mockBodies(pageBody, startingState, postsBody, sectionsBody);
 				const url = 'https://padlet.com/api/10/wall_sections?wall_id=wall+1';
 
 				return { job, signal, url };
@@ -449,7 +481,7 @@ describe(BoardImportPadletReaderService.name, () => {
 
 				await service.readBoard(job, signal);
 
-				expectRequest(3, url, signal);
+				expectRequest(4, url, signal);
 			});
 		});
 

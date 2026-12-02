@@ -12,7 +12,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { BOARD_IMPORT_PADLET_SOURCE_TYPE } from '../../board-import-padlet.constants';
 import { hasPadletSections, mapPadletBoard } from './board-import-padlet-board';
 import { parsePadletLink } from './board-import-padlet-link';
-import { findPadletPreloadLinks } from './board-import-padlet-page';
+import { findPadletPreloadLinks, type PadletPreloadLinks } from './board-import-padlet-page';
 import { isJsonObject, type JsonObject, toJsonObjects } from './padlet-json';
 
 // The page of a Padlet does not name this address.
@@ -47,12 +47,45 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 			throw this.notReadable();
 		}
 
-		const wall = await this.readWall(preloadLinks.startingStateUrl, signal);
+		const { wall, posts } = await this.readWallAndPosts(preloadLinks, signal);
 		const sections = hasPadletSections(wall) ? await this.readSections(wall, page.url, signal) : [];
-		const posts = await this.readPosts(preloadLinks.postsUrl, signal);
 		const intermediateBoard = mapPadletBoard({ wall, sections, posts }, job.source);
 
 		return intermediateBoard;
+	}
+
+	// Reads the two lists at the same time, as the page of the Padlet does. The error of the board decides how the job
+	// ends, so it is used also when the posts fail first.
+	private async readWallAndPosts(
+		links: PadletPreloadLinks,
+		signal: AbortSignal
+	): Promise<{ wall: JsonObject; posts: JsonObject[] }> {
+		const postsAbortController = new AbortController();
+		const postsSignal = AbortSignal.any([signal, postsAbortController.signal]);
+		const readWall = async (): Promise<JsonObject> => {
+			try {
+				const wall = await this.readWall(links.startingStateUrl, signal);
+
+				return wall;
+			} catch (error) {
+				postsAbortController.abort();
+				throw error;
+			}
+		};
+
+		const [wallResult, postsResult] = await Promise.allSettled([
+			readWall(),
+			this.readPosts(links.postsUrl, postsSignal),
+		]);
+		if (wallResult.status === 'rejected') {
+			throw wallResult.reason;
+		}
+		if (postsResult.status === 'rejected') {
+			throw postsResult.reason;
+		}
+		const result = { wall: wallResult.value, posts: postsResult.value };
+
+		return result;
 	}
 
 	private async readWall(url: string, signal: AbortSignal): Promise<JsonObject> {
