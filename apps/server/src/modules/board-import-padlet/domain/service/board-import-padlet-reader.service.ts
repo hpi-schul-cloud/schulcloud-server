@@ -108,17 +108,20 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 		return wall;
 	}
 
-	private async readPosts(firstUrl: string, signal: AbortSignal): Promise<JsonObject[]> {
-		const posts: JsonObject[] = [];
-		const readUrls = new Set<string>();
-		let url: string | undefined = firstUrl;
-
-		while (url !== undefined && !readUrls.has(url)) {
-			readUrls.add(url);
-			const page = await this.readList(url, signal);
-			posts.push(...toJsonObjects(page.data));
-			url = this.findNextPostsUrl(page, url);
+	private async readPosts(
+		url: string | undefined,
+		signal: AbortSignal,
+		readUrls = new Set<string>()
+	): Promise<JsonObject[]> {
+		if (url === undefined || readUrls.has(url)) {
+			return [];
 		}
+
+		readUrls.add(url);
+		const page = await this.readList(url, signal);
+		const nextUrl = this.findNextPostsUrl(page, url);
+		const nextPosts = await this.readPosts(nextUrl, signal, readUrls);
+		const posts = [...toJsonObjects(page.data), ...nextPosts];
 
 		return posts;
 	}

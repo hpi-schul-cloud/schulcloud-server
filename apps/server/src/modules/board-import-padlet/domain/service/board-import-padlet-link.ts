@@ -9,7 +9,7 @@ export const parsePadletLink = (link: string): string | undefined => {
 	}
 
 	const url = new URL(link);
-	const [firstSegment] = url.pathname.split('/').filter((segment) => segment !== '');
+	const firstSegment = url.pathname.split('/').find((segment) => segment !== '');
 	if (firstSegment === undefined || RESERVED_FIRST_SEGMENTS.has(firstSegment.toLowerCase())) {
 		return undefined;
 	}
