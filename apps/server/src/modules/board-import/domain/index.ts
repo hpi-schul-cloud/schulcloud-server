@@ -19,7 +19,6 @@ export {
 export { BoardImportJobService, BoardImportSourceRegistryService, BoardImportSourceService } from './service';
 export {
 	BoardImportCheckpoint,
-	BoardImportFileNoteReason,
 	BoardImportInput,
 	BoardImportJobLogReason,
 	BoardImportJobStatus,

@@ -21,7 +21,7 @@ import {
 import { boardImportJobFactory } from '../../testing';
 import { BoardImportJobRejectedError, BoardImportSourceFileTooLargeError } from '../error';
 import {
-	BoardImportFileNoteReason,
+	BoardImportFileSkipReason,
 	BoardImportJobLogReason,
 	PlannedElementType,
 	type PlannedFileElement,
@@ -212,7 +212,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileNoteReason.REFUSED);
+				expect(result).toBe(BoardImportFileSkipReason.REFUSED);
 			});
 		});
 
@@ -271,7 +271,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileNoteReason.TOO_LARGE);
+				expect(result).toBe(BoardImportFileSkipReason.TOO_LARGE);
 				expect(httpClient.requestFile).not.toHaveBeenCalled();
 			});
 		});
@@ -306,7 +306,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileNoteReason.TOO_LARGE);
+				expect(result).toBe(BoardImportFileSkipReason.TOO_LARGE);
 			});
 		});
 
@@ -328,7 +328,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileNoteReason.TOO_LARGE);
+				expect(result).toBe(BoardImportFileSkipReason.TOO_LARGE);
 			});
 		});
 
@@ -349,7 +349,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileNoteReason.NOT_AVAILABLE);
+				expect(result).toBe(BoardImportFileSkipReason.NOT_AVAILABLE);
 			});
 		});
 
@@ -382,7 +382,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileNoteReason.TIME_LIMIT);
+				expect(result).toBe(BoardImportFileSkipReason.TIME_LIMIT);
 				expect(httpClient.requestFile).not.toHaveBeenCalled();
 			});
 		});
@@ -404,7 +404,7 @@ describe(BoardImportFileTransferService.name, () => {
 				const result = service.transfer(job, elementId, file, session);
 				await jest.advanceTimersByTimeAsync(timeLimitInMs);
 
-				await expect(result).resolves.toBe(BoardImportFileNoteReason.TIME_LIMIT);
+				await expect(result).resolves.toBe(BoardImportFileSkipReason.TIME_LIMIT);
 			});
 		});
 
@@ -427,7 +427,7 @@ describe(BoardImportFileTransferService.name, () => {
 				const result = service.transfer(job, elementId, file, session);
 				await jest.advanceTimersByTimeAsync(remainingTimeInMs);
 
-				await expect(result).resolves.toBe(BoardImportFileNoteReason.TIME_LIMIT);
+				await expect(result).resolves.toBe(BoardImportFileSkipReason.TIME_LIMIT);
 			});
 		});
 
@@ -467,7 +467,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileNoteReason.NOT_AVAILABLE);
+				expect(result).toBe(BoardImportFileSkipReason.NOT_AVAILABLE);
 			});
 		});
 
@@ -641,7 +641,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transferIfMissing(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileNoteReason.REFUSED);
+				expect(result).toBe(BoardImportFileSkipReason.REFUSED);
 			});
 		});
 	});

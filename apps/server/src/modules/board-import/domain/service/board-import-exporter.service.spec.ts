@@ -21,7 +21,7 @@ import { axiosResponseFactory } from '@testing/factory/axios-response.factory';
 import { boardImportJobFactory, boardPlanFactory } from '../../testing';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import {
-	BoardImportFileNoteReason,
+	BoardImportFileSkipReason,
 	type BoardImportNote,
 	BoardImportNoteType,
 	BoardImportTargetType,
@@ -678,13 +678,12 @@ describe(BoardImportExporterService.name, () => {
 				const [, missingElement, storedElement] = card.elements;
 				const missingElementPosition = 1;
 				const linkElementId = newId();
-				const reason = BoardImportFileNoteReason.TOO_LARGE;
+				const reason = BoardImportFileSkipReason.TOO_LARGE;
 				const expectedNote: BoardImportNote = {
 					type: BoardImportNoteType.FILE_REPLACED_BY_LINK,
 					sectionTitle: 'Column',
 					cardTitle: 'Card',
 					elementType: PlannedElementType.FILE,
-					reason,
 				};
 				const content = {
 					url: missingFile.url,
@@ -721,6 +720,7 @@ describe(BoardImportExporterService.name, () => {
 					linkElementId,
 					expectedNote,
 					expectedLinkParams,
+					reason,
 				};
 			};
 
@@ -761,7 +761,19 @@ describe(BoardImportExporterService.name, () => {
 				expect(cardClient.updateCardElement).not.toHaveBeenCalledWith(token, missingElement.id, expect.anything());
 			});
 
-			it('should store a note with the reason after the link is written and before the element is deleted', async () => {
+			it('should log the reason', async () => {
+				const { session, job, planWithFiles, reason } = setup();
+
+				await service.export(job, session, planWithFiles);
+
+				expect(logger.warning).toHaveBeenCalledWith('Board import file not transferred', {
+					jobId: job.id,
+					reason,
+					isReplaced: true,
+				});
+			});
+
+			it('should store a note after the link is written and before the element is deleted', async () => {
 				const { token, session, job, planWithFiles, linkElementId, expectedNote, expectedLinkParams } = setup();
 
 				await service.export(job, session, planWithFiles);
@@ -809,7 +821,7 @@ describe(BoardImportExporterService.name, () => {
 				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
 				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
 				columnClient.createCard.mockResolvedValueOnce(card);
-				fileTransferService.transfer.mockResolvedValueOnce(BoardImportFileNoteReason.NOT_AVAILABLE);
+				fileTransferService.transfer.mockResolvedValueOnce(BoardImportFileSkipReason.NOT_AVAILABLE);
 				cardClient.getAllBoardCardsByIds.mockResolvedValueOnce({ data: [] });
 				cardClient.createCardElement.mockResolvedValueOnce(
 					createMock<CardControllerCreateElement201Response>({ id: linkElementId })
@@ -852,13 +864,12 @@ describe(BoardImportExporterService.name, () => {
 				});
 				const card = buildCard(undefined, [newId()]);
 				const [element] = card.elements;
-				const reason = BoardImportFileNoteReason.REFUSED;
+				const reason = BoardImportFileSkipReason.REFUSED;
 				const expectedNote: BoardImportNote = {
 					type: BoardImportNoteType.ELEMENT_LEFT_OUT,
 					sectionTitle: 'Column',
 					cardTitle: 'Card',
 					elementType: PlannedElementType.FILE,
-					reason,
 				};
 
 				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });

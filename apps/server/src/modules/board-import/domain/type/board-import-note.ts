@@ -12,14 +12,6 @@ export enum BoardImportNoteType {
 	TEXT_FORMATTING_LOST = 'text-formatting-lost',
 }
 
-// Why the board does not have a file of the source.
-export enum BoardImportFileNoteReason {
-	TOO_LARGE = 'too-large',
-	NOT_AVAILABLE = 'not-available',
-	REFUSED = 'refused',
-	TIME_LIMIT = 'time-limit',
-}
-
 // One content of the source that the board does not contain as the source has it.
 // A note names the place with the titles of the plan. It holds no other content of the source.
 export interface BoardImportNote {
@@ -31,6 +23,4 @@ export interface BoardImportNote {
 	elementType?: string;
 	// The kind of an element that the intermediate model has no type for.
 	elementKind?: string;
-	// Only a note for a file that the import did not transfer has a reason.
-	reason?: BoardImportFileNoteReason;
 }

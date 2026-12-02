@@ -20,7 +20,6 @@ import { type BoardImportJob } from '../do';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import {
 	type BoardImportCheckpoint,
-	type BoardImportFileNoteReason,
 	type BoardImportNote,
 	BoardImportNoteType,
 	type BoardImportOpenCard,
@@ -46,12 +45,6 @@ const CONTENT_ELEMENT_TYPES: Record<PlannedElementType, ContentElementType> = {
 
 type ElementData =
 	FileElementContentBody | LinkElementContentBody | RichTextElementContentBody | VideoConferenceElementContentBody;
-
-// An element that the card does not keep, with the data for its note.
-interface RemovedElement {
-	noteType: BoardImportNoteType;
-	reason?: BoardImportFileNoteReason;
-}
 
 const isVideoConference = (element: PlannedElement): boolean => element.type === PlannedElementType.VIDEO_CONFERENCE;
 
@@ -229,25 +222,24 @@ export class BoardImportExporterService {
 				continue;
 			}
 
-			const removedElement = await this.writeElement(job, cardId, elementId, plannedElement, isContinued, session);
+			const noteType = await this.writeElement(job, cardId, elementId, plannedElement, isContinued, session);
 			if (!putsFileIntoStorage(plannedElement)) {
 				continue;
 			}
 
-			const notes: BoardImportNote[] = removedElement
+			const notes: BoardImportNote[] = noteType
 				? [
 						{
-							type: removedElement.noteType,
+							type: noteType,
 							sectionTitle: plannedColumn.title,
 							cardTitle: plannedCard.title,
 							elementType: plannedElement.type,
-							reason: removedElement.reason,
 						},
 					]
 				: [];
 			await this.boardImportJobRepo.setWrittenElements(job.id, job.attempts, columnIndex, index + 1, notes);
 			// The note is stored first. Thus a new attempt does not need the element that is deleted here.
-			if (removedElement) {
+			if (noteType) {
 				await session.call((token) => this.cardClient.deleteCardElement(token, elementId));
 			}
 		}
@@ -301,7 +293,7 @@ export class BoardImportExporterService {
 		return element.id;
 	}
 
-	// Resolves with the element when the card must not keep it.
+	// Resolves with the type of the note when the card must not keep the element.
 	private async writeElement(
 		job: BoardImportJob,
 		cardId: EntityId,
@@ -309,7 +301,7 @@ export class BoardImportExporterService {
 		plannedElement: PlannedElement,
 		isContinued: boolean,
 		session: BoardImportUserSession
-	): Promise<RemovedElement | undefined> {
+	): Promise<BoardImportNoteType | undefined> {
 		// The file storage needs the element as the parent of the file, so the file comes after the element.
 		if (plannedElement.type === PlannedElementType.FILE) {
 			// A card that continues can have the file already.
@@ -319,8 +311,9 @@ export class BoardImportExporterService {
 			if (reason !== undefined) {
 				const isReplaced = await this.addLinkToFile(cardId, elementId, plannedElement, session);
 				const noteType = isReplaced ? BoardImportNoteType.FILE_REPLACED_BY_LINK : BoardImportNoteType.ELEMENT_LEFT_OUT;
+				this.logger.warning('Board import file not transferred', { jobId: job.id, reason, isReplaced });
 
-				return { noteType, reason };
+				return noteType;
 			}
 		}
 

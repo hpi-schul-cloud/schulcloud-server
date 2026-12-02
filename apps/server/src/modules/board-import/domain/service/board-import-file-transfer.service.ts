@@ -11,7 +11,7 @@ import {
 } from '../../board-import.config';
 import { type BoardImportJob } from '../do';
 import { BoardImportJobRejectedError, BoardImportSourceFileTooLargeError } from '../error';
-import { BoardImportFileNoteReason, BoardImportJobLogReason, type PlannedFileElement } from '../type';
+import { BoardImportFileSkipReason, BoardImportJobLogReason, type PlannedFileElement } from '../type';
 import { BoardImportSourceHttpClientService } from './board-import-source-http-client.service';
 import { type BoardImportUserSession } from './board-import-user-session';
 
@@ -41,13 +41,13 @@ export class BoardImportFileTransferService {
 		elementId: EntityId,
 		file: PlannedFileElement,
 		session: BoardImportUserSession
-	): Promise<BoardImportFileNoteReason | undefined> {
+	): Promise<BoardImportFileSkipReason | undefined> {
 		if (file.sizeInBytes !== undefined && file.sizeInBytes > this.fileConfig.maxSizeInBytes) {
-			return BoardImportFileNoteReason.TOO_LARGE;
+			return BoardImportFileSkipReason.TOO_LARGE;
 		}
 		const timeLimitInMs = this.getTimeLimitInMs(job);
 		if (timeLimitInMs <= 0) {
-			return BoardImportFileNoteReason.TIME_LIMIT;
+			return BoardImportFileSkipReason.TIME_LIMIT;
 		}
 
 		const timeLimit = new AbortController();
@@ -81,7 +81,7 @@ export class BoardImportFileTransferService {
 		elementId: EntityId,
 		file: PlannedFileElement,
 		session: BoardImportUserSession
-	): Promise<BoardImportFileNoteReason | undefined> {
+	): Promise<BoardImportFileSkipReason | undefined> {
 		const records = await session.call((token) =>
 			this.filesStorageClient.list(
 				token,
@@ -122,24 +122,24 @@ export class BoardImportFileTransferService {
 		error: unknown,
 		job: BoardImportJob,
 		isTimeLimitReached: boolean
-	): BoardImportFileNoteReason | undefined {
+	): BoardImportFileSkipReason | undefined {
 		if (isTimeLimitReached) {
-			return BoardImportFileNoteReason.TIME_LIMIT;
+			return BoardImportFileSkipReason.TIME_LIMIT;
 		}
 		if (error instanceof BoardImportSourceFileTooLargeError) {
-			return BoardImportFileNoteReason.TOO_LARGE;
+			return BoardImportFileSkipReason.TOO_LARGE;
 		}
 		if (error instanceof BoardImportJobRejectedError) {
-			return FILE_NOT_AVAILABLE_REASONS.has(error.reason) ? BoardImportFileNoteReason.NOT_AVAILABLE : undefined;
+			return FILE_NOT_AVAILABLE_REASONS.has(error.reason) ? BoardImportFileSkipReason.NOT_AVAILABLE : undefined;
 		}
 		if (this.isRefusedForGood(error)) {
-			return BoardImportFileNoteReason.REFUSED;
+			return BoardImportFileSkipReason.REFUSED;
 		}
 
 		// No later attempt can transfer the file. A 401 is not a failure of the file, see ADR 0011.
 		const isUnauthorized = isAxiosError(error) && error.response?.status === HttpStatus.UNAUTHORIZED;
 		const isLastAttempt = !job.hasAttemptsLeft(this.config.jobMaxAttempts);
-		const reason = isLastAttempt && !isUnauthorized ? BoardImportFileNoteReason.NOT_AVAILABLE : undefined;
+		const reason = isLastAttempt && !isUnauthorized ? BoardImportFileSkipReason.NOT_AVAILABLE : undefined;
 
 		return reason;
 	}
