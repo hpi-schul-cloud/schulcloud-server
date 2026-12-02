@@ -946,8 +946,21 @@ describe('Board Import Worker (import as the user)', () => {
 			const expectedBoardTitle = 'Test Pinboard';
 			const expectedColumnTitles = ['Green', 'Yellow', 'Red', 'No color'];
 			const expectedCardTitles = ['FWU', 'Rich text', 'Foobar', 'Collapsed ugly card', 'Video call', 'PDF'];
-			const expectedLastText = 'Picture + colors changed';
-			const expectedNoteTypes = [BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT];
+			const expectedLastText = '<p>Picture + colors changed</p>';
+			const expectedFormattedText = [
+				'<p>Left</p><p>Right</p><p>Middle</p>',
+				'<p><strong>Fat </strong><strong><i>Italic </i></strong><s><strong><i>ST</i></strong></s>',
+				'<strong><i>\u00a0</i></strong><u><strong><i>Underline</i></strong></u>\u00a0<sub>sub</sub><sup>sup</sup>\u00a0</p>',
+				'<p><br /></p><p>Link (but where?)</p><p><br /></p>',
+				'<h4>H1</h4><h5>H2</h5><h5>H3</h5><h5>H6</h5>',
+				'<ul><li>ul1</li><li>ul2</li></ul><ol><li>ol1</li><li>ol2</li></ol>',
+				'<blockquote><p>A succeeding E2E test is what we want – Confuzius</p></blockquote>',
+				'<p>Code code code<br />Still code<br />\u00a0</p><p>very huge and comic</p><p>very small and Times</p>',
+			].join('');
+			const expectedNoteTypes = [
+				BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT,
+				BoardImportNoteType.TEXT_FORMATTING_LOST,
+			];
 			const expectedExporterNoteTypes = [BoardImportNoteType.ELEMENT_SIMPLIFIED];
 			const expectedLink = { url: linkUrl, title: linkTitle };
 			const expectedVideoConferenceTitle = 'Video call';
@@ -977,6 +990,7 @@ describe('Board Import Worker (import as the user)', () => {
 				expectedColumnTitles,
 				expectedCardTitles,
 				expectedLastText,
+				expectedFormattedText,
 				expectedNoteTypes,
 				expectedExporterNoteTypes,
 				expectedLink,
@@ -1016,6 +1030,21 @@ describe('Board Import Worker (import as the user)', () => {
 				expect.anything(),
 				expect.objectContaining({
 					data: expect.objectContaining({ content: expect.objectContaining({ text: expectedLastText }) }),
+				})
+			);
+		});
+
+		it('should convert the formats of a text to the formats of the text element', async () => {
+			const { id, expectedFormattedText } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			expect(cardClient.updateCardElement).toHaveBeenCalledWith(
+				expect.anything(),
+				expect.anything(),
+				expect.objectContaining({
+					data: expect.objectContaining({ content: expect.objectContaining({ text: expectedFormattedText }) }),
 				})
 			);
 		});

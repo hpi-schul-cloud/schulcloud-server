@@ -4,6 +4,8 @@ export enum BoardImportNoteType {
 	BOARD_DESCRIPTION_LEFT_OUT = 'board-description-left-out',
 	ELEMENT_LEFT_OUT = 'element-left-out',
 	ELEMENT_SIMPLIFIED = 'element-simplified',
+	// One note for a board, not one for each text.
+	TEXT_FORMATTING_LOST = 'text-formatting-lost',
 }
 
 // One content of the source that the board does not contain as the source has it.
