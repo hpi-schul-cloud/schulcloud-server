@@ -2,6 +2,9 @@ import {
 	blendOver,
 	createColorPaletteEntry,
 	findNearestPaletteValue,
+	findPaletteValueWithNearestHue,
+	getChroma,
+	getHue,
 	parseCssColor,
 	toLabColor,
 } from './board-import-color';
@@ -79,6 +82,31 @@ describe('board-import-color', () => {
 		});
 	});
 
+	describe(getChroma.name, () => {
+		it('should give a small value for a grey and a large value for a strong colour', () => {
+			const grey = createColorPaletteEntry('grey', '#808080').lab;
+			const red = createColorPaletteEntry('red', '#ff0000').lab;
+
+			expect(getChroma(grey)).toBeLessThan(1);
+			expect(getChroma(red)).toBeGreaterThan(100);
+		});
+	});
+
+	describe(getHue.name, () => {
+		it.each([
+			['#ff0000', 0],
+			['#ffff00', 60],
+			['#00ff00', 120],
+			['#0000ff', 240],
+			['#ff00ff', 300],
+			['#808080', 0],
+		])('should give the angle of %s', (value, expectedHue) => {
+			const { hue } = createColorPaletteEntry(value, value);
+
+			expect(hue).toBeCloseTo(expectedHue);
+		});
+	});
+
 	describe(createColorPaletteEntry.name, () => {
 		it('should throw when the colour is not readable', () => {
 			expect(() => createColorPaletteEntry('value', 'no colour')).toThrow();
@@ -120,6 +148,34 @@ describe('board-import-color', () => {
 				const nearest = findNearestPaletteValue(color, []);
 
 				expect(nearest).toBeUndefined();
+			});
+		});
+	});
+
+	describe(findPaletteValueWithNearestHue.name, () => {
+		describe('when the palette has one dark entry for each value', () => {
+			const setup = () => {
+				const palette = [
+					createColorPaletteEntry('red', '#af1b1b'),
+					createColorPaletteEntry('green', '#1b5e20'),
+					createColorPaletteEntry('blue', '#0d47a1'),
+				];
+
+				return { palette };
+			};
+
+			it.each([
+				['#ffcdd2', 'red'],
+				['#ff00aa', 'red'],
+				['#00ff00', 'green'],
+				['#0000ff', 'blue'],
+			])('should give the value with the nearest hue for %s', (value, expectedValue) => {
+				const { palette } = setup();
+				const { hue } = createColorPaletteEntry(value, value);
+
+				const nearest = findPaletteValueWithNearestHue(hue, palette);
+
+				expect(nearest).toBe(expectedValue);
 			});
 		});
 	});

@@ -22,6 +22,7 @@ import {
 	type BoardImportCheckpoint,
 	type BoardImportNote,
 	BoardImportNoteType,
+	type BoardImportOpenCard,
 	type BoardPlan,
 	type PlannedCard,
 	PlannedCardColor,
@@ -45,6 +46,10 @@ type ElementData =
 
 const isVideoConference = (element: PlannedElement): boolean => element.type === PlannedElementType.VIDEO_CONFERENCE;
 
+// A file element gets its file and a link element gets its preview image.
+const putsFileIntoStorage = (element: PlannedElement): boolean =>
+	element.type === PlannedElementType.FILE || element.type === PlannedElementType.LINK;
+
 const CARD_COLORS: Record<PlannedCardColor, Colors> = {
 	[PlannedCardColor.LIGHT_GREEN]: Colors.LIGHT_GREEN,
 	[PlannedCardColor.GREEN]: Colors.GREEN,
@@ -60,7 +65,7 @@ const CARD_COLORS: Record<PlannedCardColor, Colors> = {
 };
 
 // Creates the board of a board plan through the API of the board, and continues it from the checkpoints of the job.
-// See ADR 0015, ADR 0016, ADR 0018 and ADR 0019.
+// See ADR 0015, ADR 0016, ADR 0018, ADR 0019 and ADR 0021.
 @Injectable()
 export class BoardImportExporterService {
 	constructor(
@@ -80,12 +85,23 @@ export class BoardImportExporterService {
 		for (const [columnIndex, plannedColumn] of plan.columns.entries()) {
 			const checkpoint = checkpoints.at(columnIndex);
 			const columnId = checkpoint?.columnId ?? (await this.createColumn(job, boardId, plannedColumn, session));
-			const cardsWithoutCheckpoint = plannedColumn.cards.slice(checkpoint?.cardIds.length ?? 0);
+			const closedCardCount = checkpoint?.cardIds.length ?? 0;
 
-			for (const plannedCard of cardsWithoutCheckpoint) {
-				const { card, notes } = this.fitCardToBoard(plannedColumn, plannedCard, isVideoConferenceAvailable);
+			for (const [position, plannedCard] of plannedColumn.cards.slice(closedCardCount).entries()) {
+				const storedCard = position === 0 ? checkpoint?.openCard : undefined;
+				const openCard =
+					storedCard ??
+					(await this.createCard(
+						job,
+						columnIndex,
+						columnId,
+						plannedColumn,
+						plannedCard,
+						isVideoConferenceAvailable,
+						session
+					));
 
-				await this.createCard(job, columnIndex, columnId, plannedColumn.title, card, notes, session);
+				await this.writeCard(job, columnIndex, plannedColumn, plannedCard, openCard, storedCard !== undefined, session);
 			}
 		}
 	}
@@ -108,25 +124,20 @@ export class BoardImportExporterService {
 		return column.id;
 	}
 
-	// The API of the board creates a video conference element with a new card also when the board has no video
-	// conference or the user must not manage it. Thus the element is left out here.
 	// Each video conference element gets one note: the board has it without the settings of the source, or not at all.
-	private fitCardToBoard(
+	private buildVideoConferenceNotes(
 		plannedColumn: PlannedColumn,
 		plannedCard: PlannedCard,
 		isVideoConferenceAvailable: boolean
-	): { card: PlannedCard; notes: BoardImportNote[] } {
+	): BoardImportNote[] {
 		const type = isVideoConferenceAvailable
 			? BoardImportNoteType.ELEMENT_SIMPLIFIED
 			: BoardImportNoteType.ELEMENT_LEFT_OUT;
 		const notes = plannedCard.elements.filter(isVideoConference).map((element): BoardImportNote => {
 			return { type, sectionTitle: plannedColumn.title, cardTitle: plannedCard.title, elementType: element.type };
 		});
-		const elements = plannedCard.elements.filter(
-			(element) => isVideoConferenceAvailable || !isVideoConference(element)
-		);
 
-		return { card: { ...plannedCard, elements }, notes };
+		return notes;
 	}
 
 	private async isVideoConferenceAvailable(
@@ -151,43 +162,87 @@ export class BoardImportExporterService {
 	}
 
 	// The card is created with its empty elements, so each element needs no request to create it.
+	// The API of the board creates a video conference element with a new card also when the board has no video
+	// conference or the user must not manage it. Thus the element is left out here.
 	private async createCard(
 		job: BoardImportJob,
 		columnIndex: number,
 		columnId: EntityId,
-		columnTitle: string,
+		plannedColumn: PlannedColumn,
 		plannedCard: PlannedCard,
-		notes: BoardImportNote[],
+		isVideoConferenceAvailable: boolean,
 		session: BoardImportUserSession
-	): Promise<void> {
-		const requiredEmptyElements = plannedCard.elements.map((element) => CONTENT_ELEMENT_TYPES[element.type]);
+	): Promise<BoardImportOpenCard> {
+		const elementTypes = plannedCard.elements.map((element) =>
+			isVideoConferenceAvailable || !isVideoConference(element) ? CONTENT_ELEMENT_TYPES[element.type] : undefined
+		);
+		const requiredEmptyElements = elementTypes.filter((type) => type !== undefined);
 		const card = await session.call((token) =>
 			this.columnClient.createCard(token, columnId, { requiredEmptyElements })
 		);
+
+		const createdElementIds = card.elements.map((element) => element.id);
+		const elementIds: (EntityId | undefined)[] = [];
+		for (const type of elementTypes) {
+			const elementId = type && (createdElementIds.shift() ?? (await this.createElement(card.id, type, session)));
+			elementIds.push(elementId);
+		}
+
+		const notes = this.buildVideoConferenceNotes(plannedColumn, plannedCard, isVideoConferenceAvailable);
+		const openCard: BoardImportOpenCard = { cardId: card.id, elementIds, writtenElements: 0 };
+		await this.boardImportJobRepo.setOpenCard(job.id, job.attempts, columnIndex, openCard, notes);
+
+		return openCard;
+	}
+
+	// A card that an attempt before left open continues after its last stored element. Title, colour, text and
+	// video conference can be written two times without harm, so only the other elements are stored. See ADR 0021.
+	private async writeCard(
+		job: BoardImportJob,
+		columnIndex: number,
+		plannedColumn: PlannedColumn,
+		plannedCard: PlannedCard,
+		openCard: BoardImportOpenCard,
+		isContinued: boolean,
+		session: BoardImportUserSession
+	): Promise<void> {
+		const { cardId } = openCard;
 		if (plannedCard.title !== '') {
-			await session.call((token) => this.cardClient.updateCardTitle(token, card.id, { title: plannedCard.title }));
+			await session.call((token) => this.cardClient.updateCardTitle(token, cardId, { title: plannedCard.title }));
 		}
 		if (plannedCard.color !== undefined) {
-			await this.setCardColor(card.id, plannedCard.color, session);
+			await this.setCardColor(cardId, plannedCard.color, session);
 		}
 
-		const cardNotes = [...notes];
 		for (const [index, plannedElement] of plannedCard.elements.entries()) {
-			const elementId =
-				card.elements.at(index)?.id ?? (await this.createElement(card.id, requiredEmptyElements[index], session));
+			const elementId = openCard.elementIds.at(index);
+			if (index < openCard.writtenElements || elementId === undefined) {
+				continue;
+			}
 
-			const isWritten = await this.writeElement(elementId, plannedElement, job.source.type, session);
+			const isWritten = await this.writeElement(elementId, plannedElement, job.source.type, isContinued, session);
+			if (!putsFileIntoStorage(plannedElement)) {
+				continue;
+			}
+
+			const notes: BoardImportNote[] = isWritten
+				? []
+				: [
+						{
+							type: BoardImportNoteType.ELEMENT_LEFT_OUT,
+							sectionTitle: plannedColumn.title,
+							cardTitle: plannedCard.title,
+							elementType: plannedElement.type,
+						},
+					];
+			await this.boardImportJobRepo.setWrittenElements(job.id, job.attempts, columnIndex, index + 1, notes);
+			// The note is stored first. Thus a new attempt does not need the element that is deleted here.
 			if (!isWritten) {
-				cardNotes.push({
-					type: BoardImportNoteType.ELEMENT_LEFT_OUT,
-					sectionTitle: columnTitle,
-					cardTitle: plannedCard.title,
-					elementType: plannedElement.type,
-				});
+				await session.call((token) => this.cardClient.deleteCardElement(token, elementId));
 			}
 		}
 
-		await this.boardImportJobRepo.addCardCheckpoint(job.id, job.attempts, columnIndex, card.id, cardNotes);
+		await this.boardImportJobRepo.closeOpenCard(job.id, job.attempts, columnIndex, cardId);
 	}
 
 	// The colour is optional: a card without it is complete. A 401 is not optional, see ADR 0011.
@@ -233,19 +288,21 @@ export class BoardImportExporterService {
 		return element.id;
 	}
 
-	// Returns false when the element is left out.
+	// Returns false when the element must be left out.
 	private async writeElement(
 		elementId: EntityId,
 		plannedElement: PlannedElement,
 		sourceType: string,
+		isContinued: boolean,
 		session: BoardImportUserSession
 	): Promise<boolean> {
 		// The file storage needs the element as the parent of the file, so the file comes after the element.
 		if (plannedElement.type === PlannedElementType.FILE) {
-			const isTransferred = await this.fileTransferService.transfer(elementId, plannedElement, sourceType, session);
+			// A card that continues can have the file already.
+			const isTransferred = isContinued
+				? await this.fileTransferService.transferIfMissing(elementId, plannedElement, sourceType, session)
+				: await this.fileTransferService.transfer(elementId, plannedElement, sourceType, session);
 			if (!isTransferred) {
-				await session.call((token) => this.cardClient.deleteCardElement(token, elementId));
-
 				return false;
 			}
 		}

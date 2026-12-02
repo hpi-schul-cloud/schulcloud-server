@@ -8,4 +8,14 @@ export interface BoardImportCheckpoint {
 	cardIds: EntityId[];
 	// The notes that the exporter wrote for the cards of this column.
 	notes: BoardImportNote[];
+	// The card after the cards of cardIds, while its elements are written. See ADR 0021.
+	openCard?: BoardImportOpenCard;
+}
+
+export interface BoardImportOpenCard {
+	cardId: EntityId;
+	// One entry for each element of the planned card, in its order. An element that the board does not get has no ID.
+	elementIds: (EntityId | undefined)[];
+	// The number of elements of the planned card, from its start, that need no more work.
+	writtenElements: number;
 }
