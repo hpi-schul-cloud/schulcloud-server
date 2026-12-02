@@ -1,5 +1,7 @@
 export { BoardImportJob, BoardImportJobProps } from './do';
 export {
+	BoardImportFileRejectedLoggableException,
+	BoardImportFileTooLargeLoggableException,
 	BoardImportJobRejectedError,
 	BoardImportJobUnreadableError,
 	BoardImportLinkInvalidLoggableException,
@@ -8,6 +10,8 @@ export {
 } from './error';
 export {
 	BOARD_IMPORT_JOB_REPO,
+	BOARD_IMPORT_FILE_MAX_SIZE_IN_BYTES,
+	BoardImportFileDefinition,
 	BoardImportJobRepo,
 	BoardImportSourceDefinition,
 	BoardImportSourceReader,
@@ -15,6 +19,7 @@ export {
 export { BoardImportJobService, BoardImportSourceRegistryService, BoardImportSourceService } from './service';
 export {
 	BoardImportCheckpoint,
+	BoardImportInput,
 	BoardImportJobLogReason,
 	BoardImportJobStatus,
 	BoardImportNote,

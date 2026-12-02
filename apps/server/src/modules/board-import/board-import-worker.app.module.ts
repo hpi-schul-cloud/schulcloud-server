@@ -1,5 +1,6 @@
 import { CoreModule } from '@core/core.module';
 import { DATABASE_CONFIG_TOKEN, DatabaseConfig, DatabaseModule } from '@infra/database';
+import { BoardImportEdumapsReaderModule } from '@modules/board-import-edumaps/board-import-edumaps-reader.module';
 import { BoardImportTaskcardsReaderModule } from '@modules/board-import-taskcards/board-import-taskcards-reader.module';
 import { HealthApiModule, HealthEntities } from '@modules/health';
 import { Module } from '@nestjs/common';
@@ -12,6 +13,7 @@ const imports = [
 	HealthApiModule.registerWithSessionStorage(),
 	BoardImportWorkerModule,
 	BoardImportTaskcardsReaderModule,
+	BoardImportEdumapsReaderModule,
 ];
 const entities = [...WORKER_ENTITIES, ...HealthEntities];
 

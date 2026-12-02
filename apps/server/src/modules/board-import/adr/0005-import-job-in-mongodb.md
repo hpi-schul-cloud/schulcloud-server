@@ -4,6 +4,8 @@
 
 Accepted (2026-11-20)
 
+The job of a source with an export file contains the content of the file in place of the share link, see [0020](0020-export-file-as-the-input-of-a-source.md) (2026-11-30).
+
 ## Context
 
 The import API and the import worker are different apps (see [0003](0003-own-module-apps-and-ansible-role.md)). They need a common state for each import: who started it, which link it uses and how far it is. The user must be able to read the status when the import runs without a session of the user.

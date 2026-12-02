@@ -53,7 +53,7 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 	// Rejects with BoardImportJobRejectedError when the board is not readable with the link or has a type that the
 	// import does not support, and with another error when a new attempt can help.
 	public async readBoard(job: BoardImportJob, signal: AbortSignal): Promise<IntermediateBoard> {
-		const link = parseTaskcardsLink(job.source.link);
+		const link = job.source.link === undefined ? undefined : parseTaskcardsLink(job.source.link);
 		if (!link) {
 			throw this.notReadable();
 		}

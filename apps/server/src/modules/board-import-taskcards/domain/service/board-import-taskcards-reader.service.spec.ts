@@ -241,6 +241,27 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 			});
 		});
 
+		describe('when the job has no link', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build({
+					source: { type: BOARD_IMPORT_TASKCARDS_SOURCE_TYPE, link: undefined, content: '{"formatversion":2}' },
+				});
+				const { signal } = new AbortController();
+
+				return { job, signal };
+			};
+
+			it('should reject the job without a request', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expect(job.source.link).toBeUndefined();
+				expectNotReadable(error);
+				expect(httpClient.request).not.toHaveBeenCalled();
+			});
+		});
+
 		describe('when the visitor answer contains no id', () => {
 			const setup = () => {
 				const { job, signal } = setupJobWithoutToken();

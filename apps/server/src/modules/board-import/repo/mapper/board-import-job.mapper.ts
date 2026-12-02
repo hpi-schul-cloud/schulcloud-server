@@ -19,7 +19,7 @@ export class BoardImportJobMapper {
 			id: entity.id,
 			status: entity.status,
 			userId: entity.userId.toHexString(),
-			source: { type: entity.sourceType, link: entity.link },
+			source: { type: entity.sourceType, link: entity.link ?? undefined, content: entity.content ?? undefined },
 			target: { type: entity.targetType, id: entity.targetId.toHexString() },
 			expiresAt: entity.expiresAt,
 			// A job that was stored without a counter has had no attempt.
@@ -39,6 +39,7 @@ export class BoardImportJobMapper {
 			status: domainObject.status,
 			userId: new ObjectId(domainObject.userId),
 			link: domainObject.source.link,
+			content: domainObject.source.content,
 			sourceType: domainObject.source.type,
 			targetType: domainObject.target.type,
 			targetId: new ObjectId(domainObject.target.id),
