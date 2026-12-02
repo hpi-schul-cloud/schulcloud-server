@@ -19,6 +19,7 @@ import { isJsonObject, type JsonObject, toJsonObjects } from './padlet-json';
 const SECTIONS_PATH = '/api/10/wall_sections';
 const SECTIONS_WALL_PARAM = 'wall_id';
 const POSTS_PAGE_PARAM = 'page_start';
+const NEXT_PAGE_ADDRESS_PATTERN = /^(https?:\/\/|\/)/i;
 const STATUS_OK: number = HttpStatus.OK;
 
 // Reads a Padlet the same way as the web app of Padlet does for a visitor. Padlet has no official interface for this.
@@ -54,8 +55,8 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 		return intermediateBoard;
 	}
 
-	// Reads the two lists at the same time, as the page of the Padlet does. The error of the board decides how the job
-	// ends, so it is used also when the posts fail first.
+	// Reads the starting state and the posts at the same time, as the page of the Padlet does. The error of the board
+	// decides how the job ends, so it is used also when the posts fail first.
 	private async readWallAndPosts(
 		links: PadletPreloadLinks,
 		signal: AbortSignal
@@ -117,14 +118,17 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 		return posts;
 	}
 
-	// The source names the next page with a full address or with the value of the page parameter.
+	// The source names the next page with an address or with the value of the page parameter. A value can contain a
+	// colon, so only a text that starts like an address is one.
 	private findNextPostsUrl(page: JsonObject, url: string): string | undefined {
 		const next = isJsonObject(page.meta) ? page.meta.next : undefined;
 		if ((typeof next !== 'string' && typeof next !== 'number') || next === '') {
 			return undefined;
 		}
-		if (typeof next === 'string' && URL.canParse(next)) {
-			return next;
+		if (typeof next === 'string' && NEXT_PAGE_ADDRESS_PATTERN.test(next) && URL.canParse(next, url)) {
+			const nextUrl = new URL(next, url).href;
+
+			return nextUrl;
 		}
 
 		const nextUrl = new URL(url);
@@ -135,7 +139,7 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 
 	private async readSections(wall: JsonObject, pageUrl: string, signal: AbortSignal): Promise<JsonObject[]> {
 		const wallId = wall.id;
-		if (typeof wallId !== 'number' && typeof wallId !== 'string') {
+		if ((typeof wallId !== 'number' && typeof wallId !== 'string') || wallId === '') {
 			throw this.notReadable();
 		}
 

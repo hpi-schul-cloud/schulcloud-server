@@ -127,18 +127,19 @@ describe('mapPadletBoard', () => {
 		const setup = () => {
 			const wall = { title: null, description: 5, wish_arrangement: { group_by: 'section' } };
 			const data = buildData(wall, [buildSection('with index', 10), buildSection(null, '5'), { type: 'wall_section' }]);
-			const titles = ['', '', 'with index'];
+			const emptyText = '';
+			const titles = [emptyText, emptyText, 'with index'];
 
-			return { data, titles };
+			return { data, titles, emptyText };
 		};
 
 		it('should use an empty text and the sort index 0', () => {
-			const { data, titles } = setup();
+			const { data, titles, emptyText } = setup();
 
 			const result = mapPadletBoard(data, source);
 
-			expect(result.title).toEqual('');
-			expect(result.description).toEqual('');
+			expect(result.title).toEqual(emptyText);
+			expect(result.description).toEqual(emptyText);
 			expect(result.sections.map((section) => section.title)).toEqual(titles);
 		});
 	});

@@ -115,7 +115,7 @@ describe(BoardImportPadletReaderService.name, () => {
 				const { job, signal } = setupJob();
 				mockResponses({ body: pageBody });
 				// The answers never come, so the test sees which requests are open at the same time.
-				httpClient.request.mockReturnValue(new Promise(() => {}));
+				httpClient.request.mockReturnValueOnce(new Promise(() => {})).mockReturnValueOnce(new Promise(() => {}));
 				const requestCount = 3;
 
 				return { job, signal, requestCount };
@@ -224,8 +224,18 @@ describe(BoardImportPadletReaderService.name, () => {
 				{ name: 'a number', next: 2, nextUrl: postsUrl.replace('page_start=', 'page_start=2') },
 				{ name: 'a text', next: 'cursor', nextUrl: postsUrl.replace('page_start=', 'page_start=cursor') },
 				{
+					name: 'a text with a colon',
+					next: 'cursor:2',
+					nextUrl: postsUrl.replace('page_start=', 'page_start=cursor%3A2'),
+				},
+				{
 					name: 'a full address',
 					next: 'https://padlet.com/api/10/wishes?page_start=2',
+					nextUrl: 'https://padlet.com/api/10/wishes?page_start=2',
+				},
+				{
+					name: 'a path',
+					next: '/api/10/wishes?page_start=2',
 					nextUrl: 'https://padlet.com/api/10/wishes?page_start=2',
 				},
 			])('should read the next page when the source names it with $name', async ({ next, nextUrl: expectedUrl }) => {
@@ -447,10 +457,15 @@ describe(BoardImportPadletReaderService.name, () => {
 			});
 		});
 
-		describe('when the board with sections has no id', () => {
+		describe.each([
+			{ name: 'has no id', id: undefined },
+			{ name: 'has an empty id', id: '' },
+		])('when the board with sections $name', ({ id }) => {
 			const setup = () => {
 				const { job, signal } = setupJob();
-				const startingState = JSON.stringify({ wall: { title: 'Board', wish_arrangement: { group_by: 'section' } } });
+				const startingState = JSON.stringify({
+					wall: { id, title: 'Board', wish_arrangement: { group_by: 'section' } },
+				});
 				mockBodies(pageBody, startingState, postsBody);
 
 				return { job, signal };

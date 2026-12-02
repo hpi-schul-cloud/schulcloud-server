@@ -49,7 +49,7 @@ describe(BoardImportPadletSourceService.name, () => {
 		});
 
 		it('should have no file hosts', () => {
-			expect(service.fileHosts).toEqual([]);
+			expect(service.fileHosts).toHaveLength(0);
 		});
 	});
 });
