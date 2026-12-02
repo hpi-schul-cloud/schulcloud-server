@@ -314,6 +314,49 @@ describe(BoardImportFileTransferService.name, () => {
 			});
 		});
 
+		describe('when the file storage has already removed the file of an upload that stopped', () => {
+			const setup = () => {
+				const result = setupTransfer();
+				const error = axiosErrorFactory.build({
+					response: axiosResponseFactory.build({ status: HttpStatus.NOT_FOUND }),
+				});
+				filesStorageClient.list.mockResolvedValueOnce([buildRecord(true)]);
+				filesStorageClient.deleteFile.mockRejectedValueOnce(error);
+				httpClient.requestFile.mockResolvedValueOnce(result.data);
+
+				return result;
+			};
+
+			it('should transfer the file', async () => {
+				const { session, elementId, file, sourceType } = setup();
+
+				const result = await service.transferIfMissing(elementId, file, sourceType, session);
+
+				expect(result).toBe(true);
+				expect(filesStorageClient.uploadStream).toHaveBeenCalledTimes(1);
+			});
+		});
+
+		describe('when the file storage cannot delete the file of an upload that stopped', () => {
+			const setup = () => {
+				const result = setupTransfer();
+				const error = axiosErrorFactory.build({
+					response: axiosResponseFactory.build({ status: HttpStatus.BAD_GATEWAY }),
+				});
+				filesStorageClient.list.mockResolvedValueOnce([buildRecord(true)]);
+				filesStorageClient.deleteFile.mockRejectedValueOnce(error);
+
+				return { ...result, error };
+			};
+
+			it('should pass the error and transfer nothing', async () => {
+				const { session, elementId, file, sourceType, error } = setup();
+
+				await expect(service.transferIfMissing(elementId, file, sourceType, session)).rejects.toBe(error);
+				expect(filesStorageClient.uploadStream).not.toHaveBeenCalled();
+			});
+		});
+
 		describe('when the element has no file and the file storage refuses the file for good', () => {
 			const setup = () => {
 				const result = setupTransfer();

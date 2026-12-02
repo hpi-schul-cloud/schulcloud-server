@@ -31,9 +31,10 @@ Rejected alternatives:
 ## Consequences
 
 - When the worker stops during a card, the board has the card one time, and the files that were complete are not transferred again. The file that was in transfer is transferred again from its start.
-- A file cannot exist two times in an element after a stop, also when the worker stops between the upload and the storage in the job.
+- A file cannot exist two times in an element after a stop, also when the worker stops between the upload and the storage in the job. Exception: an older attempt that still runs ([0016](0016-checkpoints-and-board-plan-in-the-import-job.md)) can upload the same file into the same element as the new attempt. The element then has the file two times, the second one with another name.
 - When the worker stops between the creation of a card and the storage of the open card, the new attempt creates the card again. This is the gap of [0016](0016-checkpoints-and-board-plan-in-the-import-job.md). The time in which it can occur is now short, because it ends before the files are transferred.
 - When the worker stops between the storage of a note for a refused file and the deletion of its element, an empty file element stays in the card.
 - An element after the last stored element can be written two times. For a text, a link and a video conference, the content is the same after that. The first link element after the last stored element can then have its preview image two times in the file storage.
 - Each card needs one more write operation on the job, and each file element and link element needs one. A new attempt needs one more request to the file storage for each file that is left in an open card.
+- A change that the user makes to an open card between two attempts does not stay for all of the card: the new attempt sets the title and the colour again and writes the elements after the last stored element again. For the other parts of the board, the consequence of [0016](0016-checkpoints-and-board-plan-in-the-import-job.md) stays.
 - When the user deletes an open card or one of its elements between two attempts, the requests for the card fail, and the job fails when its attempts are used.
