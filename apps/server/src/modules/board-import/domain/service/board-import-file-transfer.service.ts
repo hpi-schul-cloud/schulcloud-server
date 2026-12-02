@@ -132,7 +132,11 @@ export class BoardImportFileTransferService {
 			return BoardImportFileTransferFailure.TOO_LARGE;
 		}
 		if (error instanceof BoardImportJobRejectedError) {
-			return FILE_NOT_AVAILABLE_REASONS.has(error.reason) ? BoardImportFileTransferFailure.NOT_AVAILABLE : undefined;
+			const sourceFailure = FILE_NOT_AVAILABLE_REASONS.has(error.reason)
+				? BoardImportFileTransferFailure.NOT_AVAILABLE
+				: undefined;
+
+			return sourceFailure;
 		}
 		if (this.isRefusedForGood(error)) {
 			return BoardImportFileTransferFailure.REFUSED;
