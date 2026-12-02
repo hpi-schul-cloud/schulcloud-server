@@ -77,7 +77,7 @@ const MARK_COLOR = '#ffff00';
 // Only spaces that HTML collapses, so that a space that does not break counts as content.
 const COLLAPSIBLE_SPACES = /^[ \t\r\n]*$/;
 const INDENTATION = / {2,}|^ /g;
-const IMPORTANT = /\s*!\s*important$/;
+const IMPORTANT = /!\s*important$/;
 const NO_BREAK_SPACE = ' ';
 
 // The client shows all these tags. Its editor has no underline and no quote, and removes them when a user edits
@@ -142,7 +142,8 @@ const parseStyle = (style: string | undefined): Map<string, string> => {
 				.slice(separator + 1)
 				.trim()
 				.toLowerCase()
-				.replace(IMPORTANT, '');
+				.replace(IMPORTANT, '')
+				.trimEnd();
 			declarations.set(name, value);
 		}
 	}

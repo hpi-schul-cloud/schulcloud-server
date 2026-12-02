@@ -68,6 +68,11 @@ describe(convertBoardImportText.name, () => {
 					'<th><i><span style="color:#af1b1b">b</span></i></th></tr></tbody></table></figure>',
 			],
 			[
+				'a format of a part of a table',
+				'<table><tbody style="font-weight:bold"><tr><td>a</td></tr></tbody></table>',
+				'<figure class="table"><table><tbody><tr><td><strong>a</strong></td></tr></tbody></table></figure>',
+			],
+			[
 				'the caption of a table',
 				'<table><caption>Cap</caption><tr><td>a</td></tr></table>',
 				'<p>Cap</p><figure class="table"><table><tbody><tr><td>a</td></tr></tbody></table></figure>',
