@@ -305,13 +305,13 @@ export class BoardImportExporterService {
 		// The file storage needs the element as the parent of the file, so the file comes after the element.
 		if (plannedElement.type === PlannedElementType.FILE) {
 			// A card that continues can have the file already.
-			const reason = isContinued
+			const transferFailure = isContinued
 				? await this.fileTransferService.transferIfMissing(job, elementId, plannedElement, session)
 				: await this.fileTransferService.transfer(job, elementId, plannedElement, session);
-			if (reason !== undefined) {
+			if (transferFailure !== undefined) {
 				const isReplaced = await this.addLinkToFile(cardId, elementId, plannedElement, session);
 				const noteType = isReplaced ? BoardImportNoteType.FILE_REPLACED_BY_LINK : BoardImportNoteType.ELEMENT_LEFT_OUT;
-				this.logger.warning('Board import file not transferred', { jobId: job.id, reason, isReplaced });
+				this.logger.warning('Board import file not transferred', { jobId: job.id, transferFailure, isReplaced });
 
 				return noteType;
 			}

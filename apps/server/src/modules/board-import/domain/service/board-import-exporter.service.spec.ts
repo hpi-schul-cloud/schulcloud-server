@@ -21,7 +21,7 @@ import { axiosResponseFactory } from '@testing/factory/axios-response.factory';
 import { boardImportJobFactory, boardPlanFactory } from '../../testing';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import {
-	BoardImportFileSkipReason,
+	BoardImportFileTransferFailure,
 	type BoardImportNote,
 	BoardImportNoteType,
 	BoardImportTargetType,
@@ -678,7 +678,7 @@ describe(BoardImportExporterService.name, () => {
 				const [, missingElement, storedElement] = card.elements;
 				const missingElementPosition = 1;
 				const linkElementId = newId();
-				const reason = BoardImportFileSkipReason.TOO_LARGE;
+				const transferFailure = BoardImportFileTransferFailure.TOO_LARGE;
 				const expectedNote: BoardImportNote = {
 					type: BoardImportNoteType.FILE_REPLACED_BY_LINK,
 					sectionTitle: 'Column',
@@ -697,7 +697,7 @@ describe(BoardImportExporterService.name, () => {
 				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
 				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
 				columnClient.createCard.mockResolvedValueOnce(card);
-				fileTransferService.transfer.mockResolvedValueOnce(reason).mockResolvedValueOnce(undefined);
+				fileTransferService.transfer.mockResolvedValueOnce(transferFailure).mockResolvedValueOnce(undefined);
 				cardClient.getAllBoardCardsByIds.mockResolvedValueOnce({ data: [card] });
 				cardClient.createCardElement.mockResolvedValueOnce(
 					createMock<CardControllerCreateElement201Response>({ id: linkElementId })
@@ -717,7 +717,7 @@ describe(BoardImportExporterService.name, () => {
 					linkElementId,
 					expectedNote,
 					expectedLinkParams,
-					reason,
+					transferFailure,
 				};
 			};
 
@@ -758,14 +758,14 @@ describe(BoardImportExporterService.name, () => {
 				expect(cardClient.updateCardElement).not.toHaveBeenCalledWith(token, missingElement.id, expect.anything());
 			});
 
-			it('should log the reason', async () => {
-				const { session, job, planWithFiles, reason } = setup();
+			it('should log the transfer failure', async () => {
+				const { session, job, planWithFiles, transferFailure } = setup();
 
 				await service.export(job, session, planWithFiles);
 
 				expect(logger.warning).toHaveBeenCalledWith('Board import file not transferred', {
 					jobId: job.id,
-					reason,
+					transferFailure,
 					isReplaced: true,
 				});
 			});
@@ -818,7 +818,7 @@ describe(BoardImportExporterService.name, () => {
 				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
 				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
 				columnClient.createCard.mockResolvedValueOnce(card);
-				fileTransferService.transfer.mockResolvedValueOnce(BoardImportFileSkipReason.NOT_AVAILABLE);
+				fileTransferService.transfer.mockResolvedValueOnce(BoardImportFileTransferFailure.NOT_AVAILABLE);
 				cardClient.getAllBoardCardsByIds.mockResolvedValueOnce({ data: [] });
 				cardClient.createCardElement.mockResolvedValueOnce(
 					createMock<CardControllerCreateElement201Response>({ id: linkElementId })
@@ -860,7 +860,7 @@ describe(BoardImportExporterService.name, () => {
 				});
 				const card = buildCard(undefined, [newId()]);
 				const [element] = card.elements;
-				const reason = BoardImportFileSkipReason.REFUSED;
+				const transferFailure = BoardImportFileTransferFailure.REFUSED;
 				const expectedNote: BoardImportNote = {
 					type: BoardImportNoteType.ELEMENT_LEFT_OUT,
 					sectionTitle: 'Column',
@@ -871,7 +871,7 @@ describe(BoardImportExporterService.name, () => {
 				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
 				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
 				columnClient.createCard.mockResolvedValueOnce(card);
-				fileTransferService.transfer.mockResolvedValueOnce(reason);
+				fileTransferService.transfer.mockResolvedValueOnce(transferFailure);
 
 				return { token, session, job, planWithFile, element, expectedNote };
 			};

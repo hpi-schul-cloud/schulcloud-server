@@ -21,7 +21,7 @@ import {
 import { boardImportJobFactory } from '../../testing';
 import { BoardImportJobRejectedError, BoardImportSourceFileTooLargeError } from '../error';
 import {
-	BoardImportFileSkipReason,
+	BoardImportFileTransferFailure,
 	BoardImportJobLogReason,
 	PlannedElementType,
 	type PlannedFileElement,
@@ -133,7 +133,7 @@ describe(BoardImportFileTransferService.name, () => {
 				);
 			});
 
-			it('should resolve without a reason', async () => {
+			it('should resolve without a failure', async () => {
 				const { session, elementId, file, job } = setup();
 
 				const result = await service.transfer(job, elementId, file, session);
@@ -207,12 +207,12 @@ describe(BoardImportFileTransferService.name, () => {
 				return result;
 			};
 
-			it('should resolve with the reason that the file is refused', async () => {
+			it('should resolve with the failure that the file is refused', async () => {
 				const { session, elementId, file, job } = setup();
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileSkipReason.REFUSED);
+				expect(result).toBe(BoardImportFileTransferFailure.REFUSED);
 			});
 		});
 
@@ -266,12 +266,12 @@ describe(BoardImportFileTransferService.name, () => {
 				return result;
 			};
 
-			it('should resolve with the reason that the file is too large and load nothing', async () => {
+			it('should resolve with the failure that the file is too large and load nothing', async () => {
 				const { session, elementId, file, job } = setup();
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileSkipReason.TOO_LARGE);
+				expect(result).toBe(BoardImportFileTransferFailure.TOO_LARGE);
 				expect(httpClient.requestFile).not.toHaveBeenCalled();
 			});
 		});
@@ -301,12 +301,12 @@ describe(BoardImportFileTransferService.name, () => {
 				return result;
 			};
 
-			it('should resolve with the reason that the file is too large', async () => {
+			it('should resolve with the failure that the file is too large', async () => {
 				const { session, elementId, file, job } = setup();
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileSkipReason.TOO_LARGE);
+				expect(result).toBe(BoardImportFileTransferFailure.TOO_LARGE);
 			});
 		});
 
@@ -323,12 +323,12 @@ describe(BoardImportFileTransferService.name, () => {
 				return result;
 			};
 
-			it('should resolve with the reason that the file is too large', async () => {
+			it('should resolve with the failure that the file is too large', async () => {
 				const { session, elementId, file, job } = setup();
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileSkipReason.TOO_LARGE);
+				expect(result).toBe(BoardImportFileTransferFailure.TOO_LARGE);
 			});
 		});
 
@@ -344,12 +344,12 @@ describe(BoardImportFileTransferService.name, () => {
 				return result;
 			};
 
-			it('should resolve with the reason that the file is not available', async () => {
+			it('should resolve with the failure that the file is not available', async () => {
 				const { session, elementId, file, job } = setup();
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileSkipReason.NOT_AVAILABLE);
+				expect(result).toBe(BoardImportFileTransferFailure.NOT_AVAILABLE);
 			});
 		});
 
@@ -377,12 +377,12 @@ describe(BoardImportFileTransferService.name, () => {
 				return result;
 			};
 
-			it('should resolve with the reason that the time is over and load nothing', async () => {
+			it('should resolve with the failure that the time is over and load nothing', async () => {
 				const { session, elementId, file, job } = setup();
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileSkipReason.TIME_LIMIT);
+				expect(result).toBe(BoardImportFileTransferFailure.TIME_LIMIT);
 				expect(httpClient.requestFile).not.toHaveBeenCalled();
 			});
 		});
@@ -398,13 +398,13 @@ describe(BoardImportFileTransferService.name, () => {
 				return { ...result, timeLimitInMs };
 			};
 
-			it('should end the upload and resolve with the reason that the time is over', async () => {
+			it('should end the upload and resolve with the failure that the time is over', async () => {
 				const { session, elementId, file, job, timeLimitInMs } = setup();
 
 				const result = service.transfer(job, elementId, file, session);
 				await jest.advanceTimersByTimeAsync(timeLimitInMs);
 
-				await expect(result).resolves.toBe(BoardImportFileSkipReason.TIME_LIMIT);
+				await expect(result).resolves.toBe(BoardImportFileTransferFailure.TIME_LIMIT);
 			});
 		});
 
@@ -427,7 +427,7 @@ describe(BoardImportFileTransferService.name, () => {
 				const result = service.transfer(job, elementId, file, session);
 				await jest.advanceTimersByTimeAsync(remainingTimeInMs);
 
-				await expect(result).resolves.toBe(BoardImportFileSkipReason.TIME_LIMIT);
+				await expect(result).resolves.toBe(BoardImportFileTransferFailure.TIME_LIMIT);
 			});
 		});
 
@@ -462,12 +462,12 @@ describe(BoardImportFileTransferService.name, () => {
 				return result;
 			};
 
-			it('should resolve with the reason that the file is not available', async () => {
+			it('should resolve with the failure that the file is not available', async () => {
 				const { session, elementId, file, job } = setup();
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileSkipReason.NOT_AVAILABLE);
+				expect(result).toBe(BoardImportFileTransferFailure.NOT_AVAILABLE);
 			});
 		});
 
@@ -545,7 +545,7 @@ describe(BoardImportFileTransferService.name, () => {
 				);
 			});
 
-			it('should resolve without a reason and transfer and delete nothing', async () => {
+			it('should resolve without a failure and transfer and delete nothing', async () => {
 				const { session, elementId, file, job } = setup();
 
 				const result = await service.transferIfMissing(job, elementId, file, session);
@@ -636,12 +636,12 @@ describe(BoardImportFileTransferService.name, () => {
 				return result;
 			};
 
-			it('should resolve with the reason that the file is refused', async () => {
+			it('should resolve with the failure that the file is refused', async () => {
 				const { session, elementId, file, job } = setup();
 
 				const result = await service.transferIfMissing(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileSkipReason.REFUSED);
+				expect(result).toBe(BoardImportFileTransferFailure.REFUSED);
 			});
 		});
 	});

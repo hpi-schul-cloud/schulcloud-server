@@ -11,7 +11,7 @@ import {
 } from '../../board-import.config';
 import { type BoardImportJob } from '../do';
 import { BoardImportJobRejectedError, BoardImportSourceFileTooLargeError } from '../error';
-import { BoardImportFileSkipReason, BoardImportJobLogReason, type PlannedFileElement } from '../type';
+import { BoardImportFileTransferFailure, BoardImportJobLogReason, type PlannedFileElement } from '../type';
 import { BoardImportSourceHttpClientService } from './board-import-source-http-client.service';
 import { type BoardImportUserSession } from './board-import-user-session';
 
@@ -33,7 +33,7 @@ export class BoardImportFileTransferService {
 		@Inject(BOARD_IMPORT_FILE_CONFIG_TOKEN) private readonly fileConfig: BoardImportFileConfig
 	) {}
 
-	// Resolves with undefined when the element has the file, and with a reason when the import must continue without
+	// Resolves with undefined when the element has the file, and with the failure when the import must continue without
 	// the file. Rejects with BoardImportJobRejectedError when a new attempt cannot help, and with another error when
 	// it can.
 	public async transfer(
@@ -41,13 +41,13 @@ export class BoardImportFileTransferService {
 		elementId: EntityId,
 		file: PlannedFileElement,
 		session: BoardImportUserSession
-	): Promise<BoardImportFileSkipReason | undefined> {
+	): Promise<BoardImportFileTransferFailure | undefined> {
 		if (file.sizeInBytes !== undefined && file.sizeInBytes > this.fileConfig.maxSizeInBytes) {
-			return BoardImportFileSkipReason.TOO_LARGE;
+			return BoardImportFileTransferFailure.TOO_LARGE;
 		}
 		const timeLimitInMs = this.getTimeLimitInMs(job);
 		if (timeLimitInMs <= 0) {
-			return BoardImportFileSkipReason.TIME_LIMIT;
+			return BoardImportFileTransferFailure.TIME_LIMIT;
 		}
 
 		const timeLimit = new AbortController();
@@ -59,12 +59,14 @@ export class BoardImportFileTransferService {
 			await session.call((token) => this.loadAndUpload(token, elementId, file, job.source.type, signal));
 		} catch (error) {
 			// An error after the job ended must end the attempt.
-			const reason = session.signal.aborted ? undefined : this.findReason(error, job, timeLimit.signal.aborted);
-			if (reason === undefined) {
+			const transferFailure = session.signal.aborted
+				? undefined
+				: this.findTransferFailure(error, job, timeLimit.signal.aborted);
+			if (transferFailure === undefined) {
 				throw error;
 			}
 
-			return reason;
+			return transferFailure;
 		} finally {
 			clearTimeout(timer);
 		}
@@ -81,7 +83,7 @@ export class BoardImportFileTransferService {
 		elementId: EntityId,
 		file: PlannedFileElement,
 		session: BoardImportUserSession
-	): Promise<BoardImportFileSkipReason | undefined> {
+	): Promise<BoardImportFileTransferFailure | undefined> {
 		const records = await session.call((token) =>
 			this.filesStorageClient.list(
 				token,
@@ -100,9 +102,9 @@ export class BoardImportFileTransferService {
 			await session.call((token) => this.deleteFileIfExists(token, record.id));
 		}
 
-		const reason = await this.transfer(job, elementId, file, session);
+		const transferFailure = await this.transfer(job, elementId, file, session);
 
-		return reason;
+		return transferFailure;
 	}
 
 	// One file has a time limit of its own, and all files of a job share a time that counts from the first start of
@@ -118,30 +120,30 @@ export class BoardImportFileTransferService {
 	}
 
 	// Gives undefined for an error that must end the attempt.
-	private findReason(
+	private findTransferFailure(
 		error: unknown,
 		job: BoardImportJob,
 		isTimeLimitReached: boolean
-	): BoardImportFileSkipReason | undefined {
+	): BoardImportFileTransferFailure | undefined {
 		if (isTimeLimitReached) {
-			return BoardImportFileSkipReason.TIME_LIMIT;
+			return BoardImportFileTransferFailure.TIME_LIMIT;
 		}
 		if (error instanceof BoardImportSourceFileTooLargeError) {
-			return BoardImportFileSkipReason.TOO_LARGE;
+			return BoardImportFileTransferFailure.TOO_LARGE;
 		}
 		if (error instanceof BoardImportJobRejectedError) {
-			return FILE_NOT_AVAILABLE_REASONS.has(error.reason) ? BoardImportFileSkipReason.NOT_AVAILABLE : undefined;
+			return FILE_NOT_AVAILABLE_REASONS.has(error.reason) ? BoardImportFileTransferFailure.NOT_AVAILABLE : undefined;
 		}
 		if (this.isRefusedForGood(error)) {
-			return BoardImportFileSkipReason.REFUSED;
+			return BoardImportFileTransferFailure.REFUSED;
 		}
 
 		// No later attempt can transfer the file. A 401 is not a failure of the file, see ADR 0011.
 		const isUnauthorized = isAxiosError(error) && error.response?.status === HttpStatus.UNAUTHORIZED;
 		const isLastAttempt = !job.hasAttemptsLeft(this.config.jobMaxAttempts);
-		const reason = isLastAttempt && !isUnauthorized ? BoardImportFileSkipReason.NOT_AVAILABLE : undefined;
+		const transferFailure = isLastAttempt && !isUnauthorized ? BoardImportFileTransferFailure.NOT_AVAILABLE : undefined;
 
-		return reason;
+		return transferFailure;
 	}
 
 	// The file storage can remove the record of a stopped upload itself, also between the list and this request.
