@@ -17,7 +17,7 @@ import {
 	PlannedElementType,
 } from '../type';
 import { toCardColor } from './board-import-card-color';
-import { blendOver, parseCssColor, type RgbColor, WHITE } from './board-import-color';
+import { parseCssColor, type RgbColor } from './board-import-color';
 import { toSafeLinkUrl } from './board-import-link-url';
 import { convertBoardImportText } from './board-import-text-converter';
 
@@ -38,7 +38,7 @@ export class BoardImportPlannerService {
 	public plan(board: IntermediateBoard): BoardPlan {
 		const notes: BoardImportNote[] = [];
 		const title = this.planBoardTitle(board.title, notes);
-		if (board.description.trim() !== '') {
+		if (this.hasText(board.description)) {
 			notes.push({ type: BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT });
 		}
 		const columns = board.sections.map((section) => this.planColumn(section, notes));
@@ -57,7 +57,7 @@ export class BoardImportPlannerService {
 
 		// Decoded entities can form a tag again, which the board API removes. It rejects a title that is empty after that.
 		if (sanitizeRichText(shortTitle).trim() === '') {
-			if (sourceTitle.trim() !== '') {
+			if (this.hasText(sourceTitle)) {
 				notes.push({ type: BoardImportNoteType.BOARD_TITLE_REPLACED });
 			}
 
@@ -73,6 +73,12 @@ export class BoardImportPlannerService {
 
 	private planColumn(section: IntermediateSection, notes: BoardImportNote[]): PlannedColumn {
 		const title = this.toSingleLine(section.title);
+		if (this.hasText(section.description)) {
+			notes.push({ type: BoardImportNoteType.SECTION_DESCRIPTION_LEFT_OUT, sectionTitle: title });
+		}
+		if (this.hasAccessRestriction(section)) {
+			notes.push({ type: BoardImportNoteType.ACCESS_RESTRICTION_LEFT_OUT, sectionTitle: title });
+		}
 		const cards = section.cards
 			.map((card) => this.planCard(card, title, section.color, notes))
 			.filter((card) => card.title !== '' || card.elements.length > 0);
@@ -89,6 +95,12 @@ export class BoardImportPlannerService {
 	): PlannedCard {
 		const title = this.toSingleLine(card.title);
 		const place: NotePlace = { sectionTitle, cardTitle: title };
+		if (this.hasText(card.label)) {
+			notes.push({ type: BoardImportNoteType.CARD_LABEL_LEFT_OUT, ...place });
+		}
+		if (this.hasAccessRestriction(card) || card.contentHidden === true || card.passwordProtected === true) {
+			notes.push({ type: BoardImportNoteType.ACCESS_RESTRICTION_LEFT_OUT, ...place });
+		}
 		const elements = card.elements.flatMap((element) => this.planElement(element, place, notes));
 		const plannedCard: PlannedCard = { title, elements };
 		const color = this.planCardColor(card.color, sectionColor);
@@ -99,20 +111,21 @@ export class BoardImportPlannerService {
 		return plannedCard;
 	}
 
-	// A column of the board has no colour. Thus the card gets the colour that it shows on its section in the source:
-	// a card without an opaque colour of its own shows the colour of its section through it.
+	// A column of the board has no colour. Thus a card without a colour of its own gets the colour of its section.
+	// The colour of a card does not show the colour of the section through it: a source draws the card on the
+	// background of the board.
 	private planCardColor(cardColor: string | undefined, sectionColor: string | undefined): PlannedCardColor | undefined {
-		const sectionBackground = this.blendOverBackground(sectionColor, WHITE);
-		const visibleColor = this.blendOverBackground(cardColor, sectionBackground);
-		const plannedColor = toCardColor(visibleColor);
+		const ownColor = this.toVisibleColor(cardColor);
+		const visibleColor = ownColor ?? this.toVisibleColor(sectionColor);
+		const plannedColor = visibleColor === undefined ? undefined : toCardColor(visibleColor);
 
 		return plannedColor;
 	}
 
-	// A missing or unreadable colour shows only the background.
-	private blendOverBackground(sourceColor: string | undefined, background: RgbColor): RgbColor {
+	// Gives undefined for a missing colour, an unreadable colour and a colour that is fully transparent.
+	private toVisibleColor(sourceColor: string | undefined): RgbColor | undefined {
 		const color = sourceColor === undefined ? undefined : parseCssColor(sourceColor);
-		const visibleColor = color === undefined ? background : blendOver(color, background);
+		const visibleColor = color === undefined || color.alpha === 0 ? undefined : color;
 
 		return visibleColor;
 	}
@@ -159,6 +172,23 @@ export class BoardImportPlannerService {
 		const elements: PlannedElement[] = html === '' ? [] : [{ type: PlannedElementType.TEXT, html }];
 
 		return elements;
+	}
+
+	// The board shows each column and card to all readers. A teacher must check the content that the source did not
+	// show to all readers before the board is published.
+	private hasAccessRestriction(sectionOrCard: IntermediateSection | IntermediateCard): boolean {
+		const hasAccessRestriction =
+			sectionOrCard.hidden === true ||
+			this.hasText(sectionOrCard.visibleFrom) ||
+			this.hasText(sectionOrCard.visibleUntil);
+
+		return hasAccessRestriction;
+	}
+
+	private hasText(text: string | undefined): boolean {
+		const hasText = text !== undefined && text.trim() !== '';
+
+		return hasText;
 	}
 
 	private toSingleLine(text: string): string {

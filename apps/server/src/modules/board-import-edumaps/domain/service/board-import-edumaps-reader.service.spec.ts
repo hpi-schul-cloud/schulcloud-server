@@ -72,23 +72,31 @@ describe(BoardImportEdumapsReaderService.name, () => {
 				const content = readEdumapsFixture('export-pinboard.json');
 				const { job } = setupJob(content);
 
-				const expectedBoard = {
-					version: 1,
-					source: { type: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE },
-					title: boardTitle,
-					description: '',
-					sections: [],
-				};
+				const sectionTitles = ['💡 Basics', '🎬 More colors and files', '✍️ More things', 'Unsupported stuff'];
+				const cardCounts = [2, 3, 3, 5];
 
-				return { job, content, expectedBoard };
+				return { job, content, sectionTitles, cardCounts };
 			};
 
-			it('should return the board with the title of the map, an empty description and no sections', async () => {
-				const { job, expectedBoard } = setup();
+			it('should return the board with the title of the map and one section for each column', async () => {
+				const { job, sectionTitles } = setup();
 
 				const result = await service.readBoard(job);
 
-				expect(result).toEqual(expectedBoard);
+				expect(result).toMatchObject({
+					version: 1,
+					source: { type: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE },
+					title: boardTitle,
+				});
+				expect(result.sections.map((section) => section.title)).toEqual(sectionTitles);
+			});
+
+			it('should return one card for each box', async () => {
+				const { job, cardCounts } = setup();
+
+				const result = await service.readBoard(job);
+
+				expect(result.sections.map((section) => section.cards.length)).toEqual(cardCounts);
 			});
 
 			it('should return the source without the content of the file', async () => {
@@ -99,6 +107,24 @@ describe(BoardImportEdumapsReaderService.name, () => {
 				expect(job.source.content).toEqual(content);
 				expect(result.source).not.toHaveProperty('content');
 				expect(JSON.stringify(result)).not.toContain('formatversion');
+			});
+		});
+
+		describe('when the map of the export is not a pinboard', () => {
+			const setup = () => {
+				const content = JSON.stringify({ formatversion: 2, mapdata: { title: boardTitle, mapformat: '1' }, paths: [] });
+				const { job } = setupJob(content);
+
+				return { job };
+			};
+
+			it('should reject the job with the reason that the board type is not supported', async () => {
+				const { job } = setup();
+
+				const error = await readBoardError(job);
+
+				expect(error).toBeInstanceOf(BoardImportJobRejectedError);
+				expect(error).toHaveProperty('reason', BoardImportJobLogReason.SOURCE_BOARD_TYPE_NOT_SUPPORTED);
 			});
 		});
 

@@ -110,6 +110,10 @@ describe(BoardImportEdumapsSourceService.name, () => {
 					content: JSON.stringify({ formatversion: 2, mapdata: { title: '', subtitle: secret } }),
 					type: 'BOARD_IMPORT_EDUMAPS_MAP_TITLE_MISSING',
 				},
+				{
+					content: JSON.stringify({ formatversion: 2, mapdata: { title: secret, mapformat: '1' } }),
+					type: 'BOARD_IMPORT_EDUMAPS_MAP_TYPE_NOT_SUPPORTED',
+				},
 			])('should throw a file rejected exception with the type $type for "$content"', ({ content, type }) => {
 				const error = checkError(content);
 

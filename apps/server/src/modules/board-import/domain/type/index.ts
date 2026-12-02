@@ -17,9 +17,11 @@ export { BoardImportInput } from './board-import-input';
 export { BoardImportSource } from './board-import-source';
 export { BoardImportTarget, BoardImportTargetType } from './board-import-target';
 export {
+	IntermediateBackground,
 	IntermediateBoard,
 	IntermediateCard,
 	IntermediateElement,
 	IntermediateElementType,
 	IntermediateSection,
+	IntermediateSectionWidth,
 } from './intermediate-board';

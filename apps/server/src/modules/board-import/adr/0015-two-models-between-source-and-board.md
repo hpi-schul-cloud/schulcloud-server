@@ -12,6 +12,12 @@ Accepted (2026-11-27)
 
 The planner converts a colour of the source to the nearest card colour and writes no import note for it (2026-12-01). The user sees the converted colour on the board, and a note for almost each card is of no use.
 
+The intermediate model is a superset of the properties of all sources (2026-12-01). A source module maps each property that its source has and that has a neutral meaning, also when the board cannot have it, for example a hidden card or the background of the board. The planner decides for each property if the board gets it, if it is left out with an import note or if it is left out without a note.
+
+A card with a colour of its own gets the card colour of that colour (2026-12-01). The colour of the section is used only for a card without a colour. Before, a colour that is not opaque was mixed with the colour of the section. This also applies to a colour that the source shows only as an accent and not as the fill of the card: it is the colour that the teacher selected for the card.
+
+The board shows each column and card to all readers. When the source hides a section or card, shows it only in a time window or protects it with a password, the planner imports it as all others and writes an import note (2026-12-02). The teacher can then check the content before the board is published.
+
 When the planner converts the HTML of a text element and formats are lost, it writes one import note for the board, not one note for each text (2026-12-01). The text itself always stays.
 
 ## Context

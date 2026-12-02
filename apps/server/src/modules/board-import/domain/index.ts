@@ -29,10 +29,12 @@ export {
 	BoardImportTarget,
 	BoardImportTargetType,
 	BoardPlan,
+	IntermediateBackground,
 	IntermediateBoard,
 	IntermediateCard,
 	IntermediateElement,
 	IntermediateElementType,
 	IntermediateSection,
+	IntermediateSectionWidth,
 	PlannedElementType,
 } from './type';

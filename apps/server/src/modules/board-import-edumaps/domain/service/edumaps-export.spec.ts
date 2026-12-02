@@ -6,12 +6,17 @@ describe('edumaps-export', () => {
 
 	describe('parseEdumapsExport', () => {
 		describe('when the content is an export of the format version 2', () => {
-			it('should return the title of the map', () => {
+			it('should return the title, the data of the map and the columns', () => {
 				const content = readEdumapsFixture('export-pinboard.json');
 
 				const result = parseEdumapsExport(content);
 
-				expect(result).toEqual({ title: fixtureTitle });
+				expect(result).toEqual({
+					title: fixtureTitle,
+					mapdata: expect.objectContaining({ title: fixtureTitle, mapformat: '0' }),
+					paths: expect.arrayContaining([expect.objectContaining({ title: 'Unsupported stuff' })]),
+				});
+				expect(result).toHaveProperty('paths.length', 4);
 			});
 		});
 
@@ -28,12 +33,12 @@ describe('edumaps-export', () => {
 				return { title, content };
 			};
 
-			it('should return the title of the map', () => {
+			it('should return the title of the map and no columns', () => {
 				const { title, content } = setup();
 
 				const result = parseEdumapsExport(content);
 
-				expect(result).toEqual({ title });
+				expect(result).toEqual({ title, mapdata: { title, unknownMapField: null }, paths: [] });
 			});
 		});
 
@@ -98,7 +103,7 @@ describe('edumaps-export', () => {
 	describe('isEdumapsExportError', () => {
 		describe('when the result is an export', () => {
 			it('should return false', () => {
-				const result = isEdumapsExportError({ title: fixtureTitle });
+				const result = isEdumapsExportError({ title: fixtureTitle, mapdata: {}, paths: [] });
 
 				expect(result).toBe(false);
 			});
