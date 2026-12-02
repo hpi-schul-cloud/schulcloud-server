@@ -1,0 +1,172 @@
+import {
+	type BoardImportJob,
+	BoardImportJobLogReason,
+	BoardImportJobRejectedError,
+	BoardImportSourceHttpClientService,
+	type BoardImportSourceReader,
+	BoardImportSourceReaderRegistryService,
+	type BoardImportSourceResponse,
+	type IntermediateBoard,
+} from '@modules/board-import';
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { BOARD_IMPORT_PADLET_SOURCE_TYPE } from '../../board-import-padlet.constants';
+import { hasPadletSections, mapPadletBoard } from './board-import-padlet-board';
+import { parsePadletLink } from './board-import-padlet-link';
+import { findPadletPreloadLinks } from './board-import-padlet-page';
+import { isJsonObject, type JsonObject, toJsonObjects } from './padlet-json';
+
+// The page of a Padlet does not name this address.
+const SECTIONS_PATH = '/api/10/wall_sections';
+const SECTIONS_WALL_PARAM = 'wall_id';
+const POSTS_PAGE_PARAM = 'page_start';
+const STATUS_OK: number = HttpStatus.OK;
+
+// Reads a Padlet the same way as the web app of Padlet does for a visitor. Padlet has no official interface for this.
+@Injectable()
+export class BoardImportPadletReaderService implements BoardImportSourceReader {
+	public readonly type = BOARD_IMPORT_PADLET_SOURCE_TYPE;
+
+	constructor(
+		private readonly httpClient: BoardImportSourceHttpClientService,
+		boardImportSourceReaderRegistryService: BoardImportSourceReaderRegistryService
+	) {
+		boardImportSourceReaderRegistryService.registerReader(this);
+	}
+
+	// Rejects with BoardImportJobRejectedError when a visitor cannot read the Padlet with the link, and with another
+	// error when a new attempt can help.
+	public async readBoard(job: BoardImportJob, signal: AbortSignal): Promise<IntermediateBoard> {
+		const link = job.source.link === undefined ? undefined : parsePadletLink(job.source.link);
+		if (link === undefined) {
+			throw this.notReadable();
+		}
+
+		const page = await this.get(link, signal);
+		const preloadLinks = page.status === STATUS_OK ? findPadletPreloadLinks(page.body, page.url) : undefined;
+		if (!preloadLinks) {
+			throw this.notReadable();
+		}
+
+		const wall = await this.readWall(preloadLinks.startingStateUrl, signal);
+		const sections = hasPadletSections(wall) ? await this.readSections(wall, page.url, signal) : [];
+		const posts = await this.readPosts(preloadLinks.postsUrl, signal);
+		const intermediateBoard = mapPadletBoard({ wall, sections, posts }, job.source);
+
+		return intermediateBoard;
+	}
+
+	private async readWall(url: string, signal: AbortSignal): Promise<JsonObject> {
+		const { status, body } = await this.get(url, signal);
+		if (status !== STATUS_OK) {
+			throw this.notReadable();
+		}
+
+		const { wall } = this.parseJson(body);
+		if (!isJsonObject(wall)) {
+			throw this.notReadable();
+		}
+
+		return wall;
+	}
+
+	private async readPosts(firstUrl: string, signal: AbortSignal): Promise<JsonObject[]> {
+		const posts: JsonObject[] = [];
+		const readUrls = new Set<string>();
+		let url: string | undefined = firstUrl;
+
+		while (url !== undefined && !readUrls.has(url)) {
+			readUrls.add(url);
+			const page = await this.readList(url, signal);
+			posts.push(...toJsonObjects(page.data));
+			url = this.findNextPostsUrl(page, url);
+		}
+
+		return posts;
+	}
+
+	// The source names the next page with a full address or with the value of the page parameter.
+	private findNextPostsUrl(page: JsonObject, url: string): string | undefined {
+		const next = isJsonObject(page.meta) ? page.meta.next : undefined;
+		if ((typeof next !== 'string' && typeof next !== 'number') || next === '') {
+			return undefined;
+		}
+		if (typeof next === 'string' && URL.canParse(next)) {
+			return next;
+		}
+
+		const nextUrl = new URL(url);
+		nextUrl.searchParams.set(POSTS_PAGE_PARAM, String(next));
+
+		return nextUrl.href;
+	}
+
+	private async readSections(wall: JsonObject, pageUrl: string, signal: AbortSignal): Promise<JsonObject[]> {
+		const wallId = wall.id;
+		if (typeof wallId !== 'number' && typeof wallId !== 'string') {
+			throw this.notReadable();
+		}
+
+		const url = new URL(SECTIONS_PATH, pageUrl);
+		url.searchParams.set(SECTIONS_WALL_PARAM, String(wallId));
+		const list = await this.readList(url.href, signal);
+		const sections = toJsonObjects(list.data);
+		// The source answers with an empty list for a Padlet that it does not find. A Padlet has at least one section.
+		if (sections.length === 0) {
+			throw this.temporaryError();
+		}
+
+		return sections;
+	}
+
+	// The cards of a board are in the right sections only when each list is complete. So a list that is not readable
+	// fails the attempt.
+	private async readList(url: string, signal: AbortSignal): Promise<JsonObject> {
+		const { status, body } = await this.get(url, signal);
+		if (status !== STATUS_OK) {
+			throw this.temporaryError();
+		}
+
+		const list = this.parseJson(body);
+		if (!Array.isArray(list.data)) {
+			throw this.temporaryError();
+		}
+
+		return list;
+	}
+
+	private async get(url: string, signal: AbortSignal): Promise<BoardImportSourceResponse> {
+		signal.throwIfAborted();
+
+		const response = await this.httpClient.request({ method: 'GET', url, sourceType: this.type, signal });
+
+		return response;
+	}
+
+	private parseJson(body: string): JsonObject {
+		let value: unknown;
+		try {
+			value = JSON.parse(body);
+		} catch {
+			throw this.temporaryError();
+		}
+
+		if (!isJsonObject(value)) {
+			throw this.temporaryError();
+		}
+
+		return value;
+	}
+
+	private notReadable(): BoardImportJobRejectedError {
+		const error = new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_NOT_READABLE);
+
+		return error;
+	}
+
+	// The message has no details, because the answer of the source can contain contents of the board.
+	private temporaryError(): Error {
+		const error = new Error('Padlet request failed');
+
+		return error;
+	}
+}

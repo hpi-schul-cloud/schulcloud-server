@@ -22,6 +22,8 @@ export interface BoardImportSourceRequest {
 export interface BoardImportSourceResponse {
 	status: number;
 	body: string;
+	// The URL that gave the answer. After a redirect, it is not the URL of the request.
+	url: string;
 }
 
 export interface BoardImportSourceFileRequest {
@@ -79,10 +81,10 @@ export class BoardImportSourceHttpClientService {
 		};
 		const isPermitted = (url: string): boolean => this.boardImportSourceService.isLinkOfSource(url, request.sourceType);
 
-		const response = await this.followRedirects(firstHop, request.signal, isPermitted, (hop) =>
+		const { response, url } = await this.followRedirects(firstHop, request.signal, isPermitted, (hop) =>
 			this.send(hop, request.signal)
 		);
-		const result = { status: response.status, body: response.data };
+		const result = { status: response.status, body: response.data, url: url.href };
 
 		return result;
 	}
@@ -95,7 +97,7 @@ export class BoardImportSourceHttpClientService {
 		const isPermitted = (url: string): boolean =>
 			this.boardImportSourceService.isFileLinkOfSource(url, request.sourceType);
 
-		const response = await this.followRedirects(firstHop, request.signal, isPermitted, (hop) =>
+		const { response } = await this.followRedirects(firstHop, request.signal, isPermitted, (hop) =>
 			this.sendFileRequest(hop, request.signal)
 		);
 		if (response.status !== STATUS_OK) {
@@ -113,7 +115,7 @@ export class BoardImportSourceHttpClientService {
 		signal: AbortSignal,
 		isPermitted: (url: string) => boolean,
 		send: (hop: Hop) => Promise<AxiosResponse<T>>
-	): Promise<AxiosResponse<T>> {
+	): Promise<{ response: AxiosResponse<T>; url: URL }> {
 		let hop = firstHop;
 
 		for (let redirects = 0; ; redirects += 1) {
@@ -129,7 +131,7 @@ export class BoardImportSourceHttpClientService {
 			}
 			const location = this.getRedirectLocation(response);
 			if (location === undefined) {
-				return response;
+				return { response, url: hop.url };
 			}
 
 			this.discard(response);

@@ -101,7 +101,7 @@ describe(BoardImportSourceHttpClientService.name, () => {
 
 				const result = await service.request(request);
 
-				expect(result).toEqual({ status, body });
+				expect(result).toEqual({ status, body, url: request.url });
 			});
 
 			it('should check the URL for the source of the request', async () => {
@@ -185,7 +185,7 @@ describe(BoardImportSourceHttpClientService.name, () => {
 
 				const result = await service.request(request);
 
-				expect(result).toEqual({ status, body });
+				expect(result).toEqual({ status, body, url: request.url });
 			});
 		});
 
@@ -193,7 +193,7 @@ describe(BoardImportSourceHttpClientService.name, () => {
 			const setup = () => {
 				const { request } = setupRequest();
 				const location = 'https://www.source.example/other';
-				const finalResponse = { status: 200, body: 'final' };
+				const finalResponse = { status: 200, body: 'final', url: location };
 				mockLinkChecks(true, true);
 				mockResponse(302, '', location);
 				mockResponse(finalResponse.status, finalResponse.body);
@@ -377,7 +377,7 @@ describe(BoardImportSourceHttpClientService.name, () => {
 		describe('when a redirect status has no location', () => {
 			const setup = () => {
 				const { request } = setupRequest();
-				const response = { status: 302, body: 'no location' };
+				const response = { status: 302, body: 'no location', url: request.url };
 				mockLinkChecks(true);
 				mockResponse(response.status, response.body);
 
@@ -864,7 +864,7 @@ describe(`${BoardImportSourceHttpClientService.name} with real requests`, () => 
 		const setup = () => {
 			const { request } = setupRequest(`${serverUrl}/redirect`, 2);
 			const targetUrl = `${serverUrl}/final`;
-			const expectedResult = { status: 200, body: 'GET /final' };
+			const expectedResult = { status: 200, body: 'GET /final', url: targetUrl };
 
 			return { request, targetUrl, expectedResult };
 		};
