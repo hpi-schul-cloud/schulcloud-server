@@ -6,8 +6,6 @@ Accepted (2026-12-01)
 
 Changes the checkpoint of a card in [0016](0016-checkpoints-and-board-plan-in-the-import-job.md) and the new attempt for files in [0019](0019-worker-streams-files-to-the-regular-upload.md).
 
-[0022](0022-link-to-the-source-for-a-file-that-is-not-transferred.md) puts a link at the position of a file that is not transferred, before the file element is deleted (2026-12-02).
-
 ## Context
 
 A card is complete only when all its files are transferred ([0019](0019-worker-streams-files-to-the-regular-upload.md)). The job stored a checkpoint only for a complete card ([0016](0016-checkpoints-and-board-plan-in-the-import-job.md)). When the worker stopped during a card, the new attempt created the card again and transferred all its files again. The board then had the card two times.
