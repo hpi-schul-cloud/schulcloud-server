@@ -37,6 +37,50 @@ export class BoardImportFileTransferService {
 		return true;
 	}
 
+	// Transfers the file only if the element does not have it from an attempt before. Returns the same as transfer.
+	// An upload that stopped can leave a file without content behind. While it exists, the file storage gives a new
+	// file with the same name another name.
+	public async transferIfMissing(
+		elementId: EntityId,
+		file: PlannedFileElement,
+		sourceType: string,
+		session: BoardImportUserSession
+	): Promise<boolean> {
+		const records = await session.call((token) =>
+			this.filesStorageClient.list(
+				token,
+				JwtPayloadVo.fromJwtToken(token).schoolId,
+				StorageLocation.SCHOOL,
+				elementId,
+				FileRecordParentType.BOARDNODES
+			)
+		);
+		const hasFile = records.some((record) => record.isUploading !== true);
+		if (hasFile) {
+			return true;
+		}
+
+		for (const record of records) {
+			await session.call((token) => this.deleteFileIfExists(token, record.id));
+		}
+
+		const isTransferred = await this.transfer(elementId, file, sourceType, session);
+
+		return isTransferred;
+	}
+
+	// The file storage can remove the record of a stopped upload itself, also between the list and this request.
+	private async deleteFileIfExists(token: string, fileRecordId: EntityId): Promise<void> {
+		try {
+			await this.filesStorageClient.deleteFile(token, fileRecordId);
+		} catch (error) {
+			const isAlreadyDeleted = isAxiosError(error) && error.response?.status === HttpStatus.NOT_FOUND;
+			if (!isAlreadyDeleted) {
+				throw error;
+			}
+		}
+	}
+
 	// The user session handles 401 and 403. With 408 and 429, a new attempt can succeed.
 	private isRefusedForGood(error: unknown): boolean {
 		const status = isAxiosError(error) ? error.response?.status : undefined;

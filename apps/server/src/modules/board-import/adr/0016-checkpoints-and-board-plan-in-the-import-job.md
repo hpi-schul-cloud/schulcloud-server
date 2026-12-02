@@ -6,6 +6,8 @@ Accepted (2026-11-27)
 
 [0018](0018-exporter-checks-what-the-target-board-permits.md) lets the exporter read the board to check what it permits, and stores the import notes in the plan and in the checkpoints (2026-11-30).
 
+[0021](0021-checkpoints-for-the-elements-of-a-card.md) adds a checkpoint for a card that is not complete (2026-12-01).
+
 ## Context
 
 The worker creates a board with many requests to the API of the board: one for each column, card and element. There is no request that creates a full board. When the worker stops during the work, the broker delivers the job again (see [0008](0008-retry-import-jobs-through-redelivery.md)). The new attempt must continue the board and must not create a column or a card again.

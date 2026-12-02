@@ -1,7 +1,17 @@
 import { type EntityData } from '@mikro-orm/core';
 import { ObjectId } from '@mikro-orm/mongodb';
-import { type BoardImportCheckpoint, BoardImportJob, type BoardImportNote } from '../../domain';
-import { BoardImportCheckpointEmbeddable, type BoardImportJobEntity, BoardImportNoteEmbeddable } from '../entity';
+import {
+	type BoardImportCheckpoint,
+	BoardImportJob,
+	type BoardImportNote,
+	type BoardImportOpenCard,
+} from '../../domain';
+import {
+	BoardImportCheckpointEmbeddable,
+	type BoardImportJobEntity,
+	BoardImportNoteEmbeddable,
+	BoardImportOpenCardEmbeddable,
+} from '../entity';
 
 export class BoardImportJobMapper {
 	public static mapEntityToDO(entity: BoardImportJobEntity): BoardImportJob {
@@ -51,6 +61,17 @@ export class BoardImportJobMapper {
 			columnId: new ObjectId(checkpoint.columnId),
 			cardIds: checkpoint.cardIds.map((cardId) => new ObjectId(cardId)),
 			notes: BoardImportJobMapper.mapNotesToEmbeddables(checkpoint.notes),
+			openCard: checkpoint.openCard && BoardImportJobMapper.mapOpenCardToEmbeddable(checkpoint.openCard),
+		});
+
+		return embeddable;
+	}
+
+	public static mapOpenCardToEmbeddable(openCard: BoardImportOpenCard): BoardImportOpenCardEmbeddable {
+		const embeddable = new BoardImportOpenCardEmbeddable({
+			cardId: new ObjectId(openCard.cardId),
+			elementIds: openCard.elementIds.map((elementId) => (elementId === undefined ? null : new ObjectId(elementId))),
+			writtenElements: openCard.writtenElements,
 		});
 
 		return embeddable;
@@ -75,8 +96,19 @@ export class BoardImportJobMapper {
 			columnId: checkpoint.columnId.toHexString(),
 			cardIds: checkpoint.cardIds.map((cardId) => cardId.toHexString()),
 			notes: BoardImportJobMapper.mapNotesToDO(checkpoint.notes ?? []),
+			openCard: checkpoint.openCard ? BoardImportJobMapper.mapOpenCardToDO(checkpoint.openCard) : undefined,
 		};
 
 		return domainCheckpoint;
+	}
+
+	private static mapOpenCardToDO(openCard: BoardImportOpenCardEmbeddable): BoardImportOpenCard {
+		const domainOpenCard: BoardImportOpenCard = {
+			cardId: openCard.cardId.toHexString(),
+			elementIds: openCard.elementIds.map((elementId) => elementId?.toHexString()),
+			writtenElements: openCard.writtenElements,
+		};
+
+		return domainOpenCard;
 	}
 }
