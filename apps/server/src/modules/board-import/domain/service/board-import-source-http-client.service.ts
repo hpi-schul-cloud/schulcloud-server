@@ -91,8 +91,9 @@ export class BoardImportSourceHttpClientService {
 		return result;
 	}
 
-	// Resolves with the content of a file as a stream. See ADR 0019 and ADR 0022. The request has no headers and no body of the
-	// caller. The caller must read the stream to its end or destroy it. An error of the stream can contain the URL.
+	// Resolves with the content of a file as a stream. See ADR 0019 and ADR 0022. The request has no headers and no
+	// body of the caller. The caller must read the stream to its end or destroy it. An error of the stream can contain
+	// the URL.
 	// Rejects in the same way as request, and also with SOURCE_FILE_NOT_READABLE when the final status is not 200.
 	// A file above the size limit rejects with BoardImportSourceFileTooLargeError, or ends the stream with that error
 	// when the source does not name the size.
