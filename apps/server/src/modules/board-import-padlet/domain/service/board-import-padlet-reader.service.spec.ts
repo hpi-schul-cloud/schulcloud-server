@@ -107,6 +107,7 @@ describe(BoardImportPadletReaderService.name, () => {
 	const expectTemporaryError = (error: unknown): void => {
 		expect(error).toBeInstanceOf(Error);
 		expect(error).not.toBeInstanceOf(BoardImportJobRejectedError);
+		expect(error).toHaveProperty('message', 'Padlet request failed');
 	};
 
 	describe('readBoard', () => {
@@ -404,6 +405,31 @@ describe(BoardImportPadletReaderService.name, () => {
 			});
 		});
 
+		describe('when the posts fail before the source refuses the starting state', () => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				mockResponses({ body: pageBody });
+				httpClient.request
+					.mockImplementationOnce(
+						(request) =>
+							new Promise((resolve) => {
+								setImmediate(() => resolve({ status: 403, body: '', url: request.url }));
+							})
+					)
+					.mockImplementationOnce((request) => Promise.resolve({ status: 500, body: '', url: request.url }));
+
+				return { job, signal };
+			};
+
+			it('should reject the job', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expectNotReadable(error);
+			});
+		});
+
 		describe.each([
 			{ name: 'has no board', body: '{"user":{}}' },
 			{ name: 'has a board that is no object', body: '{"wall":[]}' },
@@ -468,7 +494,6 @@ describe(BoardImportPadletReaderService.name, () => {
 		describe.each([
 			{ name: 'has a status that is not 200', response: { status: 404, body: sectionsBody } },
 			{ name: 'has no list', response: { body: '{}' } },
-			{ name: 'has an empty list', response: { body: '{"data":[]}' } },
 		])('when the answer for the sections $name', ({ response }) => {
 			const setup = () => {
 				const { job, signal } = setupJob();
@@ -483,6 +508,23 @@ describe(BoardImportPadletReaderService.name, () => {
 				const error = await readBoardError(job, signal);
 
 				expectTemporaryError(error);
+			});
+		});
+
+		describe('when the answer for the sections has an empty list', () => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				mockBodies(pageBody, startingStateBody, postsBody, '{"data":[]}');
+
+				return { job, signal };
+			};
+
+			it('should reject the job and not return a board with one section', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expectNotReadable(error);
 			});
 		});
 

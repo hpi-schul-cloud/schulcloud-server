@@ -162,7 +162,7 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 		const sections = toJsonObjects(list.data);
 		// The source answers with an empty list for a Padlet that it does not find. A Padlet has at least one section.
 		if (sections.length === 0) {
-			throw this.temporaryError();
+			throw this.notReadable();
 		}
 
 		return sections;
