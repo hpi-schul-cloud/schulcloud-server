@@ -7,6 +7,7 @@ export enum BoardImportNoteType {
 	ACCESS_RESTRICTION_LEFT_OUT = 'access-restriction-left-out',
 	ELEMENT_LEFT_OUT = 'element-left-out',
 	ELEMENT_SIMPLIFIED = 'element-simplified',
+	FILE_REPLACED_BY_LINK = 'file-replaced-by-link',
 	// One note for a board, not one for each text.
 	TEXT_FORMATTING_LOST = 'text-formatting-lost',
 }

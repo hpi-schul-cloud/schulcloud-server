@@ -4,7 +4,7 @@ import { type AxiosRequestConfig, type AxiosResponse, isAxiosError } from 'axios
 import { addAbortSignal, pipeline, type Readable, Transform } from 'node:stream';
 import { RequestFilteringHttpsAgent } from 'request-filtering-agent';
 import { BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN, BoardImportSourceRequestConfig } from '../../board-import.config';
-import { BoardImportJobRejectedError } from '../error';
+import { BoardImportJobRejectedError, BoardImportSourceFileTooLargeError } from '../error';
 import { BoardImportJobLogReason } from '../type';
 import { BoardImportSourceService } from './board-import-source.service';
 
@@ -30,6 +30,7 @@ export interface BoardImportSourceFileRequest {
 	url: string;
 	sourceType: string;
 	signal: AbortSignal;
+	maxSizeInBytes: number;
 }
 
 interface Hop {
@@ -41,6 +42,7 @@ interface Hop {
 
 const MILLISECONDS_PER_SECOND = 1000;
 const CONTENT_TYPE_HEADER = 'content-type';
+const CONTENT_LENGTH_HEADER = 'content-length';
 const REDIRECT_STATUSES = new Set<number>([
 	HttpStatus.MOVED_PERMANENTLY,
 	HttpStatus.FOUND,
@@ -89,9 +91,12 @@ export class BoardImportSourceHttpClientService {
 		return result;
 	}
 
-	// Resolves with the content of a file as a stream. See ADR 0019. The request has no headers and no body of the
-	// caller. The caller must read the stream to its end or destroy it. An error of the stream can contain the URL.
+	// Resolves with the content of a file as a stream. See ADR 0019 and ADR 0022. The request has no headers and no
+	// body of the caller. The caller must read the stream to its end or destroy it. An error of the stream can contain
+	// the URL.
 	// Rejects in the same way as request, and also with SOURCE_FILE_NOT_READABLE when the final status is not 200.
+	// A file above the size limit rejects with BoardImportSourceFileTooLargeError, or ends the stream with that error
+	// when the source does not name the size.
 	public async requestFile(request: BoardImportSourceFileRequest): Promise<Readable> {
 		const firstHop: Hop = { method: 'GET', url: this.parseUrl(request.url), headers: {} };
 		const isPermitted = (url: string): boolean =>
@@ -104,7 +109,11 @@ export class BoardImportSourceHttpClientService {
 			this.discard(response);
 			throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_FILE_NOT_READABLE);
 		}
-		const file = this.endWhenIdle(response.data, request.signal);
+		if (this.getContentLength(response) > request.maxSizeInBytes) {
+			this.discard(response);
+			throw new BoardImportSourceFileTooLargeError();
+		}
+		const file = this.limitFile(response.data, request.signal, request.maxSizeInBytes);
 
 		return file;
 	}
@@ -204,7 +213,7 @@ export class BoardImportSourceHttpClientService {
 	}
 
 	private async sendFileRequest(hop: Hop, signal: AbortSignal): Promise<AxiosResponse<Readable>> {
-		// This time limit is only for the start of the answer. A file has no time limit and no size limit of its own.
+		// This time limit is only for the start of the answer. The caller limits the time of the whole file with the signal.
 		const startTimeLimit = new AbortController();
 		const timer = setTimeout(() => startTimeLimit.abort(), this.requestTimeoutInMs);
 
@@ -223,12 +232,19 @@ export class BoardImportSourceHttpClientService {
 		}
 	}
 
-	// Ends the stream with an error when no data goes through it for the time of the request timeout, or when the
-	// signal aborts. Data also stops when the reader of the stream stops.
-	private endWhenIdle(source: Readable, signal: AbortSignal): Readable {
+	// Ends the stream with an error when no data goes through it for the time of the request timeout, when the
+	// signal aborts, or when it has more data than the size limit. Data also stops when the reader of the stream stops.
+	private limitFile(source: Readable, signal: AbortSignal, maxSizeInBytes: number): Readable {
+		let sizeInBytes = 0;
 		const file = new Transform({
-			transform(chunk, _encoding, callback): void {
+			transform(chunk: Buffer, _encoding, callback): void {
 				timer.refresh();
+				sizeInBytes += chunk.length;
+				if (sizeInBytes > maxSizeInBytes) {
+					callback(new BoardImportSourceFileTooLargeError());
+
+					return;
+				}
 				callback(null, chunk);
 			},
 		});
@@ -238,6 +254,14 @@ export class BoardImportSourceHttpClientService {
 		pipeline(source, file, () => clearTimeout(timer));
 
 		return file;
+	}
+
+	// Gives 0 when the source does not name the size.
+	private getContentLength(response: AxiosResponse<unknown>): number {
+		const header: unknown = response.headers[CONTENT_LENGTH_HEADER];
+		const contentLength = typeof header === 'string' && /^\d+$/.test(header) ? Number(header) : 0;
+
+		return contentLength;
 	}
 
 	private hasMessagePart(error: unknown, messagePart: string): boolean {

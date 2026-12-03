@@ -260,6 +260,28 @@ describe(BoardImportJob.name, () => {
 		});
 	});
 
+	describe('hasAttemptsLeft', () => {
+		describe.each([
+			[2, true],
+			[3, false],
+		])('when the job has %s of 3 permitted attempts', (attempts, expected) => {
+			const setup = () => {
+				const job = boardImportJobFactory.build({ attempts });
+				const maxAttempts = 3;
+
+				return { job, maxAttempts };
+			};
+
+			it(`should return ${String(expected)}`, () => {
+				const { job, maxAttempts } = setup();
+
+				const result = job.hasAttemptsLeft(maxAttempts);
+
+				expect(result).toBe(expected);
+			});
+		});
+	});
+
 	describe('isClosed', () => {
 		describe.each([
 			[BoardImportJobStatus.WAITING, false],

@@ -8,7 +8,7 @@ import { Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { RequestFilteringHttpsAgent } from 'request-filtering-agent';
 import { BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN, BoardImportSourceRequestConfig } from '../../board-import.config';
-import { BoardImportJobRejectedError } from '../error';
+import { BoardImportJobRejectedError, BoardImportSourceFileTooLargeError } from '../error';
 import { BoardImportJobLogReason } from '../type';
 import {
 	type BoardImportSourceFileRequest,
@@ -485,6 +485,7 @@ describe(BoardImportSourceHttpClientService.name, () => {
 				url: 'https://files.source.example/attachments/1?signature=abc',
 				sourceType: 'test-source',
 				signal: new AbortController().signal,
+				maxSizeInBytes: Number.MAX_SAFE_INTEGER,
 				...props,
 			};
 
@@ -766,7 +767,11 @@ describe(`${BoardImportSourceHttpClientService.name} with real requests`, () => 
 				response.writeHead(200);
 				response.write('start');
 			} else if (request.url === '/large') {
-				response.writeHead(200).end(largeBody);
+				response.writeHead(200, { 'content-length': largeBody.length }).end(largeBody);
+			} else if (request.url === '/large-without-size') {
+				response.writeHead(200);
+				response.write(largeBody);
+				response.end();
 			} else {
 				response.writeHead(200).end(`${request.method ?? ''} ${request.url ?? ''}`);
 			}
@@ -879,12 +884,13 @@ describe(`${BoardImportSourceHttpClientService.name} with real requests`, () => 
 		});
 	});
 
-	const setupFileRequest = (path: string, linkCheckCount = 1) => {
+	const setupFileRequest = (path: string, linkCheckCount = 1, maxSizeInBytes = Number.MAX_SAFE_INTEGER) => {
 		const abortController = new AbortController();
 		const request: BoardImportSourceFileRequest = {
 			url: `${serverUrl}${path}`,
 			sourceType: 'test-source',
 			signal: abortController.signal,
+			maxSizeInBytes,
 		};
 		for (let i = 0; i < linkCheckCount; i += 1) {
 			sourceService.isFileLinkOfSource.mockReturnValueOnce(true);
@@ -907,6 +913,52 @@ describe(`${BoardImportSourceHttpClientService.name} with real requests`, () => 
 			const result = await service.requestFile(request);
 
 			await expect(text(result)).resolves.toEqual(largeBody);
+		});
+	});
+
+	describe('when the source names a file size above the size limit of the request', () => {
+		const setup = () => {
+			const { request } = setupFileRequest('/large', 1, largeBody.length - 1);
+
+			return { request };
+		};
+
+		it('should reject with an error for a file that is too large', async () => {
+			const { request } = setup();
+
+			await expect(service.requestFile(request)).rejects.toBeInstanceOf(BoardImportSourceFileTooLargeError);
+		});
+	});
+
+	describe('when a file has the size of the size limit of the request', () => {
+		const setup = () => {
+			const { request } = setupFileRequest('/large', 1, largeBody.length);
+
+			return { request };
+		};
+
+		it('should return the complete file as a stream', async () => {
+			const { request } = setup();
+
+			const result = await service.requestFile(request);
+
+			await expect(text(result)).resolves.toEqual(largeBody);
+		});
+	});
+
+	describe('when the source names no size and sends more data than the size limit of the request', () => {
+		const setup = () => {
+			const { request } = setupFileRequest('/large-without-size', 1, largeBody.length - 1);
+
+			return { request };
+		};
+
+		it('should end the stream with an error for a file that is too large', async () => {
+			const { request } = setup();
+
+			const result = await service.requestFile(request);
+
+			await expect(text(result)).rejects.toBeInstanceOf(BoardImportSourceFileTooLargeError);
 		});
 	});
 

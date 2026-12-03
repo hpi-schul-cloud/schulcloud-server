@@ -37,6 +37,8 @@ export interface PlannedFileElement {
 	// The file name of the source. It is the caption of the element also.
 	name: string;
 	mimeType?: string;
+	// The size that the source names. The file can have another size.
+	sizeInBytes?: number;
 }
 
 export type PlannedElement =

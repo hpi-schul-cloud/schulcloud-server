@@ -825,6 +825,12 @@ describe('Board Import Controller (API)', () => {
 						elementType: 'not-supported',
 						elementKind: 'contact',
 					},
+					{
+						type: BoardImportNoteType.FILE_REPLACED_BY_LINK,
+						sectionTitle: 'Section',
+						cardTitle: 'Card',
+						elementType: 'file',
+					},
 				];
 				const entity = boardImportJobEntityFactory.build({
 					userId: new ObjectId(teacherUser.id),
