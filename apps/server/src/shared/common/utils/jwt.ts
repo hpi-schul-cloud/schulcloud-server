@@ -15,6 +15,14 @@ export class JwtExtractor {
 		};
 	}
 
+	/**
+	 * Reads the jwt that was set on the socket handshake after a single-use board collaboration ticket was redeemed.
+	 * The property is set server-side and is not client-controlled.
+	 */
+	public static fromRedeemedTicket(): JwtFromRequestFunction {
+		return (request: { ticketJwt?: unknown }) => (typeof request.ticketJwt === 'string' ? request.ticketJwt : null);
+	}
+
 	public static extractJwtFromRequestOrFail(request: Request): string {
 		const jwt = this.extractJwtFromRequest(request);
 

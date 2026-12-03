@@ -29,6 +29,7 @@ import {
 	richTextElementEntityFactory,
 	waitForEvent,
 } from '../../testing';
+import { BoardCollaborationTicketService } from '../../ticket';
 import { CardUc } from '../../uc/card.uc';
 import { BoardCollaborationGateway } from '../board-collaboration.gateway';
 
@@ -136,6 +137,55 @@ describe(BoardCollaborationGateway.name, () => {
 			expect(connectedSocket).toBeDefined();
 
 			sameOriginClient.disconnect();
+		});
+	});
+
+	describe('ticket authentication', () => {
+		const waitForConnectResult = (client: Socket): Promise<'connect' | 'connect_error'> =>
+			new Promise((resolve) => {
+				client.on('connect', () => resolve('connect'));
+				client.on('connect_error', () => resolve('connect_error'));
+			});
+
+		it('should authenticate a connection without jwt cookie by a redeemed ticket', async () => {
+			const { columnBoardNode, teacherAuthJwt } = await setup();
+			const ticket = await app.get(BoardCollaborationTicketService).createTicket(teacherAuthJwt);
+
+			const ticketClient = await getSocketApiClient(app, undefined, undefined, { ticket });
+
+			try {
+				ticketClient.emit('fetch-board-request', { boardId: columnBoardNode.id });
+				const success = await waitForEvent(ticketClient, 'fetch-board-success');
+
+				expect(success).toEqual(expect.objectContaining({ id: columnBoardNode.id }));
+			} finally {
+				ticketClient.disconnect();
+			}
+		});
+
+		it('should reject a second connection with an already redeemed ticket', async () => {
+			const { teacherAuthJwt } = await setup();
+			const ticket = await app.get(BoardCollaborationTicketService).createTicket(teacherAuthJwt);
+
+			const firstClient = await getSocketApiClient(app, undefined, undefined, { ticket });
+			const firstResult = await waitForConnectResult(firstClient);
+			const secondClient = await getSocketApiClient(app, undefined, undefined, { ticket });
+			const secondResult = await waitForConnectResult(secondClient);
+
+			firstClient.disconnect();
+			secondClient.disconnect();
+			expect(firstResult).toBe('connect');
+			expect(secondResult).toBe('connect_error');
+		});
+
+		it('should reject a connection with an unknown ticket even if a valid jwt cookie is sent', async () => {
+			const { teacherAuthJwt } = await setup();
+
+			const client = await getSocketApiClient(app, teacherAuthJwt, undefined, { ticket: 'a'.repeat(43) });
+			const result = await waitForConnectResult(client);
+
+			client.disconnect();
+			expect(result).toBe('connect_error');
 		});
 	});
 

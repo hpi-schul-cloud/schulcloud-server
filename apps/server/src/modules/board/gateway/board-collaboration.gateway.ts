@@ -7,6 +7,7 @@ import { type CorsOptions } from '@nestjs/common/interfaces/external/cors-option
 import {
 	OnGatewayConnection,
 	OnGatewayDisconnect,
+	OnGatewayInit,
 	SubscribeMessage,
 	WebSocketGateway,
 	WebSocketServer,
@@ -27,6 +28,7 @@ import { AnyBoardNode, ColumnBoard } from '../domain';
 import { WebsocketOriginRejectedLoggableException } from '../loggable';
 import { MetricsService } from '../metrics/metrics.service';
 import { TrackExecutionTime } from '../metrics/track-execution-time.decorator';
+import { BoardCollaborationTicketService } from '../ticket';
 import { BoardUc, CardUc, ColumnUc, ElementUc } from '../uc';
 import {
 	CopyCardMessageParams,
@@ -69,7 +71,7 @@ const websocketOptions: { path: string; cors: CorsOptions } = {
 @UsePipes(new WsValidationPipe())
 @WebSocketGateway(websocketOptions)
 @WsJwtAuthentication()
-export class BoardCollaborationGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class BoardCollaborationGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
 	@WebSocketServer()
 	private readonly server!: Server;
 
@@ -83,6 +85,7 @@ export class BoardCollaborationGateway implements OnGatewayConnection, OnGateway
 		private readonly elementUc: ElementUc,
 		private readonly metricsService: MetricsService,
 		private readonly domainErrorHandler: DomainErrorHandler,
+		private readonly boardCollaborationTicketService: BoardCollaborationTicketService,
 		@Inject(BOARD_CONFIG_TOKEN) private readonly boardConfig: BoardConfig
 	) {
 		websocketOptions.cors.origin = (requestOrigin, callback): void => {
@@ -122,6 +125,37 @@ export class BoardCollaborationGateway implements OnGatewayConnection, OnGateway
 
 		this.connectedSchoolsBySocketId.set(socket.id, schoolId);
 		this.metricsService.incrementSchoolConnectionCount(schoolId);
+	}
+
+	public afterInit(server: Server): void {
+		server.use((socket, next) => {
+			void this.authenticateWithTicket(socket as Socket, next);
+		});
+	}
+
+	private async authenticateWithTicket(socket: Socket, next: (error?: Error) => void): Promise<void> {
+		try {
+			await this.redeemTicket(socket);
+		} catch (error: unknown) {
+			next(error instanceof Error ? error : new Error('Unauthorized'));
+			return;
+		}
+		next();
+	}
+
+	// Without a ticket the connection falls back to the jwt cookie, which is only sent when served on the api host.
+	private async redeemTicket(socket: Socket): Promise<void> {
+		const ticket: unknown = (socket.handshake.auth as Record<string, unknown> | undefined)?.ticket;
+		if (ticket === undefined) {
+			return;
+		}
+
+		const jwt = await this.boardCollaborationTicketService.redeemTicket(ticket);
+		if (!jwt) {
+			throw new Error('Unauthorized: invalid or expired board collaboration ticket');
+		}
+
+		socket.handshake.ticketJwt = jwt;
 	}
 
 	public handleConnection(socket: Socket): void {
