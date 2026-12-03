@@ -1,0 +1,16 @@
+{
+	"wall": {
+		"id": 274318366,
+		"hashid": "board_LPEJn3dN0ZOeABxp",
+		"title": "My supercalifragilisticexpialidocious padlet",
+		"description": "",
+		"viz": "shelf",
+		"wish_arrangement": {
+			"default_section_id": 404879731,
+			"group_by": "section",
+			"sort_by": "manual_new_posts_last",
+			"is_sectionable": true,
+			"version": 1
+		}
+	}
+}

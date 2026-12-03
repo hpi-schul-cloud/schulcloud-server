@@ -1,0 +1,16 @@
+{
+	"wall": {
+		"id": 274318179,
+		"hashid": "board_r4Q6nBjZEbzonoGa",
+		"title": "Test Wall",
+		"description": "",
+		"viz": "grid",
+		"wish_arrangement": {
+			"default_section_id": 404879047,
+			"group_by": null,
+			"sort_by": "manual_new_posts_last",
+			"is_sectionable": false,
+			"version": 1
+		}
+	}
+}

@@ -1,0 +1,612 @@
+import { createMock, type DeepMocked } from '@golevelup/ts-jest';
+import {
+	BoardImportJobLogReason,
+	BoardImportJobRejectedError,
+	BoardImportSourceHttpClientService,
+	BoardImportSourceReaderRegistryService,
+} from '@modules/board-import';
+import { boardImportJobFactory } from '@modules/board-import/testing';
+import { Test, type TestingModule } from '@nestjs/testing';
+import { BOARD_IMPORT_PADLET_SOURCE_TYPE } from '../../board-import-padlet.constants';
+import { readPadletFixture } from '../../testing';
+import { BoardImportPadletReaderService } from './board-import-padlet-reader.service';
+
+describe(BoardImportPadletReaderService.name, () => {
+	let module: TestingModule;
+	let service: BoardImportPadletReaderService;
+	let httpClient: DeepMocked<BoardImportSourceHttpClientService>;
+
+	const link = 'https://padlet.com/owner/board-s025kpuw3zlaz14xz0s1';
+	const startingStateUrl = 'https://padlet.com/api/11/padlet_starting_state?token=recorded-token';
+	const postsUrl = 'https://padlet.com/api/10/wishes?wall_hashid=board_LPEJn3dN0ZOeABxp&page_start=&v=1796209151';
+	const sectionsUrl = 'https://padlet.com/api/10/wall_sections?wall_id=274318366';
+	const shelfBodies = [
+		readPadletFixture('page-shelf.html'),
+		readPadletFixture('starting-state-shelf.json'),
+		readPadletFixture('posts-shelf.json'),
+		readPadletFixture('sections-shelf.json'),
+	];
+	const [pageBody, startingStateBody, postsBody, sectionsBody] = shelfBodies;
+	const shelfTitle = 'My supercalifragilisticexpialidocious padlet';
+	const shelfSectionTitles = ['Bilders', 'Keine Bilders', 'Leer'];
+
+	beforeAll(async () => {
+		module = await Test.createTestingModule({
+			providers: [
+				BoardImportPadletReaderService,
+				BoardImportSourceReaderRegistryService,
+				{ provide: BoardImportSourceHttpClientService, useValue: createMock<BoardImportSourceHttpClientService>() },
+			],
+		}).compile();
+
+		service = module.get(BoardImportPadletReaderService);
+		httpClient = module.get(BoardImportSourceHttpClientService);
+	});
+
+	afterAll(async () => {
+		await module.close();
+	});
+
+	afterEach(() => {
+		jest.resetAllMocks();
+	});
+
+	describe('when the service is created', () => {
+		it('should register itself as the reader of Padlet', () => {
+			const registry = module.get(BoardImportSourceReaderRegistryService);
+
+			const result = registry.findByType(BOARD_IMPORT_PADLET_SOURCE_TYPE);
+
+			expect(result).toBe(service);
+		});
+	});
+
+	const setupJob = (jobLink: string | undefined = link) => {
+		const job = boardImportJobFactory.build({ source: { type: BOARD_IMPORT_PADLET_SOURCE_TYPE, link: jobLink } });
+		const { signal } = new AbortController();
+
+		return { job, signal };
+	};
+
+	// The answer of the mock has the address of its request, as an answer without a redirect has.
+	const mockResponses = (...responses: { status?: number; body: string; url?: string }[]): void => {
+		responses.forEach(({ status = 200, body, url }) =>
+			httpClient.request.mockImplementationOnce((request) => Promise.resolve({ status, body, url: url ?? request.url }))
+		);
+	};
+
+	const mockBodies = (...bodies: string[]): void => {
+		mockResponses(
+			...bodies.map((body) => {
+				return { body };
+			})
+		);
+	};
+
+	// A request for the posts has a signal of its own.
+	const expectRequest = (call: number, url: string, signal?: AbortSignal): void => {
+		expect(httpClient.request).toHaveBeenNthCalledWith(call, {
+			method: 'GET',
+			url,
+			sourceType: BOARD_IMPORT_PADLET_SOURCE_TYPE,
+			signal: signal ?? expect.any(AbortSignal),
+		});
+	};
+
+	const readBoardError = async (...args: Parameters<BoardImportPadletReaderService['readBoard']>): Promise<unknown> => {
+		const error: unknown = await service.readBoard(...args).catch((e: unknown) => e);
+
+		return error;
+	};
+
+	const expectNotReadable = (error: unknown): void => {
+		expect(error).toBeInstanceOf(BoardImportJobRejectedError);
+		expect(error).toHaveProperty('reason', BoardImportJobLogReason.SOURCE_NOT_READABLE);
+	};
+
+	const expectTemporaryError = (error: unknown): void => {
+		expect(error).toBeInstanceOf(Error);
+		expect(error).not.toBeInstanceOf(BoardImportJobRejectedError);
+		expect(error).toHaveProperty('message', 'Padlet request failed');
+	};
+
+	describe('readBoard', () => {
+		describe('when the posts are read', () => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				mockResponses({ body: pageBody });
+				// The answers never come, so the test sees which requests are open at the same time.
+				httpClient.request.mockReturnValueOnce(new Promise(() => {})).mockReturnValueOnce(new Promise(() => {}));
+				const requestCount = 3;
+
+				return { job, signal, requestCount };
+			};
+
+			it('should not wait for the starting state', async () => {
+				const { job, signal, requestCount } = setup();
+
+				void service.readBoard(job, signal);
+				await new Promise(setImmediate);
+
+				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
+			});
+		});
+
+		describe('when the Padlet shows sections', () => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				mockBodies(...shelfBodies);
+				const requestCount = shelfBodies.length;
+
+				return { job, signal, requestCount };
+			};
+
+			it('should return the board with one section for each section of the Padlet', async () => {
+				const { job, signal } = setup();
+
+				const result = await service.readBoard(job, signal);
+
+				expect(result).toEqual(expect.objectContaining({ source: job.source, title: shelfTitle }));
+				expect(result.sections.map((section) => section.title)).toEqual(shelfSectionTitles);
+			});
+
+			it('should read the page, the starting state, the posts and the sections', async () => {
+				const { job, signal, requestCount } = setup();
+
+				await service.readBoard(job, signal);
+
+				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
+				expectRequest(1, link, signal);
+				expectRequest(2, startingStateUrl, signal);
+				expectRequest(3, postsUrl);
+				expectRequest(4, sectionsUrl, signal);
+			});
+		});
+
+		describe('when the Padlet does not show sections', () => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				mockBodies(
+					readPadletFixture('page-grid.html'),
+					readPadletFixture('starting-state-grid.json'),
+					readPadletFixture('posts-grid.json')
+				);
+				const requestCount = 3;
+				const sections = [{ title: '', cards: [] }];
+
+				return { job, signal, requestCount, sections };
+			};
+
+			it('should return the board with one section and not read the sections', async () => {
+				const { job, signal, requestCount, sections } = setup();
+
+				const result = await service.readBoard(job, signal);
+
+				expect(result.sections).toEqual(sections);
+				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
+			});
+		});
+
+		describe('when the source redirects the page to another host', () => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				const host = 'https://school.padlet.org';
+				mockResponses(
+					{ body: pageBody, url: `${host}/owner/board-s025kpuw3zlaz14xz0s1` },
+					{ body: startingStateBody },
+					{ body: postsBody },
+					{ body: sectionsBody }
+				);
+				const urls = [startingStateUrl, postsUrl, sectionsUrl].map((url) => url.replace('https://padlet.com', host));
+
+				return { job, signal, urls };
+			};
+
+			it('should send the next requests to that host', async () => {
+				const { job, signal, urls } = setup();
+
+				await service.readBoard(job, signal);
+
+				urls.forEach((url, index) => expectRequest(index + 2, url));
+			});
+		});
+
+		describe.each([
+			{
+				name: 'has another host and API version',
+				pagePostsUrl: 'https://api.padlet.com/api/12/wishes',
+				expectedSectionsUrl: 'https://api.padlet.com/api/12/wall_sections?wall_id=274318366',
+			},
+			{
+				name: 'has no API version',
+				pagePostsUrl: 'https://cdn.padlet.com/wishes',
+				expectedSectionsUrl: sectionsUrl,
+			},
+		])('when the address of the posts $name', ({ pagePostsUrl, expectedSectionsUrl }) => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				const page = `<link id="starting-state-preload" href="${startingStateUrl}"><link id="wishes-preload" href="${pagePostsUrl}">`;
+				mockBodies(page, startingStateBody, postsBody, sectionsBody);
+
+				return { job, signal, expectedSectionsUrl };
+			};
+
+			it('should read the sections from the matching address', async () => {
+				const { job, signal, expectedSectionsUrl: url } = setup();
+
+				await service.readBoard(job, signal);
+
+				expectRequest(4, url, signal);
+			});
+		});
+
+		describe('when the posts have more than one page', () => {
+			const setup = (next: string | number, nextUrl: string) => {
+				const { job, signal } = setupJob();
+				const firstPage = JSON.stringify({ data: [], meta: { next } });
+				mockBodies(pageBody, startingStateBody, firstPage, postsBody, sectionsBody);
+				const requestCount = 5;
+
+				return { job, signal, nextUrl, requestCount };
+			};
+
+			it.each([
+				{ name: 'a number', next: 2, nextUrl: postsUrl.replace('page_start=', 'page_start=2') },
+				{ name: 'a text', next: 'cursor', nextUrl: postsUrl.replace('page_start=', 'page_start=cursor') },
+				{
+					name: 'a text with a colon',
+					next: 'cursor:2',
+					nextUrl: postsUrl.replace('page_start=', 'page_start=cursor%3A2'),
+				},
+				{
+					name: 'a full address',
+					next: 'https://padlet.com/api/10/wishes?page_start=2',
+					nextUrl: 'https://padlet.com/api/10/wishes?page_start=2',
+				},
+				{
+					name: 'a path',
+					next: '/api/10/wishes?page_start=2',
+					nextUrl: 'https://padlet.com/api/10/wishes?page_start=2',
+				},
+			])('should read the next page when the source names it with $name', async ({ next, nextUrl: expectedUrl }) => {
+				const { job, signal, nextUrl, requestCount } = setup(next, expectedUrl);
+
+				await service.readBoard(job, signal);
+
+				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
+				expectRequest(4, nextUrl);
+			});
+		});
+
+		describe('when the source names a page of the posts again', () => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				const repeatedPage = JSON.stringify({ data: [], meta: { next: postsUrl } });
+				mockBodies(pageBody, startingStateBody, repeatedPage, sectionsBody);
+				const requestCount = 4;
+
+				return { job, signal, requestCount };
+			};
+
+			it('should not read that page a second time', async () => {
+				const { job, signal, requestCount } = setup();
+
+				await service.readBoard(job, signal);
+
+				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
+			});
+		});
+
+		describe.each([
+			{ name: 'no meta data', postsPage: { data: [] } },
+			{ name: 'an empty next page', postsPage: { data: [], meta: { next: '' } } },
+			{ name: 'a next page that is no text and no number', postsPage: { data: [], meta: { next: { page: 2 } } } },
+		])('when a page of the posts has $name', ({ postsPage }) => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				mockBodies(pageBody, startingStateBody, JSON.stringify(postsPage), sectionsBody);
+				const requestCount = 4;
+
+				return { job, signal, requestCount };
+			};
+
+			it('should read no more page of the posts', async () => {
+				const { job, signal, requestCount } = setup();
+
+				await service.readBoard(job, signal);
+
+				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
+			});
+		});
+
+		describe.each([
+			{ name: 'has no link', jobLink: undefined },
+			{ name: 'has a link that is not the link of a Padlet', jobLink: 'https://padlet.com/api/10/wishes' },
+		])('when the job $name', ({ jobLink }) => {
+			const setup = () => {
+				const { signal } = setupJob();
+				const job = boardImportJobFactory.build({ source: { type: BOARD_IMPORT_PADLET_SOURCE_TYPE, link: jobLink } });
+
+				return { job, signal };
+			};
+
+			it('should reject the job and send no request', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expectNotReadable(error);
+				expect(httpClient.request).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the source does not give the page', () => {
+			const setup = (status: number) => {
+				const { job, signal } = setupJob();
+				mockResponses({ status, body: pageBody });
+				const requestCount = 1;
+
+				return { job, signal, requestCount };
+			};
+
+			it.each([401, 403, 404, 204])('should reject the job for the status %s', async (status: number) => {
+				const { job, signal, requestCount } = setup(status);
+
+				const error = await readBoardError(job, signal);
+
+				expectNotReadable(error);
+				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
+			});
+		});
+
+		describe('when the page does not name the data of a Padlet', () => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				mockBodies('<html><head><title>Log in</title></head><body></body></html>');
+				const requestCount = 1;
+
+				return { job, signal, requestCount };
+			};
+
+			it('should reject the job', async () => {
+				const { job, signal, requestCount } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expectNotReadable(error);
+				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
+			});
+		});
+
+		describe('when the source does not give the starting state', () => {
+			const setup = (status: number) => {
+				const { job, signal } = setupJob();
+				mockResponses({ body: pageBody }, { status, body: '' }, { status, body: '' });
+
+				return { job, signal };
+			};
+
+			it.each([401, 403, 404])('should reject the job for the status %s', async (status: number) => {
+				const { job, signal } = setup(status);
+
+				const error = await readBoardError(job, signal);
+
+				expectNotReadable(error);
+			});
+
+			it('should end the read of the posts', async () => {
+				const { job, signal } = setup(403);
+
+				await readBoardError(job, signal);
+
+				const { signal: postsSignal } = httpClient.request.mock.calls[2][0];
+				expect(postsSignal.aborted).toBe(true);
+				expect(signal.aborted).toBe(false);
+			});
+		});
+
+		describe('when the posts fail before the source refuses the starting state', () => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				mockResponses({ body: pageBody });
+				httpClient.request
+					.mockImplementationOnce(
+						(request) =>
+							new Promise((resolve) => {
+								setImmediate(() => resolve({ status: 403, body: '', url: request.url }));
+							})
+					)
+					.mockImplementationOnce((request) => Promise.resolve({ status: 500, body: '', url: request.url }));
+
+				return { job, signal };
+			};
+
+			it('should reject the job', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expectNotReadable(error);
+			});
+		});
+
+		describe.each([
+			{ name: 'has no board', body: '{"user":{}}' },
+			{ name: 'has a board that is no object', body: '{"wall":[]}' },
+		])('when the starting state $name', ({ body }) => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				mockBodies(pageBody, body);
+
+				return { job, signal };
+			};
+
+			it('should reject the job', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expectNotReadable(error);
+			});
+		});
+
+		describe.each([
+			{ name: 'is not JSON', body: '<html></html>' },
+			{ name: 'is no JSON object', body: '[]' },
+		])('when the starting state $name', ({ body }) => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				mockBodies(pageBody, body);
+
+				return { job, signal };
+			};
+
+			it('should fail the attempt', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expectTemporaryError(error);
+			});
+		});
+
+		describe.each([
+			{ name: 'has a status that is not 200', response: { status: 403, body: postsBody } },
+			{ name: 'is not JSON', response: { body: 'no json' } },
+			{ name: 'has no list', response: { body: '{"error":"x"}' } },
+		])('when a page of the posts $name', ({ response }) => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				mockResponses({ body: pageBody }, { body: startingStateBody }, response);
+
+				return { job, signal };
+			};
+
+			it('should fail the attempt', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expectTemporaryError(error);
+			});
+		});
+
+		describe.each([
+			{ name: 'has a status that is not 200', response: { status: 404, body: sectionsBody } },
+			{ name: 'has no list', response: { body: '{}' } },
+		])('when the answer for the sections $name', ({ response }) => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				mockResponses({ body: pageBody }, { body: startingStateBody }, { body: postsBody }, response);
+
+				return { job, signal };
+			};
+
+			it('should fail the attempt and not return a board with one section', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expectTemporaryError(error);
+			});
+		});
+
+		describe('when the answer for the sections has an empty list', () => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				mockBodies(pageBody, startingStateBody, postsBody, '{"data":[]}');
+
+				return { job, signal };
+			};
+
+			it('should reject the job and not return a board with one section', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expectNotReadable(error);
+			});
+		});
+
+		describe.each([
+			{ name: 'has no id', id: undefined },
+			{ name: 'has an empty id', id: '' },
+		])('when the board with sections $name', ({ id }) => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				const startingState = JSON.stringify({
+					wall: { id, title: 'Board', wish_arrangement: { group_by: 'section' } },
+				});
+				mockBodies(pageBody, startingState, postsBody);
+
+				return { job, signal };
+			};
+
+			it('should reject the job', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expectNotReadable(error);
+			});
+		});
+
+		describe('when the board has a text as id', () => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				const id = 'wall 1';
+				const startingState = JSON.stringify({ wall: { id, wish_arrangement: { group_by: 'section' } } });
+				mockBodies(pageBody, startingState, postsBody, sectionsBody);
+				const url = 'https://padlet.com/api/10/wall_sections?wall_id=wall+1';
+
+				return { job, signal, url };
+			};
+
+			it('should send the id as a query value', async () => {
+				const { job, signal, url } = setup();
+
+				await service.readBoard(job, signal);
+
+				expectRequest(4, url, signal);
+			});
+		});
+
+		describe('when the client rejects a request', () => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				const clientError = new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_LINK_REJECTED);
+				httpClient.request.mockRejectedValueOnce(clientError);
+
+				return { job, signal, clientError };
+			};
+
+			it('should pass the error on', async () => {
+				const { job, signal, clientError } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expect(error).toBe(clientError);
+			});
+		});
+
+		describe('when the signal is aborted', () => {
+			const setup = () => {
+				const { job } = setupJob();
+				const controller = new AbortController();
+				const reason = new Error('aborted');
+				controller.abort(reason);
+
+				return { job, signal: controller.signal, reason };
+			};
+
+			it('should reject with the reason and send no request', async () => {
+				const { job, signal, reason } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expect(error).toBe(reason);
+				expect(httpClient.request).not.toHaveBeenCalled();
+			});
+		});
+	});
+});

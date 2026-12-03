@@ -72,7 +72,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 	const setupJobWithoutToken = () => setupJob(`https://www.taskcards.de/#/board/${boardId}`);
 
 	const mockResponses = (...responses: { status: number; body: string }[]): void => {
-		responses.forEach((response) => httpClient.request.mockResolvedValueOnce(response));
+		responses.forEach((response) => httpClient.request.mockResolvedValueOnce({ ...response, url: graphqlUrl }));
 	};
 
 	const readBoardError = async (
