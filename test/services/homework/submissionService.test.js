@@ -1,5 +1,6 @@
 const chai = require('chai');
 const appPromise = require('../../../src/app');
+const { submissionModel } = require('../../../src/services/homework/model');
 const { setupNestServices, closeNestServices } = require('../../utils/setup.nest.services');
 const testObjects = require('../helpers/testObjects')(appPromise());
 
@@ -48,6 +49,34 @@ async function createSubmission(
 		teamMembers: studentIds,
 		comment: 'egal wie dicht du bist, Goethe war Dichter.',
 	});
+}
+
+const getStoredSubmission = (id) => submissionModel.findById(id).lean().exec();
+
+async function createGradedSubmission() {
+	const [teacher, student] = await Promise.all([
+		testObjects.createTestUser({ roles: ['teacher'] }),
+		testObjects.createTestUser({ roles: ['student'] }),
+	]);
+	const submission = await createSubmission([teacher], [student]);
+	await submissionModel
+		.updateOne({ _id: submission._id }, { grade: 50, gradeComment: 'teacher comment', graded: true })
+		.exec();
+	const storedSubmission = await getStoredSubmission(submission._id);
+	return { teacher, student, storedSubmission };
+}
+
+async function expectError(request, code, message) {
+	try {
+		await request;
+		throw new Error('should have failed.');
+	} catch (err) {
+		expect(err.message).to.not.equal('should have failed.');
+		expect(err.code).to.equal(code);
+		if (message) {
+			expect(err.message).to.equal(message);
+		}
+	}
 }
 
 describe('submission service', function test() {
@@ -145,6 +174,141 @@ describe('submission service', function test() {
 		expect(result).to.not.be.undefined;
 		expect(result).to.haveOwnProperty('_id');
 		expect(result.grade).to.eq(100);
+	});
+
+	describe('grading permissions', () => {
+		[
+			{ grade: 100 },
+			{ grade: '100' },
+			{ grade: 0 },
+			{ grade: null },
+			{ gradeComment: 'well done' },
+			{ gradeComment: '' },
+			{ graded: true },
+			{ graded: 'true' },
+			{ graded: false },
+		].forEach((data) => {
+			it(`student can NOT PATCH own submission with ${JSON.stringify(data)}`, async () => {
+				const { student, storedSubmission } = await createGradedSubmission();
+				const params = await testObjects.generateRequestParamsFromUser(student);
+
+				await expectError(app.service('submissions').patch(storedSubmission._id, data, params), 403);
+
+				expect(await getStoredSubmission(storedSubmission._id)).to.deep.equal(storedSubmission);
+			});
+		});
+
+		it('student can NOT CREATE a submission with a grade given as string', async () => {
+			const [teacher, student] = await Promise.all([
+				testObjects.createTestUser({ roles: ['teacher'] }),
+				testObjects.createTestUser({ roles: ['student'] }),
+			]);
+			const course = await testObjects.createTestCourse({ teacherIds: [teacher._id], userIds: [student._id] });
+			const homework = await testObjects.createTestHomework({
+				teacherId: teacher._id,
+				courseId: course._id,
+				dueDate: '2030-11-16T12:47:00.000Z',
+			});
+			const params = await testObjects.generateRequestParamsFromUser(student);
+
+			await expectError(
+				app.service('submissions').create(
+					{
+						schoolId: course.schoolId,
+						homeworkId: homework._id,
+						studentId: student._id,
+						comment: 'self graded',
+						grade: '100',
+						graded: 'true',
+					},
+					params
+				),
+				403
+			);
+
+			expect(await submissionModel.countDocuments({ homeworkId: homework._id }).exec()).to.equal(0);
+		});
+
+		it('student can still PATCH own submission without grading fields', async () => {
+			const { student, storedSubmission } = await createGradedSubmission();
+			const params = await testObjects.generateRequestParamsFromUser(student);
+
+			const result = await app
+				.service('submissions')
+				.patch(storedSubmission._id, { comment: 'updated', submitted: true }, params);
+
+			expect(result.comment).to.eq('updated');
+			expect(result.submitted).to.eq(true);
+			expect(result.grade).to.eq(50);
+			expect(result.gradeComment).to.eq('teacher comment');
+			expect(result.graded).to.eq(true);
+		});
+	});
+
+	describe('mongo operators and dotted keys', () => {
+		const invalidDataMessage = 'Invalid submission data.';
+
+		['teacher', 'student'].forEach((role) => {
+			describe(`as ${role}`, () => {
+				const setup = async () => {
+					const { storedSubmission, ...users } = await createGradedSubmission();
+					const params = await testObjects.generateRequestParamsFromUser(users[role]);
+					return { storedSubmission, params };
+				};
+
+				[
+					{ $set: { grade: 100 } },
+					{ $unset: { gradeComment: 1 } },
+					{ $rename: { comment: 'gradeComment' } },
+					{ $push: { teamMembers: '5f2987e020834114b8efd6f8' } },
+					{ 'teamMembers.0': '5f2987e020834114b8efd6f8' },
+				].forEach((data) => {
+					it(`can NOT PATCH a submission with ${JSON.stringify(data)}`, async () => {
+						const { storedSubmission, params } = await setup();
+
+						await expectError(
+							app.service('submissions').patch(storedSubmission._id, data, params),
+							400,
+							invalidDataMessage
+						);
+
+						expect(await getStoredSubmission(storedSubmission._id)).to.deep.equal(storedSubmission);
+					});
+				});
+
+				it('can NOT UPDATE a submission with mongo operators', async () => {
+					const { storedSubmission, params } = await setup();
+
+					await expectError(
+						app.service('submissions').update(storedSubmission._id, { $set: { grade: 100 } }, params),
+						400,
+						invalidDataMessage
+					);
+
+					expect(await getStoredSubmission(storedSubmission._id)).to.deep.equal(storedSubmission);
+				});
+
+				it('can NOT CREATE a submission with mongo operators', async () => {
+					const { storedSubmission, params } = await setup();
+
+					await expectError(
+						app.service('submissions').create(
+							{
+								schoolId: storedSubmission.schoolId,
+								homeworkId: storedSubmission.homeworkId,
+								studentId: storedSubmission.studentId,
+								$set: { grade: 100 },
+							},
+							params
+						),
+						400,
+						invalidDataMessage
+					);
+
+					expect(await submissionModel.countDocuments({ homeworkId: storedSubmission.homeworkId }).exec()).to.equal(1);
+				});
+			});
+		});
 	});
 
 	it('teacher can FIND private submissions', async () => {

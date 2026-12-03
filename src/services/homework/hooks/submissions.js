@@ -357,11 +357,31 @@ const canRemoveOwner = (context) => {
 	return Promise.resolve(context);
 };
 
+/**
+ * Rejects MongoDB update operators (e.g. $set, $unset, $rename) and dotted paths in the request data,
+ * because they are passed through to MongoDB and would bypass the checks of the submission hooks (e.g. canGrade).
+ * @param context contains the feathers context of the request
+ */
+const preventMongoOperatorsInData = (context) => {
+	const { data } = context;
+	if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+		throw new BadRequest('Invalid submission data.');
+	}
+
+	const hasOperatorOrPathKey = Object.keys(data).some((key) => key.startsWith('$') || key.includes('.'));
+	if (hasOperatorOrPathKey) {
+		throw new BadRequest('Invalid submission data.');
+	}
+
+	return context;
+};
+
+const GRADING_FIELDS = ['grade', 'gradeComment', 'graded'];
+
 const canGrade = (context) => {
-	if (
-		!context.data.isTeacher &&
-		(Number.isInteger(context.data.grade) || typeof context.data.gradeComment === 'string')
-	) {
+	// any provided value counts, because mongoose casts e.g. "1" to 1 and null or "" can remove a grading
+	const triesToGrade = GRADING_FIELDS.some((field) => context.data[field] !== undefined);
+	if (!context.data.isTeacher && triesToGrade) {
 		// students try to grade? BLOCK!
 		return Promise.reject(new Forbidden());
 	}
@@ -461,6 +481,7 @@ exports.before = () => ({
 	get: [globalHooks.hasPermission('SUBMISSIONS_VIEW')],
 	create: [
 		globalHooks.hasPermission('SUBMISSIONS_CREATE'),
+		iff(isProvider('external'), preventMongoOperatorsInData),
 		insertHomeworkData,
 		insertSubmissionsData,
 		setTeamMembers,
@@ -472,6 +493,7 @@ exports.before = () => ({
 	],
 	update: [
 		globalHooks.hasPermission('SUBMISSIONS_EDIT'),
+		iff(isProvider('external'), preventMongoOperatorsInData),
 		insertSubmissionData,
 		insertHomeworkData,
 		insertSubmissionsData,
@@ -485,6 +507,7 @@ exports.before = () => ({
 	],
 	patch: [
 		globalHooks.hasPermission('SUBMISSIONS_EDIT'),
+		iff(isProvider('external'), preventMongoOperatorsInData),
 		insertSubmissionData,
 		insertHomeworkData,
 		insertSubmissionsData,
