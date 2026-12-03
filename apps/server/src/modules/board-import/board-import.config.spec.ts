@@ -31,6 +31,36 @@ describe(BoardImportConfig.name, () => {
 			});
 		});
 	});
+
+	describe('jobFileTransferTimeInMinutes', () => {
+		const setup = (minutesBelowJobMaxDuration: number) => {
+			const config = new BoardImportConfig();
+			config.jobFileTransferTimeInMinutes = config.jobMaxDurationInMinutes - minutesBelowJobMaxDuration;
+
+			return { config };
+		};
+
+		describe('when the value is below the maximum duration of a job', () => {
+			it('should be valid', () => {
+				const { config } = setup(1);
+
+				const errors = validateSync(config);
+
+				expect(errors).toHaveLength(0);
+			});
+		});
+
+		describe('when the value is not below the maximum duration of a job', () => {
+			it('should be invalid', () => {
+				const { config } = setup(0);
+
+				const errors = validateSync(config);
+
+				expect(errors).toHaveLength(1);
+				expect(errors[0].constraints).toHaveProperty('isBelowJobMaxDuration');
+			});
+		});
+	});
 });
 
 describe(BoardImportSourceRequestConfig.name, () => {

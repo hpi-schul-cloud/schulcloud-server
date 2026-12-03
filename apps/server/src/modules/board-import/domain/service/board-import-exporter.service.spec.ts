@@ -798,7 +798,10 @@ describe(BoardImportExporterService.name, () => {
 			});
 		});
 
-		describe('when a file is not transferred and the card does not have its element anymore', () => {
+		describe.each([
+			{ case: 'the card does not have the file element anymore', isCardMissing: false },
+			{ case: 'the card is not found', isCardMissing: true },
+		])('when a file is not transferred and $case', ({ isCardMissing }) => {
 			const setup = () => {
 				const { token, session } = setupSession();
 				const job = boardImportJobFactory.build();
@@ -818,7 +821,9 @@ describe(BoardImportExporterService.name, () => {
 				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
 				columnClient.createCard.mockResolvedValueOnce(card);
 				fileTransferService.transfer.mockResolvedValueOnce(BoardImportFileTransferFailure.TIME_LIMIT);
-				cardClient.getAllBoardCardsByIds.mockResolvedValueOnce({ data: [] });
+				cardClient.getAllBoardCardsByIds.mockResolvedValueOnce({
+					data: isCardMissing ? [] : [buildCard(undefined, [newId()])],
+				});
 				cardClient.createCardElement.mockResolvedValueOnce(
 					createMock<CardControllerCreateElement201Response>({ id: linkElementId })
 				);
@@ -1348,6 +1353,10 @@ describe(BoardImportExporterService.name, () => {
 				boardsClient.getBoardSkeletonById.mockResolvedValueOnce(createMock<BoardResponse>());
 				columnClient.createCard.mockResolvedValueOnce(card2);
 				fileTransferService.transferIfMissing.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined);
+				const openCard = buildCard(undefined, elementIds);
+				cardClient.getAllBoardCardsByIds
+					.mockResolvedValueOnce({ data: [openCard] })
+					.mockResolvedValueOnce({ data: [openCard] });
 
 				const openPlannedCard = planWithFiles.columns[0].cards[0];
 
@@ -1393,6 +1402,14 @@ describe(BoardImportExporterService.name, () => {
 					[token, elementIds[1], captionParams(interruptedFile)],
 					[token, elementIds[2], captionParams(nextFile)],
 				]);
+			});
+
+			it('should delete no element', async () => {
+				const { session, job } = setup();
+
+				await service.export(job, session, planWithFiles);
+
+				expect(cardClient.deleteCardElement).not.toHaveBeenCalled();
 			});
 
 			it('should store the written elements and the checkpoints of the open card and the next card', async () => {
@@ -1447,7 +1464,9 @@ describe(BoardImportExporterService.name, () => {
 
 				boardsClient.getBoardSkeletonById.mockResolvedValueOnce(createMock<BoardResponse>());
 				fileTransferService.transferIfMissing.mockResolvedValueOnce(BoardImportFileTransferFailure.TOO_LARGE);
-				cardClient.getAllBoardCardsByIds.mockResolvedValueOnce({ data: [card] });
+				cardClient.getAllBoardCardsByIds
+					.mockResolvedValueOnce({ data: [card] })
+					.mockResolvedValueOnce({ data: [card] });
 				cardClient.createCardElement.mockResolvedValueOnce(
 					createMock<CardControllerCreateElement201Response>({ id: newLinkElementId })
 				);
@@ -1490,6 +1509,72 @@ describe(BoardImportExporterService.name, () => {
 					expect(cardClient.createCardElement.mock.calls).toEqual([
 						[token, cardId, { type: ContentElementType.LINK, toPosition: 1 }],
 					]);
+				});
+			});
+		});
+
+		describe('when an attempt before created a link for a file of an open card', () => {
+			const file: PlannedFileElement = { type: PlannedElementType.FILE, url: 'https://files.example/1', name: 'a.pdf' };
+			const planWithFile = boardPlanFactory.build({
+				columns: [{ title: 'Column', cards: [{ title: 'Card', elements: [file] }] }],
+			});
+
+			const setup = (transferFailure: BoardImportFileTransferFailure | undefined) => {
+				const { token, session } = setupSession();
+				const cardId = newId();
+				const fileElementId = newId();
+				const job = boardImportJobFactory.build({
+					boardId: newId(),
+					checkpoints: [
+						{
+							columnId: newId(),
+							cardIds: [],
+							notes: [],
+							openCard: { cardId, elementIds: [fileElementId], writtenElements: 0 },
+						},
+					],
+				});
+				const linkElement = createMock<CardResponse['elements'][number]>({
+					id: newId(),
+					type: ContentElementType.LINK,
+					content: { url: '', title: '' },
+				});
+				const card = buildCard(undefined, [fileElementId]);
+				card.elements.unshift(linkElement);
+
+				boardsClient.getBoardSkeletonById.mockResolvedValueOnce(createMock<BoardResponse>());
+				fileTransferService.transferIfMissing.mockResolvedValueOnce(transferFailure);
+				cardClient.getAllBoardCardsByIds.mockResolvedValueOnce({ data: [card] });
+
+				return { token, session, job, linkElement, fileElementId };
+			};
+
+			describe('when this attempt transfers the file', () => {
+				it('should delete the link before it stores the written element', async () => {
+					const { token, session, job, linkElement } = setup(undefined);
+
+					await service.export(job, session, planWithFile);
+
+					expect(cardClient.deleteCardElement.mock.calls).toEqual([[token, linkElement.id]]);
+					expect(cardClient.deleteCardElement.mock.invocationCallOrder[0]).toBeLessThan(
+						repo.setWrittenElements.mock.invocationCallOrder[0]
+					);
+				});
+			});
+
+			describe('when the source does not give the file', () => {
+				it('should delete the link and the file element and create no link', async () => {
+					const { token, session, job, linkElement, fileElementId } = setup(
+						BoardImportFileTransferFailure.NOT_AVAILABLE
+					);
+
+					await service.export(job, session, planWithFile);
+
+					expect(cardClient.deleteCardElement.mock.calls).toEqual([
+						[token, linkElement.id],
+						[token, fileElementId],
+					]);
+					expect(cardClient.createCardElement).not.toHaveBeenCalled();
 				});
 			});
 		});

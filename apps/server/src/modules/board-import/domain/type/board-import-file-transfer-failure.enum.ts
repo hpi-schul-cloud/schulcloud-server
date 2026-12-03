@@ -4,4 +4,5 @@ export enum BoardImportFileTransferFailure {
 	NOT_AVAILABLE = 'not-available',
 	REFUSED = 'refused',
 	TIME_LIMIT = 'time-limit',
+	LAST_ATTEMPT = 'last-attempt',
 }

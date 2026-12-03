@@ -310,18 +310,24 @@ export class BoardImportExporterService {
 			const transferFailure = isContinued
 				? await this.fileTransferService.transferIfMissing(job, elementId, plannedElement, session)
 				: await this.fileTransferService.transfer(job, elementId, plannedElement, session);
+			const linkFromBefore = isContinued
+				? await this.findLinkFromBefore(openCard, elementId, plannedElement, session)
+				: undefined;
 			if (transferFailure !== undefined) {
 				this.logger.warning('Board import file not transferred', { jobId: job.id, transferFailure });
 				const noteType = await this.replaceFileByLink(
-					openCard,
+					openCard.cardId,
 					elementId,
 					plannedElement,
 					transferFailure,
-					isContinued,
+					linkFromBefore,
 					session
 				);
 
 				return noteType;
+			}
+			if (linkFromBefore !== undefined) {
+				await session.call((token) => this.cardClient.deleteCardElement(token, linkFromBefore));
 			}
 		}
 
@@ -336,29 +342,23 @@ export class BoardImportExporterService {
 	// Puts a link to the file in the source at the place of the file element. See ADR 0022.
 	// The address of a file that the source did not give is broken, so that file gets no link.
 	private async replaceFileByLink(
-		openCard: BoardImportOpenCard,
+		cardId: EntityId,
 		fileElementId: EntityId,
 		file: PlannedFileElement,
 		transferFailure: BoardImportFileTransferFailure,
-		isContinued: boolean,
+		linkFromBefore: EntityId | undefined,
 		session: BoardImportUserSession
 	): Promise<BoardImportNoteType> {
 		const url = transferFailure === BoardImportFileTransferFailure.NOT_AVAILABLE ? undefined : toSafeLinkUrl(file.url);
 		if (url === undefined) {
+			if (linkFromBefore !== undefined) {
+				await session.call((token) => this.cardClient.deleteCardElement(token, linkFromBefore));
+			}
+
 			return BoardImportNoteType.ELEMENT_LEFT_OUT;
 		}
 
-		const { cardId } = openCard;
-		// The card can have fewer elements than the plan, so the position comes from the card.
-		const cards = await session.call((token) => this.cardClient.getAllBoardCardsByIds(token, [cardId]));
-		const elements = cards.data.at(0)?.elements ?? [];
-		const index = elements.findIndex((element) => element.id === fileElementId);
-		const toPosition = index === -1 ? undefined : index;
-		const linkFromBefore = isContinued && index > 0 ? elements.at(index - 1) : undefined;
-		const linkElementId =
-			linkFromBefore !== undefined && this.isLinkForFile(linkFromBefore, openCard, url)
-				? linkFromBefore.id
-				: await this.createElement(cardId, ContentElementType.LINK, session, toPosition);
+		const linkElementId = linkFromBefore ?? (await this.createLinkBefore(cardId, fileElementId, session));
 
 		// No preview: its request would go to a source that can be slow, for each file that is not transferred.
 		const content = { url, title: file.name, description: '', imageUrl: '', originalImageUrl: '' };
@@ -368,15 +368,52 @@ export class BoardImportExporterService {
 		return BoardImportNoteType.FILE_REPLACED_BY_LINK;
 	}
 
+	private async createLinkBefore(
+		cardId: EntityId,
+		fileElementId: EntityId,
+		session: BoardImportUserSession
+	): Promise<EntityId> {
+		// The card can have fewer elements than the plan, so the position comes from the card.
+		const elements = await this.getCardElements(cardId, session);
+		const index = elements.findIndex((element) => element.id === fileElementId);
+		const toPosition = index === -1 ? undefined : index;
+		const linkElementId = await this.createElement(cardId, ContentElementType.LINK, session, toPosition);
+
+		return linkElementId;
+	}
+
 	// An attempt before can stop after it created the link and before it stored the note. The link is not in the plan
 	// and is empty or has the address of the file.
-	private isLinkForFile(element: CardResponseElementsInner, openCard: BoardImportOpenCard, url: string): boolean {
+	private async findLinkFromBefore(
+		openCard: BoardImportOpenCard,
+		fileElementId: EntityId,
+		file: PlannedFileElement,
+		session: BoardImportUserSession
+	): Promise<EntityId | undefined> {
+		const elements = await this.getCardElements(openCard.cardId, session);
+		const index = elements.findIndex((element) => element.id === fileElementId);
+		const elementBefore = index > 0 ? elements.at(index - 1) : undefined;
 		const linkUrl =
-			element.type === ContentElementType.LINK && 'url' in element.content ? element.content.url : undefined;
+			elementBefore?.type === ContentElementType.LINK && 'url' in elementBefore.content
+				? elementBefore.content.url
+				: undefined;
 		const isLinkForFile =
-			linkUrl !== undefined && (linkUrl === '' || linkUrl === url) && !openCard.elementIds.includes(element.id);
+			elementBefore !== undefined &&
+			(linkUrl === '' || (linkUrl !== undefined && linkUrl === toSafeLinkUrl(file.url))) &&
+			!openCard.elementIds.includes(elementBefore.id);
+		const linkFromBefore = isLinkForFile ? elementBefore.id : undefined;
 
-		return isLinkForFile;
+		return linkFromBefore;
+	}
+
+	private async getCardElements(
+		cardId: EntityId,
+		session: BoardImportUserSession
+	): Promise<CardResponseElementsInner[]> {
+		const cards = await session.call((token) => this.cardClient.getAllBoardCardsByIds(token, [cardId]));
+		const elements = cards.data.at(0)?.elements ?? [];
+
+		return elements;
 	}
 
 	private async buildElementData(

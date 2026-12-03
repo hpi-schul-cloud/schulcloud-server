@@ -6,7 +6,7 @@ Accepted (2026-11-30)
 
 [0021](0021-checkpoints-for-the-elements-of-a-card.md) replaces the consequence for a worker that stops during a card: the new attempt continues the card and transfers only the files that are not complete (2026-12-01).
 
-[0022](0022-limits-for-the-files-of-a-job.md) replaces the decisions about the size limit, the time limit and the errors of a file (2026-12-02).
+[0022](0022-limits-for-the-files-of-a-job.md) replaces the decisions about the size limit, the time limit and the errors of a file (2026-12-02). It also replaces these consequences: the board can hold the URL of a file, an expired link does not fail the job, a file that the source does not give does not fail the job, and a refused file can become a link in the board.
 
 ## Context
 

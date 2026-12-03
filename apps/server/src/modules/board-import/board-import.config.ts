@@ -1,6 +1,16 @@
 import { ConfigProperty, Configuration } from '@infra/configuration';
 import { StringToBoolean, StringToNumber } from '@shared/controller/transformer';
-import { IsBoolean, IsInt, IsNumber, IsPositive, IsUrl, Max, Min } from 'class-validator';
+import {
+	IsBoolean,
+	IsInt,
+	IsNumber,
+	IsPositive,
+	IsUrl,
+	Max,
+	Min,
+	type ValidationArguments,
+	ValidateBy,
+} from 'class-validator';
 
 export const BOARD_IMPORT_CONFIG_TOKEN = 'BOARD_IMPORT_CONFIG_TOKEN';
 export const BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN = 'BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN';
@@ -28,6 +38,21 @@ const MAX_TIMER_DELAY_IN_MINUTES = 35791;
 // The delay runs in the same delivery as the import, so it counts against the acknowledgement timeout of RabbitMQ.
 const MAX_RETRY_DELAY_IN_SECONDS = 60;
 
+const IsBelowJobMaxDuration = (): PropertyDecorator =>
+	ValidateBy({
+		name: 'isBelowJobMaxDuration',
+		validator: {
+			validate: (value: unknown, args?: ValidationArguments): boolean => {
+				const config = args?.object;
+				const isBelow =
+					typeof value === 'number' && config instanceof BoardImportConfig && value < config.jobMaxDurationInMinutes;
+
+				return isBelow;
+			},
+			defaultMessage: (): string => '$property must be below jobMaxDurationInMinutes',
+		},
+	});
+
 @Configuration()
 export class BoardImportConfig {
 	@ConfigProperty('BOARD_IMPORT_JOB_RETENTION_IN_DAYS')
@@ -52,13 +77,13 @@ export class BoardImportConfig {
 	@Max(MAX_TIMER_DELAY_IN_MINUTES)
 	public jobMaxDurationInMinutes = 25;
 
-	// The time for the files of a job, from its first start. Must stay below the maximum duration of a job, so that
-	// the job has time to write the rest of the board. See ADR 0022.
+	// The time for the files of a job, from its first start. The rest of the maximum duration of the job is for the
+	// rest of the board. See ADR 0022.
 	@ConfigProperty('BOARD_IMPORT_JOB_FILE_TRANSFER_TIME_IN_MINUTES')
 	@StringToNumber()
 	@IsNumber()
 	@IsPositive()
-	@Max(MAX_TIMER_DELAY_IN_MINUTES)
+	@IsBelowJobMaxDuration()
 	public jobFileTransferTimeInMinutes = 20;
 
 	@ConfigProperty('BOARD_IMPORT_JOB_RETRY_DELAY_IN_SECONDS')

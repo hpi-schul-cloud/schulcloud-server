@@ -134,9 +134,12 @@ export class BoardImportFileTransferService {
 			return BoardImportFileTransferFailure.TOO_LARGE;
 		}
 		if (error instanceof BoardImportJobRejectedError) {
-			const sourceFailure = FILE_NOT_AVAILABLE_REASONS.has(error.reason)
-				? BoardImportFileTransferFailure.NOT_AVAILABLE
-				: undefined;
+			if (!FILE_NOT_AVAILABLE_REASONS.has(error.reason)) {
+				return undefined;
+			}
+			// A rejected link can also come from a wrong list of file hosts.
+			this.logger.warning('Board import file not available in the source', { jobId: job.id, reason: error.reason });
+			const sourceFailure = BoardImportFileTransferFailure.NOT_AVAILABLE;
 
 			return sourceFailure;
 		}
@@ -158,7 +161,7 @@ export class BoardImportFileTransferService {
 			status: isAxiosError(error) ? error.response?.status : undefined,
 			code: isAxiosError(error) ? error.code : undefined,
 		});
-		const transferFailure = BoardImportFileTransferFailure.NOT_AVAILABLE;
+		const transferFailure = BoardImportFileTransferFailure.LAST_ATTEMPT;
 
 		return transferFailure;
 	}

@@ -24,5 +24,5 @@ Rejected alternatives:
 
 ## Consequences
 
-- A board with many or large files comes to an end. The job is `finished`, and its import notes name the files that are not transferred.
+- A board with many or large files comes to an end. The job is `finished`, and its import notes name the section and the card of each file that is not transferred.
 - A longer import needs a higher timeout in the broker, as before ([0008](0008-retry-import-jobs-through-redelivery.md)).

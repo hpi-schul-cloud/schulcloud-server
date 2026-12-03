@@ -355,6 +355,17 @@ describe(BoardImportFileTransferService.name, () => {
 
 				expect(result).toBe(BoardImportFileTransferFailure.NOT_AVAILABLE);
 			});
+
+			it('should log the reason', async () => {
+				const { session, elementId, file, job } = setup();
+
+				await service.transfer(job, elementId, file, session);
+
+				expect(logger.warning).toHaveBeenCalledWith('Board import file not available in the source', {
+					jobId: job.id,
+					reason,
+				});
+			});
 		});
 
 		describe('when the session rejects the job', () => {
@@ -466,12 +477,12 @@ describe(BoardImportFileTransferService.name, () => {
 				return result;
 			};
 
-			it('should resolve with the failure that the file is not available', async () => {
+			it('should resolve with the failure of the last attempt', async () => {
 				const { session, elementId, file, job } = setup();
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileTransferFailure.NOT_AVAILABLE);
+				expect(result).toBe(BoardImportFileTransferFailure.LAST_ATTEMPT);
 			});
 
 			it('should log the kind of the error without its message', async () => {
@@ -504,7 +515,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileTransferFailure.NOT_AVAILABLE);
+				expect(result).toBe(BoardImportFileTransferFailure.LAST_ATTEMPT);
 				expect(logger.warning).toHaveBeenCalledWith('Board import file transfer failed in the last attempt', {
 					jobId: job.id,
 					errorName: error.name,
