@@ -11,6 +11,7 @@ import { BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN, BoardImportSourceRequestConfi
 import { BoardImportJobRejectedError, BoardImportSourceFileTooLargeError } from '../error';
 import { BoardImportJobLogReason } from '../type';
 import {
+	type BoardImportSourceFilePageRequest,
 	type BoardImportSourceFileRequest,
 	type BoardImportSourceRequest,
 	BoardImportSourceHttpClientService,
@@ -479,6 +480,285 @@ describe(BoardImportSourceHttpClientService.name, () => {
 		});
 	});
 
+	describe('requestFilePage', () => {
+		const setupPageRequest = (props: Partial<BoardImportSourceFilePageRequest> = {}) => {
+			const request: BoardImportSourceFilePageRequest = {
+				url: 'https://files.source.example/file/video.mp4/key',
+				sourceType: 'test-source',
+				maxSizeInBytes: 1000,
+				signal: new AbortController().signal,
+				...props,
+			};
+
+			return { request };
+		};
+
+		const mockFileLinkChecks = (...results: boolean[]): void => {
+			results.forEach((result) => sourceService.isFileLinkOfSource.mockReturnValueOnce(result));
+		};
+
+		const mockPageResponse = (status: number, headers: Record<string, string>, chunks = ['<html>', '</html>']) => {
+			const data = Readable.from(chunks.map((chunk) => Buffer.from(chunk)));
+			axiosInstance.request.mockResolvedValueOnce(axiosResponseFactory.build({ status, data, headers }));
+
+			return { data };
+		};
+
+		const expectPageRejected = async (
+			request: BoardImportSourceFilePageRequest,
+			reason: BoardImportJobLogReason
+		): Promise<void> => {
+			const error = await service.requestFilePage(request).catch((e: unknown) => e);
+
+			expect(error).toBeInstanceOf(BoardImportJobRejectedError);
+			expect(error).toHaveProperty('reason', reason);
+		};
+
+		describe('when the file host answers with an HTML page', () => {
+			const setup = () => {
+				const { request } = setupPageRequest();
+				const status = 200;
+				const body = '<html></html>';
+				mockFileLinkChecks(true);
+				mockPageResponse(status, { 'content-type': 'Text/HTML; charset=UTF-8' });
+
+				return { request, status, body };
+			};
+
+			it('should return the status and the body', async () => {
+				const { request, status, body } = setup();
+
+				const result = await service.requestFilePage(request);
+
+				expect(result).toEqual({ status, url: request.url, body });
+			});
+
+			it('should check the URL against the file hosts of the source', async () => {
+				const { request } = setup();
+
+				await service.requestFilePage(request);
+
+				expect(sourceService.isFileLinkOfSource).toHaveBeenCalledWith(request.url, request.sourceType);
+				expect(sourceService.isLinkOfSource).not.toHaveBeenCalled();
+			});
+
+			it('should send a GET request as a stream, without headers, body, automatic redirects or a proxy', async () => {
+				const { request } = setup();
+
+				await service.requestFilePage(request);
+
+				expect(getSentConfig(0)).toEqual(
+					expect.objectContaining({
+						method: 'GET',
+						url: request.url,
+						headers: {},
+						data: undefined,
+						maxRedirects: 0,
+						proxy: false,
+						responseType: 'stream',
+					})
+				);
+			});
+		});
+
+		describe('when the file host answers with a file', () => {
+			const setup = () => {
+				const { request } = setupPageRequest();
+				const status = 200;
+				mockFileLinkChecks(true);
+				const { data } = mockPageResponse(status, { 'content-type': 'image/png' });
+
+				return { request, status, data };
+			};
+
+			it('should return the status without a body and not read the file', async () => {
+				const { request, status, data } = setup();
+
+				const result = await service.requestFilePage(request);
+
+				expect(result).toEqual({ status, url: request.url });
+				expect(data.destroyed).toBe(true);
+			});
+		});
+
+		describe('when the answer has no content type', () => {
+			const setup = () => {
+				const { request } = setupPageRequest();
+				const status = 200;
+				mockFileLinkChecks(true);
+				const { data } = mockPageResponse(status, {});
+
+				return { request, status, data };
+			};
+
+			it('should return the status without a body and not read the answer', async () => {
+				const { request, status, data } = setup();
+
+				const result = await service.requestFilePage(request);
+
+				expect(result).toEqual({ status, url: request.url });
+				expect(data.destroyed).toBe(true);
+			});
+		});
+
+		describe('when the file host answers with an HTML page and a status other than 200', () => {
+			const setup = () => {
+				const { request } = setupPageRequest({ maxSizeInBytes: 1 });
+				const status = 404;
+				mockFileLinkChecks(true);
+				const { data } = mockPageResponse(status, { 'content-type': 'text/html' });
+
+				return { request, status, data };
+			};
+
+			it('should return the status without a body and not read the page', async () => {
+				const { request, status, data } = setup();
+
+				const result = await service.requestFilePage(request);
+
+				expect(result).toEqual({ status, url: request.url });
+				expect(data.destroyed).toBe(true);
+			});
+		});
+
+		describe('when the file host redirects to an HTML page on a file host', () => {
+			const setup = () => {
+				const location = 'https://other.source.example/page';
+				const { request } = setupPageRequest();
+				mockFileLinkChecks(true, true);
+				mockPageResponse(302, { location });
+				mockPageResponse(200, { 'content-type': 'text/html' });
+
+				return { request, location };
+			};
+
+			it('should check the redirect target and return the page', async () => {
+				const { request, location } = setup();
+
+				const result = await service.requestFilePage(request);
+
+				expect(sourceService.isFileLinkOfSource).toHaveBeenLastCalledWith(location, request.sourceType);
+				expect(result).toEqual({ status: 200, url: location, body: '<html></html>' });
+			});
+		});
+
+		describe('when the URL is not a link to a file host of the source', () => {
+			const setup = () => {
+				const { request } = setupPageRequest();
+				mockFileLinkChecks(false);
+
+				return { request };
+			};
+
+			it('should reject the request and send nothing', async () => {
+				const { request } = setup();
+
+				await expectPageRejected(request, BoardImportJobLogReason.SOURCE_LINK_REJECTED);
+
+				expect(axiosInstance.request).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the redirect target is not a link to a file host of the source', () => {
+			const setup = () => {
+				const { request } = setupPageRequest();
+				mockFileLinkChecks(true, false);
+				mockPageResponse(302, { location: 'https://evil.example/' });
+
+				return { request };
+			};
+
+			it('should reject the request and send no second request', async () => {
+				const { request } = setup();
+
+				await expectPageRejected(request, BoardImportJobLogReason.SOURCE_LINK_REJECTED);
+
+				expect(axiosInstance.request).toHaveBeenCalledTimes(1);
+			});
+		});
+
+		describe('when the page is larger than the limit of the caller', () => {
+			const setup = () => {
+				const { request } = setupPageRequest({ maxSizeInBytes: 10 });
+				mockFileLinkChecks(true);
+				const { data } = mockPageResponse(200, { 'content-type': 'text/html' }, ['12345678', '901']);
+
+				return { request, data };
+			};
+
+			it('should reject the request and stop to read the page', async () => {
+				const { request, data } = setup();
+
+				await expectPageRejected(request, BoardImportJobLogReason.SOURCE_RESPONSE_TOO_LARGE);
+
+				expect(data.destroyed).toBe(true);
+			});
+		});
+
+		describe('when the limit of the caller is above the limit of the config', () => {
+			const setup = () => {
+				const { request } = setupPageRequest({ maxSizeInBytes: config.maxResponseSizeInBytes * 2 });
+				mockFileLinkChecks(true);
+				const chunk = 'a'.repeat(config.maxResponseSizeInBytes / 2 + 1);
+				mockPageResponse(200, { 'content-type': 'text/html' }, [chunk, chunk]);
+
+				return { request };
+			};
+
+			it('should reject a page above the limit of the config', async () => {
+				const { request } = setup();
+
+				await expectPageRejected(request, BoardImportJobLogReason.SOURCE_RESPONSE_TOO_LARGE);
+			});
+		});
+
+		describe('when the stream of the page fails', () => {
+			const setup = () => {
+				const { request } = setupPageRequest();
+				mockFileLinkChecks(true);
+				const data = new Readable({
+					read(): void {
+						this.destroy(new Error(`failed for ${request.url}`));
+					},
+				});
+				axiosInstance.request.mockResolvedValueOnce(
+					axiosResponseFactory.build({ status: 200, data, headers: { 'content-type': 'text/html' } })
+				);
+
+				return { request };
+			};
+
+			it('should reject with an error that does not contain the URL and is not a rejection of the job', async () => {
+				const { request } = setup();
+
+				const error = await service.requestFilePage(request).catch((e: unknown) => e);
+
+				expect(error).toBeInstanceOf(Error);
+				expect(error).not.toBeInstanceOf(BoardImportJobRejectedError);
+				expect(String(error)).not.toContain(request.url);
+			});
+		});
+
+		describe('when the file host answers with a status for a temporary error', () => {
+			const setup = () => {
+				const { request } = setupPageRequest();
+				mockFileLinkChecks(true);
+				mockPageResponse(503, { 'content-type': 'text/html' });
+
+				return { request };
+			};
+
+			it('should reject with an error that is not a rejection of the job', async () => {
+				const { request } = setup();
+
+				const error = await service.requestFilePage(request).catch((e: unknown) => e);
+
+				expect(error).toBeInstanceOf(Error);
+				expect(error).not.toBeInstanceOf(BoardImportJobRejectedError);
+			});
+		});
+	});
+
 	describe('requestFile', () => {
 		const setupFileRequest = (props: Partial<BoardImportSourceFileRequest> = {}) => {
 			const request: BoardImportSourceFileRequest = {
@@ -763,6 +1043,10 @@ describe(`${BoardImportSourceHttpClientService.name} with real requests`, () => 
 				response.writeHead(200);
 				const interval = setInterval(() => response.write('a'), 100);
 				response.on('close', () => clearInterval(interval));
+			} else if (request.url === '/slow-page') {
+				response.writeHead(200, { 'content-type': 'text/html' });
+				const interval = setInterval(() => response.write('a'), 100);
+				response.on('close', () => clearInterval(interval));
 			} else if (request.url === '/stall') {
 				response.writeHead(200);
 				response.write('start');
@@ -1004,6 +1288,25 @@ describe(`${BoardImportSourceHttpClientService.name} with real requests`, () => 
 
 			expect(isOpen).toBe(true);
 			expect(size).toBeGreaterThan(10);
+		});
+	});
+
+	describe('when the server sends a page slowly and without end', () => {
+		const setup = () => {
+			const { request } = setupFileRequest('/slow-page');
+			const pageRequest: BoardImportSourceFilePageRequest = { ...request, maxSizeInBytes: 100000 };
+			config.requestTimeoutInSeconds = 1;
+
+			return { pageRequest };
+		};
+
+		it('should stop the page at the time limit with an error that permits a new attempt', async () => {
+			const { pageRequest } = setup();
+
+			const error = await service.requestFilePage(pageRequest).catch((e: unknown) => e);
+
+			expect(error).toBeInstanceOf(Error);
+			expect(error).not.toBeInstanceOf(BoardImportJobRejectedError);
 		});
 	});
 

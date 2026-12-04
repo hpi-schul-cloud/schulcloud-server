@@ -6,6 +6,8 @@ Accepted (2026-11-30)
 
 Adds a second input to [0001](0001-share-link-as-only-access-to-source-boards.md) and a second content of the job to [0005](0005-import-job-in-mongodb.md).
 
+Changed (2026-12-02): the reader can request the link of a file to find the address of the file.
+
 ## Context
 
 The import reads a source board through its share link ([0001](0001-share-link-as-only-access-to-source-boards.md)). For Edumaps, the page behind the share link is not a good input, but the user can download an export file of the board. The file contains the content of the board as JSON.
@@ -30,7 +32,7 @@ Rejected alternatives:
 - The content is stored in the import job. The worker deletes it when it stores the plan of the board, because a later attempt continues with the plan. A job that ends before it has a plan keeps the content until the job is deleted ([0006](0006-delete-import-jobs-after-30-days.md)).
 - A read of the job does not load the content. Only the worker gets it, when it starts an attempt.
 - The content is confidential, like the share link. It is not written to logs and is not part of an answer of the API.
-- The reader of a file source reads the board from the content of the job. It sends no request to the source.
+- The reader of a file source reads the board from the content of the job. It sends no request for the board to the source. When the link of a file can give a page with the address of the file in place of the file, the reader requests the link. The request has the checks of a file request ([0019](0019-worker-streams-files-to-the-regular-upload.md)), but the reader reads only an HTML page, with a size limit and a time limit for the complete page. When the page gives no address of a file that the worker can load, the file is left out with a note.
 - The intermediate model ([0015](0015-two-models-between-source-and-board.md)) does not contain the content of the file.
 
 ## Consequences
