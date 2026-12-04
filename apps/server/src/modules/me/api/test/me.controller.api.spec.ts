@@ -209,14 +209,22 @@ describe('Me Controller (API)', () => {
 						expect(updatedUser.discoverable).toBe(false);
 					});
 
-					it('should convert a non-boolean value like every v3 body (global implicit conversion)', async () => {
+					it('should respond with validation error and keep the value if discoverable is the string "false"', async () => {
 						const { loggedInClient, currentUserId } = await setup();
+
+						const response = await loggedInClient.patch('visibility', { discoverable: 'false' });
+
+						expect(response.statusCode).toEqual(HttpStatus.BAD_REQUEST);
+						const user = await em.findOneOrFail(User, { id: currentUserId });
+						expect(user.discoverable).toBeUndefined();
+					});
+
+					it('should respond with validation error if discoverable is not a boolean', async () => {
+						const { loggedInClient } = await setup();
 
 						const response = await loggedInClient.patch('visibility', { discoverable: 'yes' });
 
-						expect(response.statusCode).toEqual(HttpStatus.NO_CONTENT);
-						const updatedUser = await em.findOneOrFail(User, { id: currentUserId });
-						expect(updatedUser.discoverable).toBe(true);
+						expect(response.statusCode).toEqual(HttpStatus.BAD_REQUEST);
 					});
 
 					it('should respond with validation error if discoverable is missing', async () => {
