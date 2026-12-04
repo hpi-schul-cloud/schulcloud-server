@@ -6,6 +6,8 @@ export interface TaskcardsLink {
 
 const BOARD_ID_PATTERN = /\/board\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?=[/?#]|$)/i;
 const TOKEN_PARAM = 'token';
+// Some share links have the token as the last segment: /board/<id>/view/<token>
+const TOKEN_SEGMENT_PATTERN = /\/view\/([^/]+)\/?$/;
 // The token is a segment of a request path, so a token like ".." must not change the path.
 const TOKEN_PATTERN = /^[\w-]+$/;
 // These hosts answer each request with a redirect to the API host. A POST would become a GET.
@@ -29,7 +31,12 @@ export const parseTaskcardsLink = (link: string): TaskcardsLink | undefined => {
 		return undefined;
 	}
 
-	const token = url.searchParams.get(TOKEN_PARAM) || new URLSearchParams(fragmentQuery).get(TOKEN_PARAM) || undefined;
+	const token =
+		url.searchParams.get(TOKEN_PARAM) ||
+		new URLSearchParams(fragmentQuery).get(TOKEN_PARAM) ||
+		TOKEN_SEGMENT_PATTERN.exec(url.pathname)?.[1] ||
+		TOKEN_SEGMENT_PATTERN.exec(fragmentPath)?.[1] ||
+		undefined;
 	if (token !== undefined && !TOKEN_PATTERN.test(token)) {
 		return undefined;
 	}

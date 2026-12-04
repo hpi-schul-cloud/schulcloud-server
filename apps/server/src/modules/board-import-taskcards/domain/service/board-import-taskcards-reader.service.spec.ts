@@ -164,6 +164,15 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 				const { body } = httpClient.request.mock.calls[2][0];
 				expect(body).not.toMatch(/previewLink|chalkBoardPosition|timeLinePosition|created|modified/);
 			});
+
+			it('should ask for the position of a card on the world map', async () => {
+				const { job, signal } = setup();
+
+				await service.readBoard(job, signal);
+
+				const { body } = httpClient.request.mock.calls[2][0];
+				expect(body).toContain('worldMapPosition { lat lng }');
+			});
 		});
 
 		describe('when the link has no token', () => {
@@ -466,7 +475,26 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 			});
 		});
 
-		describe('when the board is not a pinboard', () => {
+		describe('when the board is the world map of the test boards', () => {
+			const setup = () => {
+				const { job, signal } = setupJobWithoutToken();
+				const body = readTaskcardsFixture('board-world-map.json');
+				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
+				const expectedCardTitles = ['Valencia', 'Paris', 'Bamberg', 'München'];
+
+				return { job, signal, expectedCardTitles };
+			};
+
+			it('should return the board with one section with the cards from west to east', async () => {
+				const { job, signal, expectedCardTitles } = setup();
+
+				const result = await service.readBoard(job, signal);
+
+				expect(result.sections.map((section) => section.cards.map((card) => card.title))).toEqual([expectedCardTitles]);
+			});
+		});
+
+		describe('when the board has a type that the import does not support', () => {
 			const setup = () => {
 				const { job, signal } = setupJobWithoutToken();
 				const body = JSON.stringify({ data: { board: { id: boardId, name: boardTitle, type: 1, cards: [] } } });
@@ -485,7 +513,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 			});
 		});
 
-		describe('when the board is not a pinboard and the board query gives an error of another field', () => {
+		describe('when the board has a type that the import does not support and the board query gives an error of another field', () => {
 			const setup = () => {
 				const { job, signal } = setupJobWithoutToken();
 				const body = JSON.stringify({

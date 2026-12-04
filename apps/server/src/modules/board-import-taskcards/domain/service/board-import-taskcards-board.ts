@@ -4,6 +4,7 @@ import {
 	type BoardImportSource,
 	type IntermediateBoard,
 	type IntermediateCard,
+	type IntermediateCoordinates,
 	type IntermediateElement,
 	IntermediateElementType,
 	type IntermediateSection,
@@ -11,6 +12,9 @@ import {
 import { isJsonObject, type JsonObject } from './taskcards-json';
 
 const PINBOARD_TYPE = 0;
+const WORLD_MAP_TYPE = 3;
+const HALF_TURN = 180;
+const TURN = 360;
 const NO_VIDEO_CONFERENCE = 'None';
 const SIZE_PATTERN = /^\d+$/;
 // TaskCards gives white to lists and cards that have no colour, so white is no colour.
@@ -135,22 +139,67 @@ const mapSections = (board: JsonObject): IntermediateSection[] => {
 	return sections;
 };
 
+// The map of TaskCards repeats the world. A pin on a repeated world has a longitude outside of -180 to 180.
+const toLongitudeOfOneWorld = (longitude: number): number => {
+	const longitudeOfOneWorld =
+		Math.abs(longitude) > HALF_TURN ? ((((longitude + HALF_TURN) % TURN) + TURN) % TURN) - HALF_TURN : longitude;
+
+	return longitudeOfOneWorld;
+};
+
+const toCoordinates = (value: unknown): IntermediateCoordinates | undefined => {
+	const position = isJsonObject(value) ? value : {};
+	const { lat, lng } = position;
+	const coordinates =
+		typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)
+			? { latitude: lat, longitude: toLongitudeOfOneWorld(lng) }
+			: undefined;
+
+	return coordinates;
+};
+
+// A world map has no lists. Its cards go into one section, from west to east. The cards without coordinates come
+// last, in the order of the answer.
+const mapWorldMapSection = (board: JsonObject): IntermediateSection => {
+	const cardsOnMap: (IntermediateCard & { coordinates: IntermediateCoordinates })[] = [];
+	const cardsWithoutCoordinates: IntermediateCard[] = [];
+	for (const card of toObjects(board.cards)) {
+		const coordinates = toCoordinates(card.worldMapPosition);
+		if (coordinates === undefined) {
+			cardsWithoutCoordinates.push(mapCard(card));
+		} else {
+			cardsOnMap.push({ ...mapCard(card), coordinates });
+		}
+	}
+	cardsOnMap.sort((a, b) => a.coordinates.longitude - b.coordinates.longitude);
+	const section: IntermediateSection = {
+		title: toText(board.name),
+		cards: [...cardsOnMap, ...cardsWithoutCoordinates],
+	};
+
+	return section;
+};
+
+const isSupportedType = (type: unknown): boolean => type === PINBOARD_TYPE || type === WORLD_MAP_TYPE;
+
 // A type of null comes with a field error, so it is not known.
 export const hasNotSupportedTaskcardsBoardType = (board: JsonObject): boolean =>
-	typeof board.type === 'number' && board.type !== PINBOARD_TYPE;
+	typeof board.type === 'number' && !isSupportedType(board.type);
 
-// Rejects with BoardImportJobRejectedError when the board is not a pinboard. ADR 0015 says what a source maps.
+// Rejects with BoardImportJobRejectedError when the board has a type that the import does not support. ADR 0015
+// says what a source maps.
 export const mapTaskcardsBoard = (board: JsonObject, source: BoardImportSource): IntermediateBoard => {
-	if (board.type !== PINBOARD_TYPE) {
+	if (!isSupportedType(board.type)) {
 		throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_BOARD_TYPE_NOT_SUPPORTED);
 	}
 
+	const isWorldMap = board.type === WORLD_MAP_TYPE;
 	const intermediateBoard: IntermediateBoard = {
 		version: 1,
 		source: { ...source },
 		title: toText(board.name),
 		description: toText(board.description),
-		sections: mapSections(board),
+		sections: isWorldMap ? [mapWorldMapSection(board)] : mapSections(board),
 	};
 
 	return intermediateBoard;
