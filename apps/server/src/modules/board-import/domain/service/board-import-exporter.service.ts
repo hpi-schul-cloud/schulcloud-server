@@ -493,12 +493,13 @@ export class BoardImportExporterService {
 	}
 
 	private async createBoard(job: BoardImportJob, session: BoardImportUserSession, plan: BoardPlan): Promise<EntityId> {
+		const layout = plan.columns.length === 1 ? BoardLayout.LIST : BoardLayout.COLUMNS;
 		const board = await session.call((token) =>
 			this.boardsClient.createBoard(token, {
 				title: plan.title,
 				parentId: job.target.id,
 				parentType: job.target.type,
-				layout: BoardLayout.COLUMNS,
+				layout,
 			})
 		);
 
