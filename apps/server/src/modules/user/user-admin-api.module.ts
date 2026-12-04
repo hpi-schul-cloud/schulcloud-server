@@ -1,12 +1,12 @@
 import { AccountModule } from '@modules/account';
 import { RoleModule } from '@modules/role';
 import { Module } from '@nestjs/common';
-import { AdminApiUsersController, AdminApiUserUc } from './api';
+import { AdminApiUsersController, AdminApiUserRolesController, AdminApiUserUc } from './api';
 import { UserModule } from './user.module';
 
 @Module({
 	imports: [UserModule, RoleModule, AccountModule],
-	controllers: [AdminApiUsersController],
+	controllers: [AdminApiUsersController, AdminApiUserRolesController],
 	providers: [AdminApiUserUc],
 })
 export class UserAdminApiModule {}
