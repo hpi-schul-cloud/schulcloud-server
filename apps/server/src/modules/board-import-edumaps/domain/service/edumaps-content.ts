@@ -30,8 +30,6 @@ const MEDIA_LIBRARY_HOST = 'playout.edumaps.de';
 export const EDUMAPS_FILE_HOSTS: readonly string[] = [UPLOAD_HOST, MEDIA_LIBRARY_HOST];
 const TEAM_TEXT_HOST = 'team.edumaps.de';
 const EXTENSION = /\.[a-z\d]+$/i;
-// The link of an uploaded video gives a page with a player and not the file.
-const VIDEO_EXTENSIONS = new Set(['.avi', '.m4v', '.mkv', '.mov', '.mp4', '.mpeg', '.mpg', '.ogv', '.webm']);
 // A caption can be a long text. The name of the file keeps only its start.
 const FILE_NAME_MAX_LENGTH = 100;
 const PATH_SEPARATORS = / ?[/\\] ?/g;
@@ -61,6 +59,32 @@ const toNotSupported = (kind: EdumapsNotSupportedKind): IntermediateElement => {
 	return element;
 };
 
+// Gives the name of the file in the link of an uploaded file, as the link has it.
+const toUploadName = (url: URL): string | undefined => {
+	const name = url.hostname === UPLOAD_HOST ? UPLOAD_PATH.exec(url.pathname)?.[1] : undefined;
+
+	return name;
+};
+
+// True when the address is the link of an uploaded file. Such a link gives the file, or a page with a player that has
+// the address of the file.
+export const isEdumapsUploadLink = (address: string): boolean => {
+	const isUploadLink = URL.canParse(address) && toUploadName(new URL(address)) !== undefined;
+
+	return isUploadLink;
+};
+
+// Edumaps gives a player page only for a video or audio file. The link of an image or a PDF gives the file.
+const EXTENSION_WITHOUT_PLAYER = /\.(png|jpe?g|gif|webp|svg|bmp|pdf)$/i;
+
+// True when the address is the link of an uploaded file that can give a player page in place of the file.
+export const isEdumapsPlayerLink = (address: string): boolean => {
+	const name = URL.canParse(address) ? toUploadName(new URL(address)) : undefined;
+	const isPlayerLink = name !== undefined && !EXTENSION_WITHOUT_PLAYER.test(name);
+
+	return isPlayerLink;
+};
+
 const toUrl = (address: string): URL | undefined => {
 	const url = ADDRESS.test(address) && URL.canParse(address) ? new URL(address) : undefined;
 
@@ -74,12 +98,7 @@ const toFileNameOfAddress = (url: URL): string | undefined => {
 		return undefined;
 	}
 
-	let encodedName: string | undefined;
-	if (url.hostname === UPLOAD_HOST) {
-		encodedName = UPLOAD_PATH.exec(url.pathname)?.[1];
-	} else if (url.hostname === MEDIA_LIBRARY_HOST) {
-		encodedName = url.pathname.split('/').at(-1);
-	}
+	const encodedName = url.hostname === MEDIA_LIBRARY_HOST ? url.pathname.split('/').at(-1) : toUploadName(url);
 	if (encodedName === undefined || !EXTENSION.test(encodedName)) {
 		return undefined;
 	}
@@ -179,11 +198,10 @@ class BoxContent {
 		if (nameOfAddress !== undefined) {
 			const caption = firstCaptionLine === '' ? this.takeCaptionLine() : firstCaptionLine;
 			const extension = nameOfAddress.slice(nameOfAddress.lastIndexOf('.')).toLowerCase();
-			const isPlayerPage = url.hostname === UPLOAD_HOST && VIDEO_EXTENSIONS.has(extension);
 			this.addElement({
 				type: IntermediateElementType.FILE,
 				name: toFileName(caption, nameOfAddress, extension),
-				...(!isPlayerPage && { url: url.href }),
+				url: url.href,
 			});
 		} else if (url.hostname === TEAM_TEXT_HOST) {
 			this.addElement(toNotSupported(EdumapsNotSupportedKind.TEAM_TEXT));

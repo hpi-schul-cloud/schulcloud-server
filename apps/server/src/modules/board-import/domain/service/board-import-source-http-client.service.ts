@@ -33,6 +33,22 @@ export interface BoardImportSourceFileRequest {
 	maxSizeInBytes: number;
 }
 
+export interface BoardImportSourceFilePageRequest {
+	url: string;
+	sourceType: string;
+	// The limit of the request config applies also when this value is higher.
+	maxSizeInBytes: number;
+	signal: AbortSignal;
+}
+
+export interface BoardImportSourceFilePageResponse {
+	status: number;
+	// The URL of the last hop. A relative address in the page is relative to this URL.
+	url: string;
+	// Not set when the answer is not an HTML page with the status 200.
+	body?: string;
+}
+
 interface Hop {
 	method: Method;
 	url: URL;
@@ -43,6 +59,7 @@ interface Hop {
 const MILLISECONDS_PER_SECOND = 1000;
 const CONTENT_TYPE_HEADER = 'content-type';
 const CONTENT_LENGTH_HEADER = 'content-length';
+const HTML_CONTENT_TYPE = 'text/html';
 const REDIRECT_STATUSES = new Set<number>([
 	HttpStatus.MOVED_PERMANENTLY,
 	HttpStatus.FOUND,
@@ -116,6 +133,68 @@ export class BoardImportSourceHttpClientService {
 		const file = this.limitFile(response.data, request.signal, request.maxSizeInBytes);
 
 		return file;
+	}
+
+	// Resolves with the answer of a file host to the link of a file, for a source where such a link can give a page
+	// in place of the file. The body is read only when it is an HTML page with the status 200. The request has no
+	// headers and no body of the caller. Rejects in the same way as request.
+	public async requestFilePage(request: BoardImportSourceFilePageRequest): Promise<BoardImportSourceFilePageResponse> {
+		const firstHop: Hop = { method: 'GET', url: this.parseUrl(request.url), headers: {} };
+		const isPermitted = (url: string): boolean =>
+			this.boardImportSourceService.isFileLinkOfSource(url, request.sourceType);
+
+		const { response, url: lastUrl } = await this.followRedirects(firstHop, request.signal, isPermitted, (hop) =>
+			this.sendFileRequest(hop, request.signal)
+		);
+		const { status } = response;
+		const url = lastUrl.href;
+		if (status !== STATUS_OK || !this.isHtml(response)) {
+			this.discard(response);
+			const resultWithoutBody = { status, url };
+
+			return resultWithoutBody;
+		}
+
+		const maxSizeInBytes = Math.min(request.maxSizeInBytes, this.config.maxResponseSizeInBytes);
+		// Unlike a file, a page has a time limit for all of its data, so that a page that never ends stops.
+		const signalWithTimeLimit = AbortSignal.any([request.signal, AbortSignal.timeout(this.requestTimeoutInMs)]);
+		const body = await this.readText(
+			this.limitFile(response.data, signalWithTimeLimit, Number.POSITIVE_INFINITY),
+			maxSizeInBytes
+		);
+		const result = { status, url, body };
+
+		return result;
+	}
+
+	private isHtml(response: AxiosResponse<unknown>): boolean {
+		const contentType: unknown = response.headers[CONTENT_TYPE_HEADER];
+		const isHtml = typeof contentType === 'string' && contentType.toLowerCase().startsWith(HTML_CONTENT_TYPE);
+
+		return isHtml;
+	}
+
+	// The error of the stream is not passed on, because it can contain the URL.
+	private async readText(stream: Readable, maxSizeInBytes: number): Promise<string> {
+		const chunks: Buffer[] = [];
+		let size = 0;
+
+		try {
+			// The stream has no encoding, so each chunk is a buffer.
+			const buffers: AsyncIterable<Buffer> = stream;
+			for await (const buffer of buffers) {
+				size += buffer.length;
+				if (size > maxSizeInBytes) {
+					throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_RESPONSE_TOO_LARGE);
+				}
+				chunks.push(buffer);
+			}
+		} catch (error) {
+			throw error instanceof BoardImportJobRejectedError ? error : this.temporaryError();
+		}
+		const text = Buffer.concat(chunks).toString('utf8');
+
+		return text;
 	}
 
 	// Resolves with the first answer that is not a redirect. Each hop goes through the check of the URL.

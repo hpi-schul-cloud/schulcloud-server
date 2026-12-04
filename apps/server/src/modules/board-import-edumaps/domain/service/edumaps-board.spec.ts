@@ -86,7 +86,14 @@ describe('mapEdumapsExport', () => {
 									...text('<p>QR:</p>'),
 									notSupported(EdumapsNotSupportedKind.QR_CODE),
 									...text('<p>Uploading a video:</p>'),
-									file('Screencast_From_2026-11-30_16-09-31.mp4'),
+									file(
+										'Screencast_From_2026-11-30_16-09-31.mp4',
+										'https://www.edumaps.de/file/5801504382325554623.mp4/o507fq7'
+									),
+									...text('<p>Recorded audio:</p>'),
+									file('Klackklack.mp3', 'https://www.edumaps.de/file/12475503967514792322.mp3/507lshb'),
+									...text('<p>Uploaded audio:</p>'),
+									file('Hummel_bee.mp3', 'https://www.edumaps.de/file/15611058630230047387.mp3/l0qjho5'),
 								],
 							},
 						],
@@ -184,6 +191,26 @@ describe('mapEdumapsExport', () => {
 											'Was bedeutet das für junge Menschen und kommende Generationen? Das Arbeitsblatt befragt, wofür der ' +
 											'Staat Geld ausgeben sollte.</p>' +
 											'<p><a href="https://www.edumaps.de/search/freemedia?id=sodix-0001004518">Medienquelle</a></p>'
+									),
+								],
+							},
+							{
+								title: 'Sound collage: Types of noise',
+								collapsed: true,
+								elements: [
+									file(
+										'Sound collage: Types of noise.mp3',
+										'https://playout.edumaps.de/mp3/de.siemensstiftung.101794.mp3'
+									),
+									...text(
+										'<p>Recording: Sound collage, suitable for conscious differentiation of different sources and causes ' +
+											'of noise. Noise is always disturbing and annoying. Even if it is not consciously perceived, it puts ' +
+											'a strain on the brain and on the autonomic nervous system. There are several causes of noise: road ' +
+											'traffic, loud radio music, children shouting, machines on a building site etc. Information and ' +
+											'ideas: Recording to be listened to closely. Who can hear which source of noise in the recording? ' +
+											'Relevant for teaching: Structure and function of a sensory organ Senses discover the environment ' +
+											'Games to practise using the senses</p>' +
+											'<p><a href="https://www.edumaps.de/search/freemedia?id=de.siemensstiftung.101794">Medienquelle</a></p>'
 									),
 								],
 							},
