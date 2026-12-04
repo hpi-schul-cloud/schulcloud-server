@@ -185,19 +185,38 @@ export class BoardImportPlannerService {
 			return [file];
 		}
 
-		// The switch of the instance for the link element is not checked. The client shows no link element when it is off.
-		const url = element.type === IntermediateElementType.LINK ? toSafeLinkUrl(element.url) : undefined;
-		if (url !== undefined) {
-			return [{ type: PlannedElementType.LINK, url }];
+		// The switches of the instance for the link element and for the collaborative text editor are not checked. The
+		// client shows no element of a type that is off.
+		if (element.type === IntermediateElementType.COLLABORATIVE_TEXT) {
+			// The editor of the board starts empty, because the board API cannot set its text. A link to the text in
+			// the source comes after it, so the user can copy the text.
+			notes.push({ type: BoardImportNoteType.ELEMENT_SIMPLIFIED, ...place, elementType: element.type });
+
+			return [{ type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR }, ...this.planLink(element.url)];
 		}
 
-		const note: BoardImportNote = { type: BoardImportNoteType.ELEMENT_LEFT_OUT, ...place, elementType: element.type };
-		if (element.type === IntermediateElementType.NOT_SUPPORTED) {
-			note.elementKind = element.kind;
+		const link = element.type === IntermediateElementType.LINK ? this.planLink(element.url) : [];
+		if (link.length > 0) {
+			return link;
 		}
-		notes.push(note);
 
-		return [];
+		const isNotSupported = element.type === IntermediateElementType.NOT_SUPPORTED;
+		const text = isNotSupported && element.html !== undefined ? this.planText(element.html, notes) : [];
+		notes.push({
+			type: text.length > 0 ? BoardImportNoteType.ELEMENT_SIMPLIFIED : BoardImportNoteType.ELEMENT_LEFT_OUT,
+			...place,
+			elementType: element.type,
+			...(isNotSupported && { elementKind: element.kind }),
+		});
+
+		return text;
+	}
+
+	private planLink(sourceUrl: string | undefined): PlannedElement[] {
+		const url = sourceUrl === undefined ? undefined : toSafeLinkUrl(sourceUrl);
+		const elements: PlannedElement[] = url === undefined ? [] : [{ type: PlannedElementType.LINK, url }];
+
+		return elements;
 	}
 
 	// The board has no map. The text shows where the card was on the map of the source, as a link to that place on

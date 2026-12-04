@@ -9,6 +9,7 @@ export enum PlannedElementType {
 	LINK = 'link',
 	VIDEO_CONFERENCE = 'video-conference',
 	FILE = 'file',
+	COLLABORATIVE_TEXT_EDITOR = 'collaborative-text-editor',
 }
 
 interface PlannedTextElement {
@@ -41,8 +42,17 @@ export interface PlannedFileElement {
 	sizeInBytes?: number;
 }
 
+// The editor is empty. The board creates its text when a user opens the element.
+interface PlannedCollaborativeTextEditorElement {
+	type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR;
+}
+
 export type PlannedElement =
-	PlannedTextElement | PlannedLinkElement | PlannedVideoConferenceElement | PlannedFileElement;
+	| PlannedTextElement
+	| PlannedLinkElement
+	| PlannedVideoConferenceElement
+	| PlannedFileElement
+	| PlannedCollaborativeTextEditorElement;
 
 // The colours that the colour picker of the client offers for a card. The board API accepts more colours, but the
 // client shows a card with one of the other colours without colour.
