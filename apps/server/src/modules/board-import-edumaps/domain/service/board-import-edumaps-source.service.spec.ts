@@ -37,13 +37,15 @@ describe(BoardImportEdumapsSourceService.name, () => {
 	};
 
 	describe('when the service is created', () => {
+		const expectedFileHosts = ['www.edumaps.de', 'playout.edumaps.de'];
+
 		it('should register itself as the source Edumaps', () => {
 			const result = registry.findByType(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE);
 
 			expect(result).toEqual({
 				type: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
 				boardHosts: [],
-				fileHosts: [],
+				fileHosts: expectedFileHosts,
 				switchKey: BOARD_IMPORT_EDUMAPS_SWITCH_KEY,
 				importFile: { maxSizeInBytes: service.importFile.maxSizeInBytes, check: expect.any(Function) },
 			});
@@ -54,9 +56,9 @@ describe(BoardImportEdumapsSourceService.name, () => {
 			expect(service.switchKey).toEqual(BOARD_IMPORT_EDUMAPS_SWITCH_KEY);
 		});
 
-		it('should have no board hosts and no file hosts', () => {
+		it('should have no board hosts and the file hosts of Edumaps', () => {
 			expect(service.boardHosts).toEqual([]);
-			expect(service.fileHosts).toEqual([]);
+			expect(service.fileHosts).toEqual(expectedFileHosts);
 		});
 
 		it('should limit the export file to 2 MB', () => {
