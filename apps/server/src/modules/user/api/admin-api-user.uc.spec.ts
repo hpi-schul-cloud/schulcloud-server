@@ -152,9 +152,9 @@ describe('admin api user uc', () => {
 			userService.findById.mockResolvedValueOnce(actingUser);
 			roleService.findByNames.mockResolvedValueOnce([]);
 
-			await expect(
-				uc.updateUserRoles('target-user-id', actingUser.id, [RoleName.TEACHER])
-			).rejects.toThrow('One or more requested roles do not exist.');
+			await expect(uc.updateUserRoles('target-user-id', actingUser.id, [RoleName.TEACHER])).rejects.toThrow(
+				'One or more requested roles do not exist.'
+			);
 
 			expect(userService.findById).toHaveBeenCalledTimes(1);
 			expect(userService.save).not.toHaveBeenCalled();
