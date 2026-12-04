@@ -4,15 +4,20 @@ import {
 	type BoardImportSource,
 	type IntermediateBoard,
 	type IntermediateCard,
+	type IntermediateConnection,
 	type IntermediateCoordinates,
 	type IntermediateElement,
 	IntermediateElementType,
+	type IntermediatePosition,
 	type IntermediateSection,
 } from '@modules/board-import';
 import { isJsonObject, type JsonObject } from './taskcards-json';
 
 const PINBOARD_TYPE = 0;
+const TIMELINE_TYPE = 1;
+const CHALKBOARD_TYPE = 2;
 const WORLD_MAP_TYPE = 3;
+const BLOG_TYPE = 4;
 const HALF_TURN = 180;
 const TURN = 360;
 const NO_VIDEO_CONFERENCE = 'None';
@@ -36,6 +41,9 @@ const toColor = (value: unknown): string | undefined => {
 };
 
 const toPosition = (value: unknown): number => (typeof value === 'number' ? value : 0);
+
+const toOptionalNumber = (value: unknown): number | undefined =>
+	typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 
 const toObjects = (value: unknown): JsonObject[] => (Array.isArray(value) ? value.filter(isJsonObject) : []);
 
@@ -149,57 +157,199 @@ const toLongitudeOfOneWorld = (longitude: number): number => {
 
 const toCoordinates = (value: unknown): IntermediateCoordinates | undefined => {
 	const position = isJsonObject(value) ? value : {};
-	const { lat, lng } = position;
+	const latitude = toOptionalNumber(position.lat);
+	const longitude = toOptionalNumber(position.lng);
 	const coordinates =
-		typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)
-			? { latitude: lat, longitude: toLongitudeOfOneWorld(lng) }
-			: undefined;
+		latitude === undefined || longitude === undefined
+			? undefined
+			: { latitude, longitude: toLongitudeOfOneWorld(longitude) };
 
 	return coordinates;
 };
 
-// A world map has no lists. Its cards go into one section, from west to east. The cards without coordinates come
-// last, in the order of the answer.
-const mapWorldMapSection = (board: JsonObject): IntermediateSection => {
-	const cardsOnMap: (IntermediateCard & { coordinates: IntermediateCoordinates })[] = [];
-	const cardsWithoutCoordinates: IntermediateCard[] = [];
+type BoardStructure = Pick<IntermediateBoard, 'sections' | 'connections'>;
+
+interface OrderedCard<T> {
+	card: JsonObject;
+	place?: T;
+}
+
+// The types without lists give each card a position of their own. The cards that have it come first, in the order
+// of that position. The other cards come last, in the order of the answer.
+const orderCards = <T>(
+	board: JsonObject,
+	toPlace: (card: JsonObject) => T | undefined,
+	compare: (a: T, b: T) => number
+): OrderedCard<T>[] => {
+	const placedCards: { card: JsonObject; place: T }[] = [];
+	const otherCards: OrderedCard<T>[] = [];
 	for (const card of toObjects(board.cards)) {
-		const coordinates = toCoordinates(card.worldMapPosition);
-		if (coordinates === undefined) {
-			cardsWithoutCoordinates.push(mapCard(card));
+		const place = toPlace(card);
+		if (place === undefined) {
+			otherCards.push({ card });
 		} else {
-			cardsOnMap.push({ ...mapCard(card), coordinates });
+			placedCards.push({ card, place });
 		}
 	}
-	cardsOnMap.sort((a, b) => a.coordinates.longitude - b.coordinates.longitude);
-	const section: IntermediateSection = {
-		title: toText(board.name),
-		cards: [...cardsOnMap, ...cardsWithoutCoordinates],
-	};
+	placedCards.sort((a, b) => compare(a.place, b.place));
+	const orderedCards = [...placedCards, ...otherCards];
+
+	return orderedCards;
+};
+
+const mapOrderedCards = <T>(
+	orderedCards: OrderedCard<T>[],
+	mapPlacedCard: (card: JsonObject, place: T) => IntermediateCard = mapCard
+): IntermediateCard[] => {
+	const cards = orderedCards.map(({ card, place }) =>
+		place === undefined ? mapCard(card) : mapPlacedCard(card, place)
+	);
+
+	return cards;
+};
+
+const mapSectionOfBoard = (board: JsonObject, cards: IntermediateCard[]): IntermediateSection => {
+	const section: IntermediateSection = { title: toText(board.name), cards };
 
 	return section;
 };
 
-const isSupportedType = (type: unknown): boolean => type === PINBOARD_TYPE || type === WORLD_MAP_TYPE;
+const toOrderPosition = (value: unknown): number | undefined => {
+	const position = isJsonObject(value) ? toOptionalNumber(value.position) : undefined;
+
+	return position;
+};
+
+const byNumber = (a: number, b: number): number => a - b;
+
+const mapWorldMap = (board: JsonObject): BoardStructure => {
+	const orderedCards = orderCards(
+		board,
+		(card) => toCoordinates(card.worldMapPosition),
+		(a, b) => a.longitude - b.longitude
+	);
+	const cards = mapOrderedCards(orderedCards, (card, coordinates) => {
+		return { ...mapCard(card), coordinates };
+	});
+	const structure: BoardStructure = { sections: [mapSectionOfBoard(board, cards)] };
+
+	return structure;
+};
+
+const mapTimeline = (board: JsonObject): BoardStructure => {
+	const orderedCards = orderCards(board, (card) => toOrderPosition(card.timeLinePosition), byNumber);
+	const cards = mapOrderedCards(orderedCards);
+	const structure: BoardStructure = { sections: [mapSectionOfBoard(board, cards)] };
+
+	return structure;
+};
+
+const mapBlog = (board: JsonObject): BoardStructure => {
+	const orderedCards = orderCards(board, (card) => toOrderPosition(card.storyPosition), byNumber);
+	const cards = mapOrderedCards(orderedCards);
+	const structure: BoardStructure = { sections: [mapSectionOfBoard(board, cards)] };
+
+	return structure;
+};
+
+const toChalkboardPosition = (value: unknown): IntermediatePosition | undefined => {
+	const chalkboardPosition = isJsonObject(value) ? value : {};
+	const top = toOptionalNumber(chalkboardPosition.top);
+	const left = toOptionalNumber(chalkboardPosition.left);
+	if (top === undefined || left === undefined) {
+		return undefined;
+	}
+	const position: IntermediatePosition = {
+		top,
+		left,
+		width: toOptionalNumber(chalkboardPosition.width),
+		height: toOptionalNumber(chalkboardPosition.height),
+	};
+
+	return position;
+};
+
+// TaskCards gives a connection with the card that it starts from, and names the two cards by their ids. All cards
+// of a chalkboard are in the one section of the board.
+const mapConnections = (cardsOfSection: JsonObject[]): IntermediateConnection[] => {
+	const cardIndexById = new Map<unknown, number>();
+	cardsOfSection.forEach((card, cardIndex) => {
+		if (toOptionalText(card.id) !== undefined && !cardIndexById.has(card.id)) {
+			cardIndexById.set(card.id, cardIndex);
+		}
+	});
+	const connections = cardsOfSection
+		.flatMap((card) => (isJsonObject(card.chalkBoardPosition) ? toObjects(card.chalkBoardPosition.connections) : []))
+		.flatMap((connection): IntermediateConnection[] => {
+			const fromCardIndex = cardIndexById.get(connection.fromId);
+			const toCardIndex = cardIndexById.get(connection.toId);
+			if (fromCardIndex === undefined || toCardIndex === undefined) {
+				return [];
+			}
+			const mappedConnection: IntermediateConnection = {
+				from: { sectionIndex: 0, cardIndex: fromCardIndex },
+				to: { sectionIndex: 0, cardIndex: toCardIndex },
+				label: toOptionalText(connection.label),
+			};
+
+			return [mappedConnection];
+		});
+
+	return connections;
+};
+
+// The cards are in the order in which a reader reads the chalkboard: from top to bottom, and from left to right
+// at the same height.
+const mapChalkboard = (board: JsonObject): BoardStructure => {
+	const orderedCards = orderCards(
+		board,
+		(card) => toChalkboardPosition(card.chalkBoardPosition),
+		(a, b) => a.top - b.top || a.left - b.left
+	);
+	const cards = mapOrderedCards(orderedCards, (card, position) => {
+		return { ...mapCard(card), position };
+	});
+	const structure: BoardStructure = { sections: [mapSectionOfBoard(board, cards)] };
+	const connections = mapConnections(orderedCards.map(({ card }) => card));
+	if (connections.length > 0) {
+		structure.connections = connections;
+	}
+
+	return structure;
+};
+
+const mapPinboard = (board: JsonObject): BoardStructure => {
+	const structure: BoardStructure = { sections: mapSections(board) };
+
+	return structure;
+};
+
+const STRUCTURE_MAPPERS = new Map<unknown, (board: JsonObject) => BoardStructure>([
+	[PINBOARD_TYPE, mapPinboard],
+	[TIMELINE_TYPE, mapTimeline],
+	[CHALKBOARD_TYPE, mapChalkboard],
+	[WORLD_MAP_TYPE, mapWorldMap],
+	[BLOG_TYPE, mapBlog],
+]);
 
 // A type of null comes with a field error, so it is not known.
 export const hasNotSupportedTaskcardsBoardType = (board: JsonObject): boolean =>
-	typeof board.type === 'number' && !isSupportedType(board.type);
+	typeof board.type === 'number' && !STRUCTURE_MAPPERS.has(board.type);
 
 // Rejects with BoardImportJobRejectedError when the board has a type that the import does not support. ADR 0015
 // says what a source maps.
 export const mapTaskcardsBoard = (board: JsonObject, source: BoardImportSource): IntermediateBoard => {
-	if (!isSupportedType(board.type)) {
+	const mapStructure = STRUCTURE_MAPPERS.get(board.type);
+	if (mapStructure === undefined) {
 		throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_BOARD_TYPE_NOT_SUPPORTED);
 	}
 
-	const isWorldMap = board.type === WORLD_MAP_TYPE;
 	const intermediateBoard: IntermediateBoard = {
 		version: 1,
 		source: { ...source },
 		title: toText(board.name),
 		description: toText(board.description),
-		sections: isWorldMap ? [mapWorldMapSection(board)] : mapSections(board),
+		...mapStructure(board),
 	};
 
 	return intermediateBoard;

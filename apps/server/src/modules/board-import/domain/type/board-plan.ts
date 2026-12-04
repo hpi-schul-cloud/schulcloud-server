@@ -71,10 +71,17 @@ export interface PlannedColumn {
 	cards: PlannedCard[];
 }
 
+export enum PlannedBoardLayout {
+	COLUMNS = 'columns',
+	LIST = 'list',
+}
+
 // The board that the import creates. It contains only content that the API of the board accepts.
 export interface BoardPlan {
 	version: number;
 	title: string;
+	// A plan without layout is a multi-column board.
+	layout?: PlannedBoardLayout;
 	columns: PlannedColumn[];
 	// The notes of the planner. The exporter does not use them.
 	notes: BoardImportNote[];

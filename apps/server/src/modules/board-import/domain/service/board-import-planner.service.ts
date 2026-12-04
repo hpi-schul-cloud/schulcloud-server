@@ -11,6 +11,7 @@ import {
 	type IntermediateElement,
 	IntermediateElementType,
 	type IntermediateSection,
+	PlannedBoardLayout,
 	type PlannedCard,
 	type PlannedCardColor,
 	type PlannedColumn,
@@ -52,8 +53,15 @@ export class BoardImportPlannerService {
 		if (this.hasCardOnMap(board)) {
 			notes.push({ type: BoardImportNoteType.MAP_VIEW_LEFT_OUT });
 		}
+		if (this.hasCardWithPosition(board)) {
+			notes.push({ type: BoardImportNoteType.FREE_ARRANGEMENT_LEFT_OUT });
+		}
+		if (board.connections !== undefined && board.connections.length > 0) {
+			notes.push({ type: BoardImportNoteType.CONNECTIONS_LEFT_OUT });
+		}
+		const layout = this.planLayout(board);
 		const columns = board.sections.map((section) => this.planColumn(section, notes));
-		const plan: BoardPlan = { version: BOARD_PLAN_VERSION, title, columns, notes };
+		const plan: BoardPlan = { version: BOARD_PLAN_VERSION, title, layout, columns, notes };
 
 		return plan;
 	}
@@ -80,6 +88,13 @@ export class BoardImportPlannerService {
 		}
 
 		return shortTitle;
+	}
+
+	// A board with one section needs no columns.
+	private planLayout(board: IntermediateBoard): PlannedBoardLayout {
+		const layout = board.sections.length === 1 ? PlannedBoardLayout.LIST : PlannedBoardLayout.COLUMNS;
+
+		return layout;
 	}
 
 	private planColumn(section: IntermediateSection, notes: BoardImportNote[]): PlannedColumn {
@@ -204,6 +219,14 @@ export class BoardImportPlannerService {
 		const hasCardOnMap = board.sections.some((section) => section.cards.some((card) => this.isOnMap(card.coordinates)));
 
 		return hasCardOnMap;
+	}
+
+	private hasCardWithPosition(board: IntermediateBoard): boolean {
+		const hasCardWithPosition = board.sections.some((section) =>
+			section.cards.some((card) => card.position !== undefined)
+		);
+
+		return hasCardWithPosition;
 	}
 
 	private isOnMap(coordinates: IntermediateCoordinates | undefined): coordinates is IntermediateCoordinates {

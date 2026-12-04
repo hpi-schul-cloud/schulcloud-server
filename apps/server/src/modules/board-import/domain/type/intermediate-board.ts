@@ -61,6 +61,27 @@ export interface IntermediateCoordinates {
 	longitude: number;
 }
 
+// The place of a card on a surface without columns, in the unit of the source.
+export interface IntermediatePosition {
+	top: number;
+	left: number;
+	width?: number;
+	height?: number;
+}
+
+// Names a card of the model by its place: the index of its section and its index in that section.
+export interface IntermediateCardReference {
+	sectionIndex: number;
+	cardIndex: number;
+}
+
+// A line that the source draws from one card to another card.
+export interface IntermediateConnection {
+	from: IntermediateCardReference;
+	to: IntermediateCardReference;
+	label?: string;
+}
+
 export interface IntermediateCard extends IntermediateVisibility {
 	title: string;
 	// A short text that the source shows above the title.
@@ -74,6 +95,7 @@ export interface IntermediateCard extends IntermediateVisibility {
 	// The source shows the elements of the card only after the reader enters a password.
 	passwordProtected?: boolean;
 	coordinates?: IntermediateCoordinates;
+	position?: IntermediatePosition;
 	elements: IntermediateElement[];
 }
 
@@ -106,5 +128,6 @@ export interface IntermediateBoard {
 	background?: IntermediateBackground;
 	// The font of the whole board, as a CSS font family.
 	fontFamily?: string;
+	connections?: IntermediateConnection[];
 	sections: IntermediateSection[];
 }

@@ -162,7 +162,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 				await service.readBoard(job, signal);
 
 				const { body } = httpClient.request.mock.calls[2][0];
-				expect(body).not.toMatch(/previewLink|chalkBoardPosition|timeLinePosition|created|modified/);
+				expect(body).not.toMatch(/previewLink|arrowFrom|created|modified/);
 			});
 
 			it('should ask for the position of a card on the world map', async () => {
@@ -172,6 +172,17 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 
 				const { body } = httpClient.request.mock.calls[2][0];
 				expect(body).toContain('worldMapPosition { lat lng }');
+			});
+
+			it('should ask for the position of a card on the timeline, in the blog and on the chalkboard', async () => {
+				const { job, signal } = setup();
+
+				await service.readBoard(job, signal);
+
+				const { body } = httpClient.request.mock.calls[2][0];
+				expect(body).toContain('timeLinePosition { position }');
+				expect(body).toContain('storyPosition { position }');
+				expect(body).toContain('chalkBoardPosition { top left width height connections { fromId toId label } }');
 			});
 		});
 
@@ -494,10 +505,56 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 			});
 		});
 
+		describe('when the board is the timeline of the test boards', () => {
+			const setup = () => {
+				const { job, signal } = setupJobWithoutToken();
+				const body = readTaskcardsFixture('board-timeline.json');
+				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
+				const expectedCardTitles = [
+					'This is the first card',
+					'This the second',
+					"I'm the third!",
+					'4th',
+					'5th',
+					'6th',
+					'',
+				];
+
+				return { job, signal, expectedCardTitles };
+			};
+
+			it('should return the board with one section that has the cards in the order of the timeline', async () => {
+				const { job, signal, expectedCardTitles } = setup();
+
+				const result = await service.readBoard(job, signal);
+
+				expect(result.sections.map((section) => section.cards.map((card) => card.title))).toEqual([expectedCardTitles]);
+			});
+		});
+
+		describe('when the board is the chalkboard of the test boards', () => {
+			const setup = () => {
+				const { job, signal } = setupJobWithoutToken();
+				const body = readTaskcardsFixture('board-chalkboard.json');
+				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
+				const expectedCardTitles = ['Card on the top left', 'Top center', 'Right', 'Central card', 'Bottom left', ''];
+
+				return { job, signal, expectedCardTitles };
+			};
+
+			it('should return the board with one section with the cards from top to bottom', async () => {
+				const { job, signal, expectedCardTitles } = setup();
+
+				const result = await service.readBoard(job, signal);
+
+				expect(result.sections.map((section) => section.cards.map((card) => card.title))).toEqual([expectedCardTitles]);
+			});
+		});
+
 		describe('when the board has a type that the import does not support', () => {
 			const setup = () => {
 				const { job, signal } = setupJobWithoutToken();
-				const body = JSON.stringify({ data: { board: { id: boardId, name: boardTitle, type: 1, cards: [] } } });
+				const body = JSON.stringify({ data: { board: { id: boardId, name: boardTitle, type: 5, cards: [] } } });
 				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
 
 				return { job, signal };
@@ -518,7 +575,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 				const { job, signal } = setupJobWithoutToken();
 				const body = JSON.stringify({
 					errors: [{ message: 'Field failed', path: ['board', 'lists'] }],
-					data: { board: { id: boardId, name: boardTitle, type: 1, lists: null, cards: [] } },
+					data: { board: { id: boardId, name: boardTitle, type: 5, lists: null, cards: [] } },
 				});
 				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
 
