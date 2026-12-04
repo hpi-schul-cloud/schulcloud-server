@@ -6,7 +6,6 @@ import {
 	BoardImportNoteType,
 	type BoardPlan,
 	type IntermediateBoard,
-	IntermediateBoardView,
 	type IntermediateCard,
 	type IntermediateCoordinates,
 	type IntermediateElement,
@@ -50,7 +49,7 @@ export class BoardImportPlannerService {
 		if (this.hasText(board.description)) {
 			notes.push({ type: BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT });
 		}
-		if (board.view === IntermediateBoardView.MAP) {
+		if (this.hasCardOnMap(board)) {
 			notes.push({ type: BoardImportNoteType.MAP_VIEW_LEFT_OUT });
 		}
 		const columns = board.sections.map((section) => this.planColumn(section, notes));
@@ -189,11 +188,7 @@ export class BoardImportPlannerService {
 	// The board has no map. The text shows where the card was on the map of the source, as a link to that place on
 	// OpenStreetMap. It has no word, so it needs no translation.
 	private planCoordinates(coordinates: IntermediateCoordinates | undefined): PlannedElement[] {
-		if (
-			coordinates === undefined ||
-			!(Math.abs(coordinates.latitude) <= MAX_LATITUDE) ||
-			!(Math.abs(coordinates.longitude) <= MAX_LONGITUDE)
-		) {
+		if (!this.isOnMap(coordinates)) {
 			return [];
 		}
 
@@ -203,6 +198,27 @@ export class BoardImportPlannerService {
 		const { html } = convertBoardImportText(`<p>📍 <a href="${url}">${latitude}, ${longitude}</a></p>`);
 
 		return [{ type: PlannedElementType.TEXT, html }];
+	}
+
+	private hasCardOnMap(board: IntermediateBoard): boolean {
+		const hasCardOnMap = board.sections.some((section) => section.cards.some((card) => this.isOnMap(card.coordinates)));
+
+		return hasCardOnMap;
+	}
+
+	private isOnMap(coordinates: IntermediateCoordinates | undefined): coordinates is IntermediateCoordinates {
+		const isOnMap =
+			coordinates !== undefined &&
+			this.isCoordinateInRange(coordinates.latitude, MAX_LATITUDE) &&
+			this.isCoordinateInRange(coordinates.longitude, MAX_LONGITUDE);
+
+		return isOnMap;
+	}
+
+	private isCoordinateInRange(value: number, maxValue: number): boolean {
+		const isInRange = Number.isFinite(value) && Math.abs(value) <= maxValue;
+
+		return isInRange;
 	}
 
 	// The text of the number has no exponent, and -0 becomes 0.

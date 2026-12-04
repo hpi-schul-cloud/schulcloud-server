@@ -31,7 +31,6 @@ export {
 	BoardPlan,
 	IntermediateBackground,
 	IntermediateBoard,
-	IntermediateBoardView,
 	IntermediateCard,
 	IntermediateCoordinates,
 	IntermediateElement,
