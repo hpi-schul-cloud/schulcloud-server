@@ -72,9 +72,15 @@ describe('mapPadletBoard', () => {
 				sections: [
 					{
 						title: 'Bilders',
-						cards: [buildCard('Falleros'), buildCard('Mjamjam')],
+						cards: [
+							{ ...buildCard('Falleros'), elements: [expect.objectContaining({ type: IntermediateElementType.FILE })] },
+							{ ...buildCard('Mjamjam'), elements: [expect.objectContaining({ type: IntermediateElementType.FILE })] },
+						],
 					},
-					{ title: 'Keine Bilders', cards: [buildCard('FWU')] },
+					{
+						title: 'Keine Bilders',
+						cards: [{ ...buildCard('FWU'), elements: [{ type: IntermediateElementType.LOCATION, name: 'fwu' }] }],
+					},
 					{ title: 'Leer', cards: [] },
 				],
 			};
@@ -108,11 +114,14 @@ describe('mapPadletBoard', () => {
 					cards: [
 						{
 							...buildCard('Oopsie'),
-							elements: [{ type: IntermediateElementType.TEXT, html: '<p>Oh no!</p>' }],
+							elements: [
+								{ type: IntermediateElementType.TEXT, html: '<p>Oh no!</p>' },
+								expect.objectContaining({ type: IntermediateElementType.FILE, name: 'img1.jpg' }),
+							],
 						},
-						buildCard('FWU'),
-						buildCard('Bum'),
-						buildCard('Grünwald'),
+						{ ...buildCard('FWU'), elements: [{ type: IntermediateElementType.LINK, url: 'https://fwu.de' }] },
+						{ ...buildCard('Bum'), elements: [expect.objectContaining({ type: IntermediateElementType.FILE })] },
+						{ ...buildCard('Grünwald'), elements: [{ type: IntermediateElementType.LOCATION, name: 'fwu' }] },
 						{
 							...buildCard('Red post'),
 							color: 'red',
@@ -214,6 +223,30 @@ describe('mapPadletBoard', () => {
 			const result = mapPadletBoard(data, source);
 
 			expect(titlesOfCards(result.sections[0].cards)).toEqual(titles);
+		});
+	});
+
+	describe('when a post has a text, an attachment and custom fields', () => {
+		const setup = () => {
+			const url = 'https://page.example/';
+			const html = '<p>Text</p>';
+			const post = buildPost({ subject: 'post', body: html, attachment: url, custom_properties: { field: 'value' } });
+			const data = buildData(wallWithoutSections, [], [post]);
+			const expectedElements = [
+				{ type: IntermediateElementType.TEXT, html },
+				{ type: IntermediateElementType.LINK, url },
+				{ type: IntermediateElementType.NOT_SUPPORTED, kind: PADLET_NOT_SUPPORTED_KIND_CUSTOM_FIELD },
+			];
+
+			return { data, expectedElements };
+		};
+
+		it('should map the text first, then the attachment', () => {
+			const { data, expectedElements } = setup();
+
+			const result = mapPadletBoard(data, source);
+
+			expect(result.sections[0].cards[0].elements).toEqual(expectedElements);
 		});
 	});
 

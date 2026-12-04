@@ -4,6 +4,7 @@ export enum IntermediateElementType {
 	TEXT = 'text',
 	LINK = 'link',
 	FILE = 'file',
+	LOCATION = 'location',
 	VIDEO_CONFERENCE = 'video-conference',
 	NOT_SUPPORTED = 'not-supported',
 }
@@ -26,6 +27,15 @@ interface IntermediateFileElement {
 	url?: string;
 	mimeType?: string;
 	sizeInBytes?: number;
+	// The text that the source shows with the file.
+	caption?: string;
+	alternativeText?: string;
+}
+
+// A place that the source shows on a map.
+interface IntermediateLocationElement {
+	type: IntermediateElementType.LOCATION;
+	name: string;
 }
 
 interface IntermediateVideoConferenceElement {
@@ -42,6 +52,7 @@ export type IntermediateElement =
 	| IntermediateTextElement
 	| IntermediateLinkElement
 	| IntermediateFileElement
+	| IntermediateLocationElement
 	| IntermediateVideoConferenceElement
 	| IntermediateNotSupportedElement;
 

@@ -656,6 +656,14 @@ describe(BoardImportPlannerService.name, () => {
 											sizeInBytes: 1,
 										},
 										{ type: IntermediateElementType.FILE, name: ' two\nlines.pdf ', url },
+										{
+											type: IntermediateElementType.FILE,
+											name: 'bat.png',
+											url,
+											caption: ' A bat\nat night ',
+											alternativeText: ' Bat ',
+										},
+										{ type: IntermediateElementType.FILE, name: 'empty.png', url, caption: ' ', alternativeText: '' },
 										{ type: IntermediateElementType.FILE, name: 'no-address.pdf' },
 									],
 								},
@@ -667,6 +675,8 @@ describe(BoardImportPlannerService.name, () => {
 				const expectedElements = [
 					{ type, url, name: 'photo.jpg', mimeType: 'image/jpeg', sizeInBytes: 1 },
 					{ type, url, name: 'two lines.pdf' },
+					{ type, url, name: 'bat.png', caption: 'A bat at night', alternativeText: 'Bat' },
+					{ type, url, name: 'empty.png' },
 				];
 				const expectedNotes: BoardImportNote[] = [
 					{
@@ -680,7 +690,7 @@ describe(BoardImportPlannerService.name, () => {
 				return { board, expectedElements, expectedNotes };
 			};
 
-			it('should plan a file element with the address, the name, the type and the size for each file that has an address', () => {
+			it('should plan a file element with the values of the source for each file that has an address', () => {
 				const { board, expectedElements } = setup();
 
 				const result = service.plan(board);
@@ -689,6 +699,53 @@ describe(BoardImportPlannerService.name, () => {
 			});
 
 			it('should write a note only for the file that has no address', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+		});
+
+		describe('when cards have places', () => {
+			const setup = () => {
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{
+									title: 'Card',
+									elements: [
+										{ type: IntermediateElementType.LOCATION, name: ' Tom & Jerry\n<b>Park</b> ' },
+										{ type: IntermediateElementType.LOCATION, name: ' ' },
+									],
+								},
+							],
+						},
+					],
+				});
+				const expectedElements = [
+					{ type: PlannedElementType.TEXT, html: '<p>Tom &amp; Jerry &lt;b&gt;Park&lt;/b&gt;</p>' },
+				];
+				const place = { sectionTitle: 'Section', cardTitle: 'Card', elementType: IntermediateElementType.LOCATION };
+				const expectedNotes: BoardImportNote[] = [
+					{ type: BoardImportNoteType.ELEMENT_SIMPLIFIED, ...place },
+					{ type: BoardImportNoteType.ELEMENT_LEFT_OUT, ...place },
+				];
+
+				return { board, expectedElements, expectedNotes };
+			};
+
+			it('should plan a text element with the name of each place that has a name', () => {
+				const { board, expectedElements } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards[0].elements).toStrictEqual(expectedElements);
+			});
+
+			it('should write a note for the place that became text and for the place that it leaves out', () => {
 				const { board, expectedNotes } = setup();
 
 				const result = service.plan(board);
