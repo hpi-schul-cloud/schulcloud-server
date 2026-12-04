@@ -11,9 +11,19 @@ import {
 	FILE_STORAGE_CLIENT_CONFIG_TOKEN,
 	InternalFilesStorageClientConfig,
 } from '../common-cartridge-clients.configs';
-import { FileApi, FileRecordParentType, FileRecordResponse, StorageLocation } from '../fs-generated';
+import {
+	FileApi,
+	FileRecordParentType,
+	FileRecordResponse,
+	type FileUrlParams,
+	StorageLocation,
+} from '../fs-generated';
 import { GenericFileStorageLoggable } from '../loggables';
 import { AdapterUtils } from './adapter.utils';
+
+const FILE_NAME_FALLBACK = 'file';
+const PATH_SEPARATORS = /[/\\]/g;
+const LINE_BREAK = /[\r\n]/;
 
 @Injectable()
 export class FilesStorageClientAdapter {
@@ -188,6 +198,71 @@ export class FilesStorageClientAdapter {
 
 			return null;
 		}
+	}
+
+	// Sends the file as a stream and does not keep it in memory. Rejects when the upload fails, also when the stream
+	// of the file fails.
+	public async uploadStream(
+		jwt: string,
+		storageLocationId: string,
+		storageLocation: StorageLocation,
+		parentId: string,
+		parentType: FileRecordParentType,
+		file: { data: Readable; name: string; mimeType?: string },
+		signal?: AbortSignal
+	): Promise<FileRecordResponse> {
+		const formData = new FormDataReadable();
+		// The file storage keeps only the part of a name after the last slash or backslash, and it takes a file part
+		// without a name as a text field.
+		const safeName = file.name.replace(PATH_SEPARATORS, '_');
+		const filename = safeName === '' ? FILE_NAME_FALLBACK : safeName;
+		// The form data does not escape the type, so a line break in it would add lines to the header of the part.
+		const contentType = file.mimeType !== undefined && !LINE_BREAK.test(file.mimeType) ? file.mimeType : undefined;
+		formData.append('file', file.data, { filename, contentType });
+		// The form data passes on an error of the stream only after it starts to send that stream. The abort also ends
+		// the request before that.
+		const streamFailure = new AbortController();
+		file.data.once('error', () => streamFailure.abort());
+		const signals = signal ? [signal, streamFailure.signal] : [streamFailure.signal];
+
+		const url = new URL(
+			`/api/v3/file/upload/${storageLocation}/${storageLocationId}/${parentType}/${parentId}`,
+			this.config.basePath
+		);
+
+		const observable = this.httpService.post<FileRecordResponse>(url.toString(), formData, {
+			headers: {
+				...formData.getHeaders(),
+				Authorization: `Bearer ${jwt}`,
+			},
+			// A redirect needs the body a second time, so axios would keep the body in memory.
+			maxRedirects: 0,
+			signal: AbortSignal.any(signals),
+		});
+		const response = await lastValueFrom(observable);
+
+		return response.data;
+	}
+
+	public async uploadFromUrl(
+		jwt: string,
+		storageLocationId: string,
+		storageLocation: StorageLocation,
+		parentId: string,
+		parentType: FileRecordParentType,
+		fileUrlParams: FileUrlParams,
+		timeoutMs?: number
+	): Promise<FileRecordResponse> {
+		const response = await this.fileApi.uploadFromUrl(
+			storageLocationId,
+			storageLocation,
+			parentId,
+			parentType,
+			fileUrlParams,
+			{ ...AdapterUtils.createAxiosConfigForJwt(jwt), timeout: timeoutMs }
+		);
+
+		return response.data;
 	}
 
 	public async deleteFile(jwt: string, fileRecordId: string): Promise<void> {

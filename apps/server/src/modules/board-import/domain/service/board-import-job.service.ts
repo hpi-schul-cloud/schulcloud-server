@@ -27,6 +27,7 @@ export class BoardImportJobService {
 			target,
 			expiresAt,
 			attempts: 0,
+			checkpoints: [],
 		});
 
 		const savedJob = await this.boardImportJobRepo.save(job);

@@ -4,6 +4,8 @@
 
 Accepted (2026-11-17)
 
+A source can use an export file in place of the share link, see [0020](0020-export-file-as-the-input-of-a-source.md) (2026-11-30).
+
 ## Context
 
 The board import copies boards from TaskCards, Edumaps and Padlet into the SchulCloud. These tools have no official interface for this. The import can connect to the account of the user in the source tool. As an alternative, it can read what the source tool shows to a visitor of a shared board.

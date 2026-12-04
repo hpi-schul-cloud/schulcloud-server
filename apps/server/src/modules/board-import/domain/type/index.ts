@@ -1,4 +1,28 @@
+export { BoardImportFileTransferFailure } from './board-import-file-transfer-failure.enum';
+export { BoardImportNote, BoardImportNoteType } from './board-import-note';
 export { BoardImportJobLogReason } from './board-import-job-log-reason.enum';
 export { BoardImportJobStatus } from './board-import-job-status.enum';
+export { BoardImportCheckpoint, BoardImportOpenCard } from './board-import-checkpoint';
+export { BoardImportProgress } from './board-import-progress';
+export {
+	BOARD_PLAN_VERSION,
+	BoardPlan,
+	PlannedCard,
+	PlannedCardColor,
+	PlannedColumn,
+	PlannedElement,
+	PlannedElementType,
+	PlannedFileElement,
+} from './board-plan';
+export { BoardImportInput } from './board-import-input';
 export { BoardImportSource } from './board-import-source';
 export { BoardImportTarget, BoardImportTargetType } from './board-import-target';
+export {
+	IntermediateBackground,
+	IntermediateBoard,
+	IntermediateCard,
+	IntermediateElement,
+	IntermediateElementType,
+	IntermediateSection,
+	IntermediateSectionWidth,
+} from './intermediate-board';

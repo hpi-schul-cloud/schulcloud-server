@@ -12,4 +12,11 @@ export class BoardImportTaskcardsConfig {
 	@ArrayNotEmpty()
 	@IsString({ each: true })
 	public boardHosts: string[] = ['taskcards.de', '*.taskcards.de', 'taskcards.app', '*.taskcards.app'];
+
+	@ConfigProperty('BOARD_IMPORT_TASKCARDS_FILE_HOSTS')
+	@CommaSeparatedStringToArray()
+	@IsArray()
+	@ArrayNotEmpty()
+	@IsString({ each: true })
+	public fileHosts: string[] = ['taskcards.s3.hidrive.strato.com'];
 }

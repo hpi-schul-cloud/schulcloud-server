@@ -35,7 +35,12 @@ describe(BoardImportTaskcardsSourceService.name, () => {
 		it('should register itself as the source TaskCards', () => {
 			const result = registry.findByType(BOARD_IMPORT_TASKCARDS_SOURCE_TYPE);
 
-			expect(result).toEqual({ type: service.type, boardHosts: service.boardHosts, switchKey: service.switchKey });
+			expect(result).toEqual({
+				type: service.type,
+				boardHosts: service.boardHosts,
+				fileHosts: service.fileHosts,
+				switchKey: service.switchKey,
+			});
 		});
 
 		it('should have the switch key of TaskCards', () => {
@@ -44,6 +49,10 @@ describe(BoardImportTaskcardsSourceService.name, () => {
 
 		it('should have the board hosts of the config', () => {
 			expect(service.boardHosts).toEqual(config.boardHosts);
+		});
+
+		it('should have the file hosts of the config', () => {
+			expect(service.fileHosts).toEqual(config.fileHosts);
 		});
 	});
 });

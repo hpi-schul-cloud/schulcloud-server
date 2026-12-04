@@ -10,12 +10,25 @@ export { BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN, BoardImportPublicApiConfig } from
 export { BoardImportModule } from './board-import.module';
 export { BoardImportSourceReaderModule } from './board-import-source-reader.module';
 export {
+	BoardImportFileDefinition,
+	BoardImportFileRejectedLoggableException,
 	BoardImportJob,
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
+	BoardImportSource,
 	BoardImportSourceDefinition,
 	BoardImportSourceReader,
 	BoardImportSourceRegistryService,
+	IntermediateBackground,
+	IntermediateBoard,
+	IntermediateCard,
+	IntermediateElement,
+	IntermediateElementType,
+	IntermediateSection,
+	IntermediateSectionWidth,
 } from './domain';
-export { BoardImportSourceHttpClientService } from './domain/service/board-import-source-http-client.service';
+export {
+	BoardImportSourceHttpClientService,
+	BoardImportSourceResponse,
+} from './domain/service/board-import-source-http-client.service';
 export { BoardImportSourceReaderRegistryService } from './domain/service/board-import-source-reader-registry.service';

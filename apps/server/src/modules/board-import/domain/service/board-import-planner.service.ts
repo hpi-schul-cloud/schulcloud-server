@@ -1,0 +1,206 @@
+import { Injectable } from '@nestjs/common';
+import { sanitizeRichText } from '@shared/controller/transformer';
+import {
+	BOARD_PLAN_VERSION,
+	type BoardImportNote,
+	BoardImportNoteType,
+	type BoardPlan,
+	type IntermediateBoard,
+	type IntermediateCard,
+	type IntermediateElement,
+	IntermediateElementType,
+	type IntermediateSection,
+	type PlannedCard,
+	type PlannedCardColor,
+	type PlannedColumn,
+	type PlannedElement,
+	PlannedElementType,
+} from '../type';
+import { toCardColor } from './board-import-card-color';
+import { parseCssColor, type RgbColor } from './board-import-color';
+import { toSafeLinkUrl } from './board-import-link-url';
+import { convertBoardImportText } from './board-import-text-converter';
+
+// The limit of the board API for the title of a board.
+export const BOARD_TITLE_MAX_LENGTH = 100;
+export const BOARD_TITLE_FALLBACK = 'Import';
+
+const LINE_BREAKS = /\s*[\r\n]+\s*/g;
+
+interface NotePlace {
+	sectionTitle: string;
+	cardTitle: string;
+}
+
+// Converts the intermediate model to the board plan. See ADR 0015.
+@Injectable()
+export class BoardImportPlannerService {
+	public plan(board: IntermediateBoard): BoardPlan {
+		const notes: BoardImportNote[] = [];
+		const title = this.planBoardTitle(board.title, notes);
+		if (this.hasText(board.description)) {
+			notes.push({ type: BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT });
+		}
+		const columns = board.sections.map((section) => this.planColumn(section, notes));
+		const plan: BoardPlan = { version: BOARD_PLAN_VERSION, title, columns, notes };
+
+		return plan;
+	}
+
+	private planBoardTitle(sourceTitle: string, notes: BoardImportNote[]): string {
+		// The board API removes all HTML from the title before it checks the length, so the plain text is cut.
+		const title = this.toSingleLine(sanitizeRichText(sourceTitle));
+		// The board API counts a surrogate pair as one character.
+		const characters = Array.from(title);
+		const isTooLong = characters.length > BOARD_TITLE_MAX_LENGTH;
+		const shortTitle = isTooLong ? characters.slice(0, BOARD_TITLE_MAX_LENGTH).join('').trimEnd() : title;
+
+		// Decoded entities can form a tag again, which the board API removes. It rejects a title that is empty after that.
+		if (sanitizeRichText(shortTitle).trim() === '') {
+			if (this.hasText(sourceTitle)) {
+				notes.push({ type: BoardImportNoteType.BOARD_TITLE_REPLACED });
+			}
+
+			return BOARD_TITLE_FALLBACK;
+		}
+
+		if (isTooLong) {
+			notes.push({ type: BoardImportNoteType.BOARD_TITLE_SHORTENED });
+		}
+
+		return shortTitle;
+	}
+
+	private planColumn(section: IntermediateSection, notes: BoardImportNote[]): PlannedColumn {
+		const title = this.toSingleLine(section.title);
+		if (this.hasText(section.description)) {
+			notes.push({ type: BoardImportNoteType.SECTION_DESCRIPTION_LEFT_OUT, sectionTitle: title });
+		}
+		if (this.hasAccessRestriction(section)) {
+			notes.push({ type: BoardImportNoteType.ACCESS_RESTRICTION_LEFT_OUT, sectionTitle: title });
+		}
+		const cards = section.cards
+			.map((card) => this.planCard(card, title, section.color, notes))
+			.filter((card) => card.title !== '' || card.elements.length > 0);
+		const column: PlannedColumn = { title, cards };
+
+		return column;
+	}
+
+	private planCard(
+		card: IntermediateCard,
+		sectionTitle: string,
+		sectionColor: string | undefined,
+		notes: BoardImportNote[]
+	): PlannedCard {
+		const title = this.toSingleLine(card.title);
+		const place: NotePlace = { sectionTitle, cardTitle: title };
+		if (this.hasText(card.label)) {
+			notes.push({ type: BoardImportNoteType.CARD_LABEL_LEFT_OUT, ...place });
+		}
+		if (this.hasAccessRestriction(card) || card.contentHidden === true || card.passwordProtected === true) {
+			notes.push({ type: BoardImportNoteType.ACCESS_RESTRICTION_LEFT_OUT, ...place });
+		}
+		const elements = card.elements.flatMap((element) => this.planElement(element, place, notes));
+		const plannedCard: PlannedCard = { title, elements };
+		const color = this.planCardColor(card.color, sectionColor);
+		if (color !== undefined) {
+			plannedCard.color = color;
+		}
+
+		return plannedCard;
+	}
+
+	// A column of the board has no colour. Thus a card without a colour of its own gets the colour of its section.
+	// The colour of a card does not show the colour of the section through it: a source draws the card on the
+	// background of the board.
+	private planCardColor(cardColor: string | undefined, sectionColor: string | undefined): PlannedCardColor | undefined {
+		const ownColor = this.toVisibleColor(cardColor);
+		const visibleColor = ownColor ?? this.toVisibleColor(sectionColor);
+		const plannedColor = visibleColor === undefined ? undefined : toCardColor(visibleColor);
+
+		return plannedColor;
+	}
+
+	// Gives undefined for a missing colour, an unreadable colour and a colour that is fully transparent.
+	private toVisibleColor(sourceColor: string | undefined): RgbColor | undefined {
+		const color = sourceColor === undefined ? undefined : parseCssColor(sourceColor);
+		const visibleColor = color === undefined || color.alpha === 0 ? undefined : color;
+
+		return visibleColor;
+	}
+
+	private planElement(element: IntermediateElement, place: NotePlace, notes: BoardImportNote[]): PlannedElement[] {
+		if (element.type === IntermediateElementType.TEXT) {
+			return this.planText(element.html, notes);
+		}
+
+		if (element.type === IntermediateElementType.VIDEO_CONFERENCE) {
+			// The board API removes HTML from the title of a card, but not from the title of a video conference element.
+			const title = sanitizeRichText(place.cardTitle);
+
+			return [{ type: PlannedElementType.VIDEO_CONFERENCE, title }];
+		}
+
+		if (element.type === IntermediateElementType.FILE && element.url !== undefined) {
+			const { url, mimeType, sizeInBytes } = element;
+			const name = this.toSingleLine(element.name);
+			const file: PlannedElement = {
+				type: PlannedElementType.FILE,
+				url,
+				name,
+				...(mimeType !== undefined && { mimeType }),
+				...(sizeInBytes !== undefined && { sizeInBytes }),
+			};
+
+			return [file];
+		}
+
+		// The switch of the instance for the link element is not checked. The client shows no link element when it is off.
+		const url = element.type === IntermediateElementType.LINK ? toSafeLinkUrl(element.url) : undefined;
+		if (url !== undefined) {
+			return [{ type: PlannedElementType.LINK, url }];
+		}
+
+		const note: BoardImportNote = { type: BoardImportNoteType.ELEMENT_LEFT_OUT, ...place, elementType: element.type };
+		if (element.type === IntermediateElementType.NOT_SUPPORTED) {
+			note.elementKind = element.kind;
+		}
+		notes.push(note);
+
+		return [];
+	}
+
+	private planText(sourceHtml: string, notes: BoardImportNote[]): PlannedElement[] {
+		const { html, hasLostFormatting } = convertBoardImportText(sourceHtml);
+		if (hasLostFormatting && !notes.some((note) => note.type === BoardImportNoteType.TEXT_FORMATTING_LOST)) {
+			notes.push({ type: BoardImportNoteType.TEXT_FORMATTING_LOST });
+		}
+		const elements: PlannedElement[] = html === '' ? [] : [{ type: PlannedElementType.TEXT, html }];
+
+		return elements;
+	}
+
+	// The board shows each column and card to all readers. A teacher must check the content that the source did not
+	// show to all readers before the board is published.
+	private hasAccessRestriction(sectionOrCard: IntermediateSection | IntermediateCard): boolean {
+		const hasAccessRestriction =
+			sectionOrCard.hidden === true ||
+			this.hasText(sectionOrCard.visibleFrom) ||
+			this.hasText(sectionOrCard.visibleUntil);
+
+		return hasAccessRestriction;
+	}
+
+	private hasText(text: string | undefined): boolean {
+		const hasText = text !== undefined && text.trim() !== '';
+
+		return hasText;
+	}
+
+	private toSingleLine(text: string): string {
+		const singleLine = text.replace(LINE_BREAKS, ' ').trim();
+
+		return singleLine;
+	}
+}

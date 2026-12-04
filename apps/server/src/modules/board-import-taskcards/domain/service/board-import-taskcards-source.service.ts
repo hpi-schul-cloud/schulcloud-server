@@ -14,11 +14,14 @@ export class BoardImportTaskcardsSourceService implements BoardImportSourceDefin
 
 	public readonly boardHosts: string[];
 
+	public readonly fileHosts: string[];
+
 	constructor(
 		@Inject(BOARD_IMPORT_TASKCARDS_CONFIG_TOKEN) config: BoardImportTaskcardsConfig,
 		boardImportSourceRegistryService: BoardImportSourceRegistryService
 	) {
 		this.boardHosts = config.boardHosts;
+		this.fileHosts = config.fileHosts;
 		boardImportSourceRegistryService.registerSource(this);
 	}
 }

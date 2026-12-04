@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { BoardImportLinkInvalidLoggableException, BoardImportSourceUnknownLoggableException } from '../error';
+import {
+	BoardImportFileTooLargeLoggableException,
+	BoardImportLinkInvalidLoggableException,
+	BoardImportSourceUnknownLoggableException,
+} from '../error';
 import { type BoardImportSource } from '../type';
 import { isHostName, SUBDOMAIN_PREFIX } from './board-import-host-name';
 import { BoardImportSourceRegistryService } from './board-import-source-registry.service';
@@ -25,14 +29,44 @@ export class BoardImportSourceService {
 		return source;
 	}
 
+	// The caller names the source, because a file has no host that identifies it.
+	public resolveFileSource(sourceType: string, content: string): BoardImportSource {
+		const importFile = this.boardImportSourceRegistryService.findByType(sourceType)?.importFile;
+		if (!importFile) {
+			throw new BoardImportSourceUnknownLoggableException();
+		}
+
+		if (Buffer.byteLength(content, 'utf8') > importFile.maxSizeInBytes) {
+			throw new BoardImportFileTooLargeLoggableException(sourceType, importFile.maxSizeInBytes);
+		}
+		importFile.check(content);
+
+		const source: BoardImportSource = { type: sourceType, content };
+
+		return source;
+	}
+
 	// Applies the same rules as resolveSource, for a URL that the worker gets from a source, for example a redirect.
 	public isLinkOfSource(link: string, sourceType: string): boolean {
-		const parsedLink = this.parseLink(link);
 		const boardHosts = this.boardImportSourceRegistryService.findByType(sourceType)?.boardHosts ?? [];
-		const isLinkOfSource =
-			parsedLink !== undefined && boardHosts.some((entry) => this.isHostInEntry(parsedLink.host, entry));
+		const isLinkOfSource = this.isLinkToHosts(link, boardHosts);
 
 		return isLinkOfSource;
+	}
+
+	// Applies the same rules to the URL of a file. The files of a source can be on other hosts than its boards.
+	public isFileLinkOfSource(link: string, sourceType: string): boolean {
+		const fileHosts = this.boardImportSourceRegistryService.findByType(sourceType)?.fileHosts ?? [];
+		const isFileLinkOfSource = this.isLinkToHosts(link, fileHosts);
+
+		return isFileLinkOfSource;
+	}
+
+	private isLinkToHosts(link: string, hosts: readonly string[]): boolean {
+		const parsedLink = this.parseLink(link);
+		const isLinkToHosts = parsedLink !== undefined && hosts.some((entry) => this.isHostInEntry(parsedLink.host, entry));
+
+		return isLinkToHosts;
 	}
 
 	public getSwitchKey(sourceType: string): string {

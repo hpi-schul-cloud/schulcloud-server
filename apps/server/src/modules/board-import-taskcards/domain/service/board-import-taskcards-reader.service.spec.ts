@@ -1,10 +1,12 @@
 import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import {
+	type BoardImportJob,
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
 	BoardImportSourceHttpClientService,
 	BoardImportSourceReaderRegistryService,
+	type IntermediateBoard,
 } from '@modules/board-import';
 import { boardImportJobFactory } from '@modules/board-import/testing';
 import { BOARD_IMPORT_TASKCARDS_SOURCE_TYPE } from '../../board-import-taskcards.constants';
@@ -17,6 +19,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 	let httpClient: DeepMocked<BoardImportSourceHttpClientService>;
 
 	const boardId = '793bed21-a8ac-4a26-910e-2c3305ac6c0d';
+	const boardTitle = 'Test Pinboard';
 	const token = '0599256f-0bd0-498b-b231-1899dd79a644';
 	const visitorId = '00000000-0000-4000-8000-000000000000';
 	const visitorBody = readTaskcardsFixture('create-visitor.json');
@@ -69,7 +72,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 	const setupJobWithoutToken = () => setupJob(`https://www.taskcards.de/#/board/${boardId}`);
 
 	const mockResponses = (...responses: { status: number; body: string }[]): void => {
-		responses.forEach((response) => httpClient.request.mockResolvedValueOnce(response));
+		responses.forEach((response) => httpClient.request.mockResolvedValueOnce({ ...response, url: graphqlUrl }));
 	};
 
 	const readBoardError = async (
@@ -78,6 +81,10 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 		const error: unknown = await service.readBoard(...args).catch((e: unknown) => e);
 
 		return error;
+	};
+
+	const expectBoardOfFixture = (board: IntermediateBoard, job: BoardImportJob): void => {
+		expect(board).toEqual(expect.objectContaining({ source: job.source, title: boardTitle }));
 	};
 
 	const expectNotReadable = (error: unknown): void => {
@@ -99,12 +106,12 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 				return { job, signal };
 			};
 
-			it('should return the raw answer of the board query', async () => {
+			it('should return the board as intermediate model', async () => {
 				const { job, signal } = setup();
 
 				const result = await service.readBoard(job, signal);
 
-				expect(result).toBe(boardBody);
+				expectBoardOfFixture(result, job);
 			});
 
 			it('should create a visitor, unlock the access and then read the board', async () => {
@@ -148,6 +155,15 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 				expect(body).toMatch(/board\(id: \$id\) \{ id /);
 				expect(body).not.toContain('comments');
 			});
+
+			it('should not ask for fields that the mapping does not read', async () => {
+				const { job, signal } = setup();
+
+				await service.readBoard(job, signal);
+
+				const { body } = httpClient.request.mock.calls[2][0];
+				expect(body).not.toMatch(/previewLink|chalkBoardPosition|timeLinePosition|created|modified/);
+			});
 		});
 
 		describe('when the link has no token', () => {
@@ -164,7 +180,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 
 				const result = await service.readBoard(job, signal);
 
-				expect(result).toBe(boardBody);
+				expectBoardOfFixture(result, job);
 				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
 			});
 		});
@@ -182,7 +198,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 
 				const result = await service.readBoard(job, signal);
 
-				expect(result).toBe(boardBody);
+				expectBoardOfFixture(result, job);
 			});
 		});
 
@@ -220,6 +236,27 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
+				expectNotReadable(error);
+				expect(httpClient.request).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the job has no link', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build({
+					source: { type: BOARD_IMPORT_TASKCARDS_SOURCE_TYPE, link: undefined, content: '{"formatversion":2}' },
+				});
+				const { signal } = new AbortController();
+
+				return { job, signal };
+			};
+
+			it('should reject the job without a request', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expect(job.source.link).toBeUndefined();
 				expectNotReadable(error);
 				expect(httpClient.request).not.toHaveBeenCalled();
 			});
@@ -285,7 +322,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 				await jest.advanceTimersByTimeAsync(retryDelaysInMs);
 				const result = await promise;
 
-				expect(result).toBe(boardBody);
+				expectBoardOfFixture(result, job);
 				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
 			});
 		});
@@ -362,24 +399,111 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 			});
 		});
 
-		describe('when the board query gives the board and an error of a nested field', () => {
+		describe('when the board query gives the board and an error of an attachment link', () => {
 			const setup = () => {
 				const { job, signal } = setupJobWithoutToken();
 				const body = JSON.stringify({
 					errors: [{ message: 'Link failed', path: ['board', 'cards', 0, 'attachments', 0, 'downloadLink'] }],
-					data: { board: { id: boardId, cards: [] } },
+					data: { board: { id: boardId, name: boardTitle, type: 0, cards: [] } },
 				});
 				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
 
-				return { job, signal, body };
+				return { job, signal };
 			};
 
-			it('should return the raw answer', async () => {
-				const { job, signal, body } = setup();
+			it('should return the board', async () => {
+				const { job, signal } = setup();
 
 				const result = await service.readBoard(job, signal);
 
-				expect(result).toBe(body);
+				expectBoardOfFixture(result, job);
+			});
+		});
+
+		describe.each([
+			['the lists', ['board', 'lists']],
+			['the board type', ['board', 'type']],
+			['a field of an attachment that is not a link', ['board', 'cards', 0, 'attachments', 0, 'filename']],
+		])('when the board query gives the board and an error of %s', (_, path) => {
+			const setup = () => {
+				const { job, signal } = setupJobWithoutToken();
+				const body = JSON.stringify({
+					errors: [{ message: 'Field failed', path }],
+					data: { board: { id: boardId, name: boardTitle, type: null, lists: null, cards: [] } },
+				});
+				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
+
+				return { job, signal };
+			};
+
+			it('should throw an error that permits a new attempt', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expectTemporaryError(error);
+			});
+		});
+
+		describe('when the board query gives the board and an error without a path', () => {
+			const setup = () => {
+				const { job, signal } = setupJobWithoutToken();
+				const body = JSON.stringify({
+					errors: [{ message: 'Internal error' }],
+					data: { board: { id: boardId, name: boardTitle, type: 0, cards: [] } },
+				});
+				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
+
+				return { job, signal };
+			};
+
+			it('should throw an error that permits a new attempt', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expectTemporaryError(error);
+			});
+		});
+
+		describe('when the board is not a pinboard', () => {
+			const setup = () => {
+				const { job, signal } = setupJobWithoutToken();
+				const body = JSON.stringify({ data: { board: { id: boardId, name: boardTitle, type: 1, cards: [] } } });
+				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
+
+				return { job, signal };
+			};
+
+			it('should reject the job with the reason that the board type is not supported', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expect(error).toBeInstanceOf(BoardImportJobRejectedError);
+				expect(error).toHaveProperty('reason', BoardImportJobLogReason.SOURCE_BOARD_TYPE_NOT_SUPPORTED);
+			});
+		});
+
+		describe('when the board is not a pinboard and the board query gives an error of another field', () => {
+			const setup = () => {
+				const { job, signal } = setupJobWithoutToken();
+				const body = JSON.stringify({
+					errors: [{ message: 'Field failed', path: ['board', 'lists'] }],
+					data: { board: { id: boardId, name: boardTitle, type: 1, lists: null, cards: [] } },
+				});
+				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
+
+				return { job, signal };
+			};
+
+			it('should reject the job with the reason that the board type is not supported', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expect(error).toBeInstanceOf(BoardImportJobRejectedError);
+				expect(error).toHaveProperty('reason', BoardImportJobLogReason.SOURCE_BOARD_TYPE_NOT_SUPPORTED);
 			});
 		});
 

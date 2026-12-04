@@ -10,13 +10,18 @@ import { BoardImportAmqpModule } from './board-import-amqp.module';
 import { BoardImportSourceReaderModule } from './board-import-source-reader.module';
 import {
 	BOARD_IMPORT_CONFIG_TOKEN,
+	BOARD_IMPORT_FILE_CONFIG_TOKEN,
 	BOARD_IMPORT_SERVER_API_CONFIG_TOKEN,
 	BoardImportConfig,
+	BoardImportFileConfig,
 	BoardImportServerApiConfig,
 } from './board-import.config';
 import { BOARD_IMPORT_JOB_REPO } from './domain';
+import { BoardImportLinkPreviewService } from './domain/service/board-import-link-preview.service';
 import { BoardImportJobProcessService } from './domain/service/board-import-job-process.service';
-import { BoardImportPlaceholderBoardService } from './domain/service/board-import-placeholder-board.service';
+import { BoardImportFileTransferService } from './domain/service/board-import-file-transfer.service';
+import { BoardImportExporterService } from './domain/service/board-import-exporter.service';
+import { BoardImportPlannerService } from './domain/service/board-import-planner.service';
 import { BoardImportRunnerService } from './domain/service/board-import-runner.service';
 import { BoardImportTokenService } from './domain/service/board-import-token.service';
 import { BoardImportJobMikroOrmRepo } from './repo/mikro-orm';
@@ -24,6 +29,7 @@ import { BoardImportJobMikroOrmRepo } from './repo/mikro-orm';
 @Module({
 	imports: [
 		ConfigurationModule.register(BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig),
+		ConfigurationModule.register(BOARD_IMPORT_FILE_CONFIG_TOKEN, BoardImportFileConfig),
 		BoardImportSourceReaderModule,
 		BoardImportAmqpModule,
 		LoggerModule,
@@ -40,7 +46,10 @@ import { BoardImportJobMikroOrmRepo } from './repo/mikro-orm';
 		BoardImportJobProcessService,
 		BoardImportRunnerService,
 		BoardImportTokenService,
-		BoardImportPlaceholderBoardService,
+		BoardImportPlannerService,
+		BoardImportExporterService,
+		BoardImportLinkPreviewService,
+		BoardImportFileTransferService,
 		BoardImportJobConsumer,
 	],
 })

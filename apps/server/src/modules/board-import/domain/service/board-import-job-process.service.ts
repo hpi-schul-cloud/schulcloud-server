@@ -5,7 +5,7 @@ import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../../board-import
 import { type BoardImportJob } from '../do';
 import { BoardImportJobRejectedError, BoardImportJobUnreadableError } from '../error';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
-import { BoardImportJobLogReason, BoardImportJobStatus } from '../type';
+import { BoardImportJobLogReason } from '../type';
 import { BoardImportRunnerService } from './board-import-runner.service';
 
 const MILLISECONDS_PER_MINUTE = 60 * 1000;
@@ -46,7 +46,7 @@ export class BoardImportJobProcessService {
 			return;
 		}
 
-		if (!this.hasAttemptsLeft(job)) {
+		if (!job.hasAttemptsLeft(this.config.jobMaxAttempts)) {
 			await this.fail(job, BoardImportJobLogReason.MAX_ATTEMPTS);
 
 			return;
@@ -85,7 +85,7 @@ export class BoardImportJobProcessService {
 
 				return;
 			}
-			if (this.hasAttemptsLeft(job)) {
+			if (job.hasAttemptsLeft(this.config.jobMaxAttempts)) {
 				throw error;
 			}
 			await this.fail(job, BoardImportJobLogReason.MAX_ATTEMPTS);
@@ -99,7 +99,7 @@ export class BoardImportJobProcessService {
 			return;
 		}
 
-		const isClosed = await this.boardImportJobRepo.closeAttempt(job.id, job.attempts, BoardImportJobStatus.FINISHED);
+		const isClosed = await this.boardImportJobRepo.finishAttempt(job.id, job.attempts);
 		if (!isClosed) {
 			this.logSkippedOutdatedAttempt(job);
 
@@ -118,12 +118,6 @@ export class BoardImportJobProcessService {
 
 	private logSkippedClosedJob(jobId: EntityId): void {
 		this.logger.warning('Board import job skipped', { jobId, reason: BoardImportJobLogReason.JOB_CLOSED });
-	}
-
-	private hasAttemptsLeft(job: BoardImportJob): boolean {
-		const hasAttemptsLeft = job.attempts < this.config.jobMaxAttempts;
-
-		return hasAttemptsLeft;
 	}
 
 	private getRemainingTimeInMs(job: BoardImportJob, now: Date): number {
@@ -163,7 +157,7 @@ export class BoardImportJobProcessService {
 	}
 
 	private async fail(job: BoardImportJob, reason: BoardImportJobLogReason): Promise<void> {
-		const isClosed = await this.boardImportJobRepo.closeAttempt(job.id, job.attempts, BoardImportJobStatus.FAILED);
+		const isClosed = await this.boardImportJobRepo.failAttempt(job.id, job.attempts, reason);
 		if (!isClosed) {
 			this.logSkippedOutdatedAttempt(job);
 
