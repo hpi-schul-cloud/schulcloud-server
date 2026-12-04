@@ -2,7 +2,6 @@ import {
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
 	type BoardImportSource,
-	IntermediateBoardView,
 	type IntermediateElement,
 	IntermediateElementType,
 	type IntermediateSection,
@@ -506,7 +505,7 @@ describe('mapTaskcardsBoard', () => {
 			expect(result.sections).toEqual(expectedSections);
 		});
 
-		it('should return the map view, the title and the description of the board', () => {
+		it('should return the title and the description of the board', () => {
 			const { board } = setup();
 
 			const result = mapTaskcardsBoard(board, source);
@@ -517,7 +516,6 @@ describe('mapTaskcardsBoard', () => {
 					source,
 					title: board.name,
 					description: board.description,
-					view: IntermediateBoardView.MAP,
 				})
 			);
 		});
@@ -614,13 +612,12 @@ describe('mapTaskcardsBoard', () => {
 			return { board, expectedCardTitles };
 		};
 
-		it('should return the board without the map view and the card without coordinates', () => {
+		it('should return the card without coordinates', () => {
 			const { board, expectedCardTitles } = setup();
 
 			const result = mapTaskcardsBoard(board, source);
 
 			const cards = result.sections.flatMap((section) => section.cards);
-			expect(result.view).toBeUndefined();
 			expect(cards.map((card) => card.title)).toEqual(expectedCardTitles);
 			expect(cards[0].coordinates).toBeUndefined();
 		});

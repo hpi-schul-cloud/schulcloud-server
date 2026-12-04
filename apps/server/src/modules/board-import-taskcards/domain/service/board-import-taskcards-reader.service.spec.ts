@@ -7,7 +7,6 @@ import {
 	BoardImportSourceHttpClientService,
 	BoardImportSourceReaderRegistryService,
 	type IntermediateBoard,
-	IntermediateBoardView,
 } from '@modules/board-import';
 import { boardImportJobFactory } from '@modules/board-import/testing';
 import { BOARD_IMPORT_TASKCARDS_SOURCE_TYPE } from '../../board-import-taskcards.constants';
@@ -486,12 +485,11 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 				return { job, signal, expectedCardTitles };
 			};
 
-			it('should return the board with the map view and one section with the cards from west to east', async () => {
+			it('should return the board with one section with the cards from west to east', async () => {
 				const { job, signal, expectedCardTitles } = setup();
 
 				const result = await service.readBoard(job, signal);
 
-				expect(result.view).toBe(IntermediateBoardView.MAP);
 				expect(result.sections.map((section) => section.cards.map((card) => card.title))).toEqual([expectedCardTitles]);
 			});
 		});

@@ -21,7 +21,6 @@ export {
 	BoardImportSourceRegistryService,
 	IntermediateBackground,
 	IntermediateBoard,
-	IntermediateBoardView,
 	IntermediateCard,
 	IntermediateCoordinates,
 	IntermediateElement,

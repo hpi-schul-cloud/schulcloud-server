@@ -6,7 +6,6 @@ import {
 	type BoardImportNote,
 	BoardImportNoteType,
 	type BoardPlan,
-	IntermediateBoardView,
 	type IntermediateCard,
 	type IntermediateElement,
 	IntermediateElementType,
@@ -926,11 +925,10 @@ describe(BoardImportPlannerService.name, () => {
 				return visibleText;
 			};
 
-			describe('when the source shows the board as a map', () => {
+			describe('when the coordinates are places on the world', () => {
 				const setup = () => {
 					const html = '<p>Text</p>';
 					const board = intermediateBoardFactory.build({
-						view: IntermediateBoardView.MAP,
 						sections: [
 							{
 								title: 'Map',
@@ -1005,7 +1003,7 @@ describe(BoardImportPlannerService.name, () => {
 				});
 			});
 
-			describe('when the source does not show the board as a map', () => {
+			describe('when a coordinate rounds to zero', () => {
 				const setup = () => {
 					const board = intermediateBoardFactory.build({
 						sections: [
@@ -1020,13 +1018,12 @@ describe(BoardImportPlannerService.name, () => {
 					return { board, expectedVisibleText };
 				};
 
-				it('should plan the coordinates and write no note', () => {
+				it('should plan the coordinate as 0', () => {
 					const { board, expectedVisibleText } = setup();
 
 					const result = service.plan(board);
 
 					expect(toVisibleText(result.columns[0].cards[0])).toBe(expectedVisibleText);
-					expect(result.notes).toEqual([]);
 				});
 			});
 
@@ -1061,6 +1058,14 @@ describe(BoardImportPlannerService.name, () => {
 					const result = service.plan(board);
 
 					expect(result.columns[0].cards).toEqual(expectedCards);
+				});
+
+				it('should write no note', () => {
+					const { board } = setup();
+
+					const result = service.plan(board);
+
+					expect(result.notes).toEqual([]);
 				});
 			});
 		});

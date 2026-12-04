@@ -3,7 +3,6 @@ import {
 	BoardImportJobRejectedError,
 	type BoardImportSource,
 	type IntermediateBoard,
-	IntermediateBoardView,
 	type IntermediateCard,
 	type IntermediateCoordinates,
 	type IntermediateElement,
@@ -202,9 +201,6 @@ export const mapTaskcardsBoard = (board: JsonObject, source: BoardImportSource):
 		description: toText(board.description),
 		sections: isWorldMap ? [mapWorldMapSection(board)] : mapSections(board),
 	};
-	if (isWorldMap) {
-		intermediateBoard.view = IntermediateBoardView.MAP;
-	}
 
 	return intermediateBoard;
 };
