@@ -30,7 +30,6 @@ describe(BoardImportPadletReaderService.name, () => {
 	const shelfTitle = 'My supercalifragilisticexpialidocious padlet';
 	const shelfSectionTitles = ['Bilders', 'Keine Bilders', 'Leer'];
 	const shelfCardTitles = [['Falleros', 'Mjamjam'], ['FWU'], []];
-	const shelfFont = 'Alps';
 
 	beforeAll(async () => {
 		module = await Test.createTestingModule({
@@ -152,14 +151,13 @@ describe(BoardImportPadletReaderService.name, () => {
 				expect(result.sections.map((section) => section.title)).toEqual(shelfSectionTitles);
 			});
 
-			it('should return the cards of the posts and the font of the Padlet', async () => {
+			it('should return the cards of the posts', async () => {
 				const { job, signal } = setup();
 
 				const result = await service.readBoard(job, signal);
 
 				const cardTitles = result.sections.map((section) => section.cards.map((card) => card.title));
 				expect(cardTitles).toEqual(shelfCardTitles);
-				expect(result.fontFamily).toEqual(shelfFont);
 			});
 
 			it('should read the page, the starting state, the posts and the sections', async () => {

@@ -1,7 +1,12 @@
 import { type BoardImportSource, type IntermediateCard, IntermediateElementType } from '@modules/board-import';
 import { BOARD_IMPORT_PADLET_SOURCE_TYPE } from '../../board-import-padlet.constants';
 import { readPadletFixture } from '../../testing';
-import { hasPadletSections, mapPadletBoard, type PadletBoardData } from './board-import-padlet-board';
+import {
+	hasPadletSections,
+	mapPadletBoard,
+	PADLET_NOT_SUPPORTED_KIND_CUSTOM_FIELD,
+	type PadletBoardData,
+} from './board-import-padlet-board';
 import { isJsonObject, type JsonObject, toJsonObjects } from './padlet-json';
 
 describe('mapPadletBoard', () => {
@@ -17,10 +22,9 @@ describe('mapPadletBoard', () => {
 	};
 
 	const readData = (board: string): PadletBoardData => {
-		const { wall, constants } = readJson(`starting-state-${board}.json`);
+		const { wall } = readJson(`starting-state-${board}.json`);
 		const data: PadletBoardData = {
 			wall: isJsonObject(wall) ? wall : {},
-			fonts: toJsonObjects(isJsonObject(constants) ? constants.allFonts : undefined),
 			sections: toJsonObjects(readJson(`sections-${board}.json`).data),
 			posts: toJsonObjects(readJson(`posts-${board}.json`).data),
 		};
@@ -37,7 +41,7 @@ describe('mapPadletBoard', () => {
 	};
 
 	const buildData = (wall: JsonObject, sections: JsonObject[] = [], posts: JsonObject[] = []): PadletBoardData => {
-		return { wall, fonts: [], sections, posts };
+		return { wall, sections, posts };
 	};
 
 	const wallWithoutSections = { title: 'Board', description: '', viz: 'grid' };
@@ -65,7 +69,6 @@ describe('mapPadletBoard', () => {
 					imageUrl:
 						'https://elvis.padletcdn.com/1/atat/e_in-u_1773398369/appbR1Qbe0DGnDKkS/tblhZFRy95OZHncLj/recX37Mn8SxqQASZ7/fldJu5JvkUBo8MUFA',
 				},
-				fontFamily: 'Alps',
 				sections: [
 					{
 						title: 'Bilders',
@@ -116,6 +119,7 @@ describe('mapPadletBoard', () => {
 							colorFilled: true,
 							elements: [
 								{ type: IntermediateElementType.TEXT, html: '<p>This is just some basic text with beer 🍻</p>' },
+								{ type: IntermediateElementType.NOT_SUPPORTED, kind: PADLET_NOT_SUPPORTED_KIND_CUSTOM_FIELD },
 							],
 						},
 					],
@@ -185,6 +189,48 @@ describe('mapPadletBoard', () => {
 			const result = mapPadletBoard(data, source);
 
 			expect(titlesOfCards(result.sections[0].cards)).toEqual(titles);
+		});
+	});
+
+	describe('when posts are pinned', () => {
+		const setup = () => {
+			const data = buildData(
+				wallWithoutSections,
+				[],
+				[
+					buildPost({ subject: 'not pinned', sort_index: 30, pinned_at: null }),
+					buildPost({ subject: 'second pinned', sort_index: 10, pinned_at: '2026-12-01T10:00:00Z' }),
+					buildPost({ subject: 'first pinned', sort_index: 20, pinned_at: '2026-12-02T10:00:00Z' }),
+				]
+			);
+			const titles = ['first pinned', 'second pinned', 'not pinned'];
+
+			return { data, titles };
+		};
+
+		it('should put the pinned posts first, each group by the falling sort index', () => {
+			const { data, titles } = setup();
+
+			const result = mapPadletBoard(data, source);
+
+			expect(titlesOfCards(result.sections[0].cards)).toEqual(titles);
+		});
+	});
+
+	describe('when a post has empty custom fields', () => {
+		const setup = () => {
+			const data = buildData(wallWithoutSections, [], [buildPost({ subject: 'post', custom_properties: {} })]);
+			const expectedCard: IntermediateCard = { title: 'post', elements: [] };
+
+			return { data, expectedCard };
+		};
+
+		it('should map no element for the custom fields', () => {
+			const { data, expectedCard } = setup();
+
+			const result = mapPadletBoard(data, source);
+
+			expect(result.sections[0].cards).toEqual([expectedCard]);
 		});
 	});
 
@@ -306,9 +352,9 @@ describe('mapPadletBoard', () => {
 		});
 	});
 
-	describe('when the Padlet has no background and a font that the data do not name', () => {
+	describe('when the Padlet has no background and a font', () => {
 		const setup = () => {
-			const data = buildData({ ...wallWithoutSections, background: null, font_id: 7 });
+			const data = buildData({ ...wallWithoutSections, background: null, font_id: 1 });
 
 			return { data };
 		};

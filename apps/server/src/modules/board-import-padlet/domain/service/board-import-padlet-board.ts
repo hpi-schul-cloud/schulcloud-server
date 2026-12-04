@@ -11,14 +11,14 @@ import { isJsonObject, type JsonObject } from './padlet-json';
 
 export interface PadletBoardData {
 	wall: JsonObject;
-	// The fonts that a Padlet can have. The Padlet names its font with the id of one of them.
-	fonts: JsonObject[];
 	// Empty for a Padlet that does not show sections.
 	sections: JsonObject[];
 	posts: JsonObject[];
 }
 
 const GROUP_BY_SECTION = 'section';
+
+export const PADLET_NOT_SUPPORTED_KIND_CUSTOM_FIELD = 'custom-field';
 
 const toText = (value: unknown): string => (typeof value === 'string' ? value : '');
 
@@ -47,10 +47,21 @@ export const hasPadletSections = (wall: JsonObject): boolean => {
 	return hasSections;
 };
 
+const hasCustomFields = (post: JsonObject): boolean => {
+	const hasFields = isJsonObject(post.custom_properties) && Object.keys(post.custom_properties).length > 0;
+
+	return hasFields;
+};
+
 const mapElements = (post: JsonObject): IntermediateElement[] => {
 	const body = toText(post.body);
-	const elements: IntermediateElement[] =
-		body.trim() === '' ? [] : [{ type: IntermediateElementType.TEXT, html: body }];
+	const elements: IntermediateElement[] = [];
+	if (body.trim() !== '') {
+		elements.push({ type: IntermediateElementType.TEXT, html: body });
+	}
+	if (hasCustomFields(post)) {
+		elements.push({ type: IntermediateElementType.NOT_SUPPORTED, kind: PADLET_NOT_SUPPORTED_KIND_CUSTOM_FIELD });
+	}
 
 	return elements;
 };
@@ -69,9 +80,14 @@ const mapCard = (post: JsonObject): IntermediateCard => {
 	return card;
 };
 
-// The first post of a Padlet has the highest sort index.
+const isPinned = (post: JsonObject): boolean => post.pinned_at !== null && post.pinned_at !== undefined;
+
+// Padlet shows the pinned posts first. The import uses the manual order of Padlet, where the first post has the
+// highest sort index, also when the Padlet sorts its posts in another way.
 const sortPosts = (posts: JsonObject[]): JsonObject[] => {
-	const sortedPosts = posts.map(toAttributes).sort((a, b) => toSortIndex(b.sort_index) - toSortIndex(a.sort_index));
+	const sortedPosts = posts
+		.map(toAttributes)
+		.sort((a, b) => Number(isPinned(b)) - Number(isPinned(a)) || toSortIndex(b.sort_index) - toSortIndex(a.sort_index));
 
 	return sortedPosts;
 };
@@ -113,18 +129,10 @@ const mapBackground = (wall: JsonObject): IntermediateBackground | undefined => 
 	return background;
 };
 
-const mapFont = (wall: JsonObject, fonts: JsonObject[]): string | undefined => {
-	const fontId = toId(wall.font_id);
-	const font = fontId === undefined ? undefined : fonts.find((item) => toId(item.id) === fontId);
-	const fontName = toOptionalText(font?.full_name);
-
-	return fontName;
-};
-
 // ADR 0015 says what a source maps. A Padlet that does not show sections becomes one section without a title. The
 // view of the Padlet makes no difference.
 export const mapPadletBoard = (data: PadletBoardData, source: BoardImportSource): IntermediateBoard => {
-	const { wall, fonts, sections } = data;
+	const { wall, sections } = data;
 
 	const posts = sortPosts(data.posts);
 	const mappedSections: IntermediateSection[] =
@@ -137,7 +145,6 @@ export const mapPadletBoard = (data: PadletBoardData, source: BoardImportSource)
 		title: toText(wall.title),
 		description: toText(wall.description),
 		background: mapBackground(wall),
-		fontFamily: mapFont(wall, fonts),
 		sections: mappedSections,
 	};
 
