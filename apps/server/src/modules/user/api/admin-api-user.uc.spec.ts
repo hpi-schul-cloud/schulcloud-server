@@ -140,5 +140,24 @@ describe('admin api user uc', () => {
 			expect(roleService.findByNames).not.toHaveBeenCalled();
 			expect(userService.save).not.toHaveBeenCalled();
 		});
+
+		it('rejects role updates when one or more requested roles do not exist', async () => {
+			userService.findById.mockClear();
+			userService.save.mockClear();
+			roleService.findByNames.mockClear();
+			const actingUser = userDoFactory.buildWithId({
+				roles: [new RoleReference({ id: 'superhero-role-id', name: RoleName.SUPERHERO })],
+			});
+			if (!actingUser.id) throw new Error('Test user requires an id.');
+			userService.findById.mockResolvedValueOnce(actingUser);
+			roleService.findByNames.mockResolvedValueOnce([]);
+
+			await expect(
+				uc.updateUserRoles('target-user-id', actingUser.id, [RoleName.TEACHER])
+			).rejects.toThrow('One or more requested roles do not exist.');
+
+			expect(userService.findById).toHaveBeenCalledTimes(1);
+			expect(userService.save).not.toHaveBeenCalled();
+		});
 	});
 });
