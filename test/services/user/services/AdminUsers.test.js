@@ -150,6 +150,50 @@ describe('AdminUsersService', () => {
 		expect(result.roles[0].name).to.equal('student');
 	});
 
+	it('ignores indexed role changes in the student admin patch route', async () => {
+		const { _id: schoolId } = await testObjects.createTestSchool();
+		const targetUser = await testObjects.createTestUser({ roles: ['student'], schoolId });
+		const actingUser = await testObjects.createTestUser({ roles: ['administrator'], schoolId });
+		const params = await testObjects.generateRequestParamsFromUser(actingUser);
+		const administratorRole = (await app.service('/roles').find({ query: { name: 'administrator' } })).data[0];
+
+		await adminStudentsService.patch(
+			targetUser._id,
+			{ 'roles.0': administratorRole._id, createAccount: false },
+			params
+		);
+		await adminStudentsService.patch(
+			targetUser._id,
+			{ $set: { 'roles.0': administratorRole._id }, createAccount: false },
+			params
+		);
+
+		const result = await app.service('users').get(targetUser._id, { query: { $populate: 'roles' } });
+		expect(result.roles[0].name).to.equal('student');
+	});
+
+	it('ignores indexed role changes in the teacher admin patch route', async () => {
+		const { _id: schoolId } = await testObjects.createTestSchool();
+		const targetUser = await testObjects.createTestUser({ roles: ['teacher'], schoolId });
+		const actingUser = await testObjects.createTestUser({ roles: ['administrator'], schoolId });
+		const params = await testObjects.generateRequestParamsFromUser(actingUser);
+		const administratorRole = (await app.service('/roles').find({ query: { name: 'administrator' } })).data[0];
+
+		await adminTeachersService.patch(
+			targetUser._id,
+			{ 'roles.0': administratorRole._id, createAccount: false },
+			params
+		);
+		await adminTeachersService.patch(
+			targetUser._id,
+			{ $set: { 'roles.0': administratorRole._id }, createAccount: false },
+			params
+		);
+
+		const result = await app.service('users').get(targetUser._id, { query: { $populate: 'roles' } });
+		expect(result.roles[0].name).to.equal('teacher');
+	});
+
 	it('users with STUDENT_CREATE permission can access the CREATE method', async () => {
 		await testObjects.createTestRole({
 			name: 'studentCreatePerm',

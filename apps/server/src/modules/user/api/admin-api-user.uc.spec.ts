@@ -4,6 +4,8 @@ import { accountDoFactory } from '@modules/account/testing';
 import { RoleName, RoleService } from '@modules/role';
 import { roleFactory } from '@modules/role/testing';
 import { Test, type TestingModule } from '@nestjs/testing';
+import { ForbiddenException } from '@nestjs/common';
+import { RoleReference } from '@shared/domain/domainobject';
 import { UserService } from '../domain/service/user.service';
 import { userDoFactory } from '../testing';
 import { AdminApiUserUc } from './admin-api-user.uc';
@@ -103,6 +105,40 @@ describe('admin api user uc', () => {
 					username: email,
 				})
 			);
+		});
+	});
+
+	describe('updateUserRoles', () => {
+		it('allows a superhero to update user roles', async () => {
+			const actingUser = userDoFactory.buildWithId({
+				roles: [new RoleReference({ id: 'superhero-role-id', name: RoleName.SUPERHERO })],
+			});
+			const targetUser = userDoFactory.buildWithId({ roles: [] });
+			const teacherRole = { id: 'teacher-role-id', name: RoleName.TEACHER };
+			userService.findById.mockResolvedValueOnce(actingUser).mockResolvedValueOnce(targetUser);
+			roleService.findByNames.mockResolvedValue([teacherRole]);
+			if (!targetUser.id || !actingUser.id) throw new Error('Test users require ids.');
+
+			await uc.updateUserRoles(targetUser.id, actingUser.id, [RoleName.TEACHER]);
+
+			expect(targetUser.roles).toEqual([new RoleReference(teacherRole)]);
+			expect(userService.save).toHaveBeenCalledWith(targetUser);
+		});
+
+		it('rejects role updates from non-superheroes', async () => {
+			roleService.findByNames.mockClear();
+			userService.save.mockClear();
+			const actingUser = userDoFactory.buildWithId({
+				roles: [new RoleReference({ id: 'student-role-id', name: RoleName.STUDENT })],
+			});
+			if (!actingUser.id) throw new Error('Test user requires an id.');
+			userService.findById.mockResolvedValueOnce(actingUser);
+
+			await expect(uc.updateUserRoles('target-user-id', actingUser.id, [RoleName.ADMINISTRATOR])).rejects.toThrow(
+				ForbiddenException
+			);
+			expect(roleService.findByNames).not.toHaveBeenCalled();
+			expect(userService.save).not.toHaveBeenCalled();
 		});
 	});
 });
