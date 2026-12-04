@@ -22,7 +22,7 @@ const BOARD_QUERY =
 	'lists { id name position color } ' +
 	'cards { id title description link videoConference color enableContract ' +
 	'attachments { id filename length mimetype downloadLink } ' +
-	'kanbanPosition { listId position } } } }';
+	'kanbanPosition { listId position } worldMapPosition { lat lng } } } }';
 const VISITOR_HEADER = 'x-token';
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const BOARD_ERROR_CODE = 'BOARD_ERROR';

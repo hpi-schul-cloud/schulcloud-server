@@ -1,0 +1,73 @@
+{
+	"data": {
+		"board": {
+			"id": "f70b0503-5f27-4a44-8f63-bbff4ddb69a1",
+			"name": "Test map",
+			"description": "",
+			"type": 3,
+			"lists": [],
+			"cards": [
+				{
+					"id": "0ebe6380-d4e9-44e3-9742-c1f1085a125a",
+					"title": "Valencia",
+					"description": "Is a bit warm in summer",
+					"link": "",
+					"videoConference": "None",
+					"color": "#dd8c3c",
+					"enableContract": false,
+					"attachments": [],
+					"kanbanPosition": null,
+					"worldMapPosition": {
+						"lat": 39.4922,
+						"lng": -0.374313
+					}
+				},
+				{
+					"id": "37eaffef-83bb-438d-b909-c95a02e318e0",
+					"title": "Paris",
+					"description": "Has a rusty tower",
+					"link": "",
+					"videoConference": "None",
+					"color": "#ffffff",
+					"enableContract": false,
+					"attachments": [],
+					"kanbanPosition": null,
+					"worldMapPosition": {
+						"lat": 48.9541,
+						"lng": 2.25985
+					}
+				},
+				{
+					"id": "dc549259-a526-42ac-8f75-6da8042db547",
+					"title": "Bamberg",
+					"description": "🍻🍻🍻🍻🍻🍻",
+					"link": "https://www.schlenkerla.de/",
+					"videoConference": "None",
+					"color": "#ffffff",
+					"enableContract": false,
+					"attachments": [],
+					"kanbanPosition": null,
+					"worldMapPosition": {
+						"lat": 49.9011,
+						"lng": 10.8839
+					}
+				},
+				{
+					"id": "fcc3f0c1-baea-4424-b8e6-1f53f5fb2552",
+					"title": "München",
+					"description": "MW/FWU",
+					"link": "",
+					"videoConference": "None",
+					"color": "#ffffff",
+					"enableContract": false,
+					"attachments": [],
+					"kanbanPosition": null,
+					"worldMapPosition": {
+						"lat": 48.1423,
+						"lng": 11.5478
+					}
+				}
+			]
+		}
+	}
+}
