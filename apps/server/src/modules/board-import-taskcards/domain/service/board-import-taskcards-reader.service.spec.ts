@@ -182,7 +182,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 				const { body } = httpClient.request.mock.calls[2][0];
 				expect(body).toContain('timeLinePosition { position }');
 				expect(body).toContain('storyPosition { position }');
-				expect(body).toContain('chalkBoardPosition { top left width height connections { id fromId toId label } }');
+				expect(body).toContain('chalkBoardPosition { top left width height connections { fromId toId label } }');
 			});
 		});
 
@@ -514,7 +514,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 				const { job, signal } = setupJobWithoutToken();
 				const body = readTaskcardsFixture('board-timeline.json');
 				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
-				const expectedSectionTitles = [
+				const expectedCardTitles = [
 					'This is the first card',
 					'This the second',
 					"I'm the third!",
@@ -524,15 +524,15 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 					'',
 				];
 
-				return { job, signal, expectedSectionTitles };
+				return { job, signal, expectedCardTitles };
 			};
 
-			it('should return the board with one section for each card, in the order of the timeline', async () => {
-				const { job, signal, expectedSectionTitles } = setup();
+			it('should return the board with one section that has the cards in the order of the timeline', async () => {
+				const { job, signal, expectedCardTitles } = setup();
 
 				const result = await service.readBoard(job, signal);
 
-				expect(result.sections.map((section) => section.title)).toEqual(expectedSectionTitles);
+				expect(result.sections.map((section) => section.cards.map((card) => card.title))).toEqual([expectedCardTitles]);
 			});
 		});
 
