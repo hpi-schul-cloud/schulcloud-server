@@ -1,5 +1,10 @@
 import { type IntermediateElement, IntermediateElementType } from '@modules/board-import';
-import { EdumapsNotSupportedKind, mapEdumapsContent } from './edumaps-content';
+import {
+	EdumapsNotSupportedKind,
+	isEdumapsPlayerLink,
+	isEdumapsUploadLink,
+	mapEdumapsContent,
+} from './edumaps-content';
 
 describe(mapEdumapsContent.name, () => {
 	const text = (html: string): IntermediateElement => {
@@ -161,15 +166,17 @@ describe(mapEdumapsContent.name, () => {
 		});
 	});
 
-	describe('when a paragraph starts with the link of an uploaded video', () => {
+	describe('when a paragraph starts with the link of an uploaded video or audio file', () => {
 		it.each([
 			['https://www.edumaps.de/file/123.mp4/key \nScreencast.mp4', 'Screencast.mp4'],
 			['https://www.edumaps.de/file/123.WEBM/key', '123.WEBM'],
-			['https://www.edumaps.de/file/123.mov/key\nHoliday', 'Holiday.mov'],
-		])('should give a file element without an address for %j', (content, expectedName) => {
+			['https://www.edumaps.de/file/123.mp3/key \nBee.mp3', 'Bee.mp3'],
+		])('should give a file element with the link for %j', (content, expectedName) => {
+			const address = content.split(/\s/)[0];
+
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([file(expectedName)]);
+			expect(result).toEqual([file(expectedName, address)]);
 		});
 	});
 
@@ -394,5 +401,45 @@ describe(mapEdumapsContent.name, () => {
 				),
 			]);
 		});
+	});
+});
+
+describe('isEdumapsUploadLink', () => {
+	it.each([
+		'https://www.edumaps.de/file/123.mp4/key',
+		'https://www.edumaps.de/file/123.pdf/key',
+		'https://www.edumaps.de/file/123.png',
+	])('should be true for the link of an uploaded file: %s', (address) => {
+		expect(isEdumapsUploadLink(address)).toBe(true);
+	});
+
+	it.each([
+		'https://www.edumaps.de/u/1/123.mp4',
+		'https://www.edumaps.de/file/',
+		'https://playout.edumaps.de/mp3/sodix-1.mp3',
+		'https://other.example/file/123.mp4/key',
+		'not an address',
+	])('should be false for %s', (address) => {
+		expect(isEdumapsUploadLink(address)).toBe(false);
+	});
+});
+
+describe('isEdumapsPlayerLink', () => {
+	it.each([
+		'https://www.edumaps.de/file/123.mp4/key',
+		'https://www.edumaps.de/file/123.mp3/key',
+		'https://www.edumaps.de/file/123.unknown/key',
+	])('should be true for the link of an uploaded file that can give a player page: %s', (address) => {
+		expect(isEdumapsPlayerLink(address)).toBe(true);
+	});
+
+	it.each([
+		'https://www.edumaps.de/file/123.png/key',
+		'https://www.edumaps.de/file/123.JPG/key',
+		'https://www.edumaps.de/file/123.pdf/key',
+		'https://playout.edumaps.de/mp3/sodix-1.mp3',
+		'not an address',
+	])('should be false for %s', (address) => {
+		expect(isEdumapsPlayerLink(address)).toBe(false);
 	});
 });

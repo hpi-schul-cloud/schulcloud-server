@@ -1451,11 +1451,26 @@ describe('Board Import Worker (import as the user)', () => {
 				return Promise.resolve(card);
 			});
 			sourceHttpClient.requestFile.mockImplementation(() => Promise.resolve(Readable.from(['content'])));
+			const playerPages: Record<string, string> = {
+				'https://www.edumaps.de/file/5801504382325554623.mp4/o507fq7':
+					'<video controls><source src="/u/1/5801504382325554623.mp4" type="video/mp4"></video>',
+				'https://www.edumaps.de/file/12475503967514792322.mp3/507lshb':
+					'<audio controls><source src="/u/1/12475503967514792322.mp3" type="audio/mpeg"></audio>',
+				'https://www.edumaps.de/file/15611058630230047387.mp3/l0qjho5': '<p>No player</p>',
+			};
+			sourceHttpClient.requestFilePage.mockImplementation(({ url }) => {
+				const page = playerPages[url];
+				const answer =
+					page === undefined ? { status: 200, url } : { status: 200, url, body: `<html><body>${page}</body></html>` };
+
+				return Promise.resolve(answer);
+			});
+			const expectedPlayerLinks = Object.keys(playerPages);
 			const expectedBoardTitle = 'Testboard';
 			const expectedTarget = { parentId: entity.targetId.toHexString(), parentType: entity.targetType };
 			const expectedColumnTitles = ['💡 Basics', '🎬 More colors and files', '✍️ More things', 'Unsupported stuff'];
-			const expectedCardCount = 16;
-			const expectedElementCount = 18;
+			const expectedCardCount = 17;
+			const expectedElementCount = 24;
 			const expectedText = '<p>Comments, likes and evaluations</p>';
 			const expectedFormattedText = [
 				'<p><strong>Die </strong>3 <span style="color:#af1b1b">stärksten</span> Ideen <i>markieren</i> <u>😋</u> ',
@@ -1476,6 +1491,8 @@ describe('Board Import Worker (import as the user)', () => {
 				{ type: PlannedElementType.TEXT, html: '<p>Dann wieder Text</p>' },
 			];
 			const expectedFiles = [
+				{ url: 'https://www.edumaps.de/u/1/5801504382325554623.mp4', name: 'Screencast_From_2026-11-30_16-09-31.mp4' },
+				{ url: 'https://www.edumaps.de/u/1/12475503967514792322.mp3', name: 'Klackklack.mp3' },
 				{ url: 'https://www.edumaps.de/file/2034267836428846571.jpg/jdie5aw', name: '2034267836428846571.jpg' },
 				{ url: 'https://www.edumaps.de/file/1853094538484257625.pdf/onzck1o', name: '1853094538484257625.pdf' },
 				{
@@ -1487,6 +1504,10 @@ describe('Board Import Worker (import as the user)', () => {
 				{
 					url: 'https://playout.edumaps.de/odt/sodix-0001004518.odt',
 					name: 'Arbeitsblatt "OER 04 Was haben Staatsschulden mit mir zu tun?".odt',
+				},
+				{
+					url: 'https://playout.edumaps.de/mp3/de.siemensstiftung.101794.mp3',
+					name: 'Sound collage: Types of noise.mp3',
 				},
 			];
 			const expectedLeftOutElements = [
@@ -1512,6 +1533,7 @@ describe('Board Import Worker (import as the user)', () => {
 				expectedFormattedText,
 				expectedCardWithFile,
 				expectedFiles,
+				expectedPlayerLinks,
 				expectedLeftOutElements,
 				expectedCardColor,
 				expectedColumnColor,
@@ -1584,13 +1606,14 @@ describe('Board Import Worker (import as the user)', () => {
 			expect(finishedJob.plan?.columns[2].cards[0].elements).toEqual(expectedCardWithFile);
 		});
 
-		it('should request only the files from the source and send them to the file storage', async () => {
-			const { id, expectedFiles } = await setup();
+		it('should request the uploaded links except images and PDFs and the files from the source and send the files to the file storage', async () => {
+			const { id, expectedFiles, expectedPlayerLinks } = await setup();
 
 			await publishJob(amqpConnection, id);
 
 			await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
 			expect(sourceHttpClient.request).not.toHaveBeenCalled();
+			expect(sourceHttpClient.requestFilePage.mock.calls.map(([request]) => request.url)).toEqual(expectedPlayerLinks);
 			expect(sourceHttpClient.requestFile.mock.calls.map(([request]) => request.url)).toEqual(
 				expectedFiles.map((file) => file.url)
 			);
@@ -1609,7 +1632,7 @@ describe('Board Import Worker (import as the user)', () => {
 			expect(result).toEqual(expectedFiles.map(() => true));
 		});
 
-		it('should leave out the video, the team text and the widgets with an import note', async () => {
+		it('should leave out the file without a player, the team text and the widgets with an import note', async () => {
 			const { id, expectedLeftOutElements } = await setup();
 
 			await publishJob(amqpConnection, id);
