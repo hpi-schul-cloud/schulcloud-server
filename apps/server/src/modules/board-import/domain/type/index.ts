@@ -20,7 +20,9 @@ export { BoardImportTarget, BoardImportTargetType } from './board-import-target'
 export {
 	IntermediateBackground,
 	IntermediateBoard,
+	IntermediateBoardView,
 	IntermediateCard,
+	IntermediateCoordinates,
 	IntermediateElement,
 	IntermediateElementType,
 	IntermediateSection,

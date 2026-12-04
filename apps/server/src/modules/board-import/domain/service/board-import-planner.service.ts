@@ -6,7 +6,9 @@ import {
 	BoardImportNoteType,
 	type BoardPlan,
 	type IntermediateBoard,
+	IntermediateBoardView,
 	type IntermediateCard,
+	type IntermediateCoordinates,
 	type IntermediateElement,
 	IntermediateElementType,
 	type IntermediateSection,
@@ -27,6 +29,13 @@ export const BOARD_TITLE_FALLBACK = 'Import';
 
 const LINE_BREAKS = /\s*[\r\n]+\s*/g;
 
+const MAP_URL = 'https://www.openstreetmap.org/';
+const MAP_ZOOM = 16;
+const MAX_LATITUDE = 90;
+const MAX_LONGITUDE = 180;
+// About one metre.
+const COORDINATE_DECIMALS = 5;
+
 interface NotePlace {
 	sectionTitle: string;
 	cardTitle: string;
@@ -40,6 +49,9 @@ export class BoardImportPlannerService {
 		const title = this.planBoardTitle(board.title, notes);
 		if (this.hasText(board.description)) {
 			notes.push({ type: BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT });
+		}
+		if (board.view === IntermediateBoardView.MAP) {
+			notes.push({ type: BoardImportNoteType.MAP_VIEW_LEFT_OUT });
 		}
 		const columns = board.sections.map((section) => this.planColumn(section, notes));
 		const plan: BoardPlan = { version: BOARD_PLAN_VERSION, title, columns, notes };
@@ -101,7 +113,10 @@ export class BoardImportPlannerService {
 		if (this.hasAccessRestriction(card) || card.contentHidden === true || card.passwordProtected === true) {
 			notes.push({ type: BoardImportNoteType.ACCESS_RESTRICTION_LEFT_OUT, ...place });
 		}
-		const elements = card.elements.flatMap((element) => this.planElement(element, place, notes));
+		const elements = [
+			...this.planCoordinates(card.coordinates),
+			...card.elements.flatMap((element) => this.planElement(element, place, notes)),
+		];
 		const plannedCard: PlannedCard = { title, elements };
 		const color = this.planCardColor(card.color, sectionColor);
 		if (color !== undefined) {
@@ -169,6 +184,32 @@ export class BoardImportPlannerService {
 		notes.push(note);
 
 		return [];
+	}
+
+	// The board has no map. The text shows where the card was on the map of the source, as a link to that place on
+	// OpenStreetMap. It has no word, so it needs no translation.
+	private planCoordinates(coordinates: IntermediateCoordinates | undefined): PlannedElement[] {
+		if (
+			coordinates === undefined ||
+			!(Math.abs(coordinates.latitude) <= MAX_LATITUDE) ||
+			!(Math.abs(coordinates.longitude) <= MAX_LONGITUDE)
+		) {
+			return [];
+		}
+
+		const latitude = this.roundCoordinate(coordinates.latitude);
+		const longitude = this.roundCoordinate(coordinates.longitude);
+		const url = `${MAP_URL}?mlat=${latitude}&amp;mlon=${longitude}#map=${MAP_ZOOM}/${latitude}/${longitude}`;
+		const { html } = convertBoardImportText(`<p>📍 <a href="${url}">${latitude}, ${longitude}</a></p>`);
+
+		return [{ type: PlannedElementType.TEXT, html }];
+	}
+
+	// The text of the number has no exponent, and -0 becomes 0.
+	private roundCoordinate(value: number): string {
+		const rounded = String(Number(value.toFixed(COORDINATE_DECIMALS)));
+
+		return rounded;
 	}
 
 	private planText(sourceHtml: string, notes: BoardImportNote[]): PlannedElement[] {

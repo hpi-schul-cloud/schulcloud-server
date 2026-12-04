@@ -55,6 +55,12 @@ interface IntermediateVisibility {
 	titleHidden?: boolean;
 }
 
+// The place of a card on a map, in degrees.
+export interface IntermediateCoordinates {
+	latitude: number;
+	longitude: number;
+}
+
 export interface IntermediateCard extends IntermediateVisibility {
 	title: string;
 	// A short text that the source shows above the title.
@@ -67,6 +73,7 @@ export interface IntermediateCard extends IntermediateVisibility {
 	contentHidden?: boolean;
 	// The source shows the elements of the card only after the reader enters a password.
 	passwordProtected?: boolean;
+	coordinates?: IntermediateCoordinates;
 	elements: IntermediateElement[];
 }
 
@@ -89,6 +96,11 @@ export interface IntermediateBackground {
 	imageUrl?: string;
 }
 
+export enum IntermediateBoardView {
+	// The source shows the cards as pins on a map.
+	MAP = 'map',
+}
+
 // See ADR 0015. The order of the sections and cards is the order of the source.
 export interface IntermediateBoard {
 	version: 1;
@@ -99,5 +111,7 @@ export interface IntermediateBoard {
 	background?: IntermediateBackground;
 	// The font of the whole board, as a CSS font family.
 	fontFamily?: string;
+	// Missing when the source shows the board as sections with cards.
+	view?: IntermediateBoardView;
 	sections: IntermediateSection[];
 }
