@@ -29,6 +29,7 @@ describe(BoardImportPadletReaderService.name, () => {
 	const [pageBody, startingStateBody, postsBody, sectionsBody] = shelfBodies;
 	const shelfTitle = 'My supercalifragilisticexpialidocious padlet';
 	const shelfSectionTitles = ['Bilders', 'Keine Bilders', 'Leer'];
+	const shelfCardTitles = [['Falleros', 'Mjamjam'], ['FWU'], []];
 
 	beforeAll(async () => {
 		module = await Test.createTestingModule({
@@ -150,6 +151,15 @@ describe(BoardImportPadletReaderService.name, () => {
 				expect(result.sections.map((section) => section.title)).toEqual(shelfSectionTitles);
 			});
 
+			it('should return the cards of the posts', async () => {
+				const { job, signal } = setup();
+
+				const result = await service.readBoard(job, signal);
+
+				const cardTitles = result.sections.map((section) => section.cards.map((card) => card.title));
+				expect(cardTitles).toEqual(shelfCardTitles);
+			});
+
 			it('should read the page, the starting state, the posts and the sections', async () => {
 				const { job, signal, requestCount } = setup();
 
@@ -172,17 +182,19 @@ describe(BoardImportPadletReaderService.name, () => {
 					readPadletFixture('posts-grid.json')
 				);
 				const requestCount = 3;
-				const sections = [{ title: '', cards: [] }];
+				const sectionTitles = [''];
+				const cardTitles = ['Oopsie', 'FWU', 'Bum', 'Grünwald', 'Red post'];
 
-				return { job, signal, requestCount, sections };
+				return { job, signal, requestCount, sectionTitles, cardTitles };
 			};
 
 			it('should return the board with one section and not read the sections', async () => {
-				const { job, signal, requestCount, sections } = setup();
+				const { job, signal, requestCount, sectionTitles, cardTitles } = setup();
 
 				const result = await service.readBoard(job, signal);
 
-				expect(result.sections).toEqual(sections);
+				expect(result.sections.map((section) => section.title)).toEqual(sectionTitles);
+				expect(result.sections[0].cards.map((card) => card.title)).toEqual(cardTitles);
 				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
 			});
 		});
@@ -555,7 +567,9 @@ describe(BoardImportPadletReaderService.name, () => {
 			const setup = () => {
 				const { job, signal } = setupJob();
 				const id = 'wall 1';
-				const startingState = JSON.stringify({ wall: { id, wish_arrangement: { group_by: 'section' } } });
+				const startingState = JSON.stringify({
+					wall: { id, wish_arrangement: { group_by: 'section' } },
+				});
 				mockBodies(pageBody, startingState, postsBody, sectionsBody);
 				const url = 'https://padlet.com/api/10/wall_sections?wall_id=wall+1';
 
