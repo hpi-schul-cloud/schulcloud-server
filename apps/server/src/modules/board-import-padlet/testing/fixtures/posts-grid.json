@@ -9,14 +9,11 @@
 				"wall_id": 274318179,
 				"wall_section_id": 404879047,
 				"wall_section_hashid": "sec_d6AO26Jwk3YQ2ojL",
-				"author_id": 1000000001,
 				"headline": "Oopsie",
 				"subject": "Oopsie",
 				"body": "<p>Oh no!</p>",
 				"color": null,
 				"sort_index": -56243200,
-				"created_at": "2026-11-18T10:38:40.824Z",
-				"updated_at": "2026-11-18T10:38:40.824Z",
 				"published": true
 			}
 		},
@@ -29,14 +26,11 @@
 				"wall_id": 274318179,
 				"wall_section_id": 404879047,
 				"wall_section_hashid": "sec_d6AO26Jwk3YQ2ojL",
-				"author_id": 1000000001,
 				"headline": "FWU",
 				"subject": "FWU",
 				"body": "",
 				"color": null,
 				"sort_index": -80134144,
-				"created_at": "2026-11-18T10:39:04.156Z",
-				"updated_at": "2026-11-18T10:40:04.459Z",
 				"published": true
 			}
 		},
@@ -49,14 +43,11 @@
 				"wall_id": 274318179,
 				"wall_section_id": 404879047,
 				"wall_section_hashid": "sec_d6AO26Jwk3YQ2ojL",
-				"author_id": 1000000001,
 				"headline": "Bum",
 				"subject": "Bum",
 				"body": "",
 				"color": null,
 				"sort_index": -136168448,
-				"created_at": "2026-11-18T10:39:58.876Z",
-				"updated_at": "2026-11-18T10:39:58.876Z",
 				"published": true
 			}
 		},
@@ -69,14 +60,11 @@
 				"wall_id": 274318179,
 				"wall_section_id": 404879047,
 				"wall_section_hashid": "sec_d6AO26Jwk3YQ2ojL",
-				"author_id": 1000000001,
 				"headline": "Grünwald",
 				"subject": "Grünwald",
 				"body": "",
 				"color": null,
 				"sort_index": -174951424,
-				"created_at": "2026-11-18T10:40:36.750Z",
-				"updated_at": "2026-11-18T10:40:36.750Z",
 				"published": true
 			}
 		},
@@ -89,14 +77,11 @@
 				"wall_id": 274318179,
 				"wall_section_id": 404879047,
 				"wall_section_hashid": "sec_d6AO26Jwk3YQ2ojL",
-				"author_id": 1000000001,
 				"headline": "Red post",
 				"subject": "Red post",
 				"body": "<p>This is just some basic text with beer 🍻</p>",
 				"color": "red",
 				"sort_index": -1239785593856,
-				"created_at": "2026-12-02T10:56:34.019Z",
-				"updated_at": "2026-12-02T10:56:34.019Z",
 				"published": true
 			}
 		}

@@ -70,9 +70,6 @@ const mapCard = (post: JsonObject): IntermediateCard => {
 	const card: IntermediateCard = {
 		title: toText(post.subject),
 		color: toOptionalText(post.color),
-		authorId: toId(post.author_id),
-		createdAt: toOptionalText(post.created_at),
-		updatedAt: toOptionalText(post.updated_at),
 		elements: mapElements(post),
 	};
 

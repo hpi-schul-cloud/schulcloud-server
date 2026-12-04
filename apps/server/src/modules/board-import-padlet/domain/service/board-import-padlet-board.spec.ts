@@ -53,8 +53,8 @@ describe('mapPadletBoard', () => {
 		wish_arrangement: { group_by: 'section', default_section_id: 2 },
 	};
 
-	const buildCard = (title: string, createdAt: string, updatedAt = createdAt): IntermediateCard => {
-		return { title, authorId: '1000000001', createdAt, updatedAt, elements: [] };
+	const buildCard = (title: string): IntermediateCard => {
+		return { title, elements: [] };
 	};
 
 	const titlesOfCards = (cards: IntermediateCard[]): string[] => cards.map((card) => card.title);
@@ -75,12 +75,9 @@ describe('mapPadletBoard', () => {
 				sections: [
 					{
 						title: 'Bilders',
-						cards: [
-							buildCard('Falleros', '2026-11-18T10:42:55.594Z'),
-							buildCard('Mjamjam', '2026-11-18T10:43:56.314Z'),
-						],
+						cards: [buildCard('Falleros'), buildCard('Mjamjam')],
 					},
-					{ title: 'Keine Bilders', cards: [buildCard('FWU', '2026-11-18T10:44:19.977Z')] },
+					{ title: 'Keine Bilders', cards: [buildCard('FWU')] },
 					{ title: 'Leer', cards: [] },
 				],
 			};
@@ -113,14 +110,14 @@ describe('mapPadletBoard', () => {
 					title: '',
 					cards: [
 						{
-							...buildCard('Oopsie', '2026-11-18T10:38:40.824Z'),
+							...buildCard('Oopsie'),
 							elements: [{ type: IntermediateElementType.TEXT, html: '<p>Oh no!</p>' }],
 						},
-						buildCard('FWU', '2026-11-18T10:39:04.156Z', '2026-11-18T10:40:04.459Z'),
-						buildCard('Bum', '2026-11-18T10:39:58.876Z'),
-						buildCard('Grünwald', '2026-11-18T10:40:36.750Z'),
+						buildCard('FWU'),
+						buildCard('Bum'),
+						buildCard('Grünwald'),
 						{
-							...buildCard('Red post', '2026-12-02T10:56:34.019Z'),
+							...buildCard('Red post'),
 							color: 'red',
 							elements: [
 								{ type: IntermediateElementType.TEXT, html: '<p>This is just some basic text with beer 🍻</p>' },
@@ -277,7 +274,7 @@ describe('mapPadletBoard', () => {
 		});
 	});
 
-	describe('when a post has no title, no text, no colour, no author and no dates', () => {
+	describe('when a post has no title, no text and no colour', () => {
 		const setup = () => {
 			const data = buildData(wallWithoutSections, [], [buildPost({ subject: null, body: ' \n', color: null })]);
 			const expectedCard: IntermediateCard = { title: '', elements: [] };
