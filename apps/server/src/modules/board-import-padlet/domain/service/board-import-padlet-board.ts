@@ -7,7 +7,8 @@ import {
 	IntermediateElementType,
 	type IntermediateSection,
 } from '@modules/board-import';
-import { isJsonObject, type JsonObject } from './padlet-json';
+import { mapPadletAttachment } from './board-import-padlet-attachment';
+import { isJsonObject, type JsonObject, toOptionalText, toText } from './padlet-json';
 
 export interface PadletBoardData {
 	wall: JsonObject;
@@ -19,11 +20,6 @@ export interface PadletBoardData {
 const GROUP_BY_SECTION = 'section';
 
 export const PADLET_NOT_SUPPORTED_KIND_CUSTOM_FIELD = 'custom-field';
-
-const toText = (value: unknown): string => (typeof value === 'string' ? value : '');
-
-const toOptionalText = (value: unknown): string | undefined =>
-	typeof value === 'string' && value !== '' ? value : undefined;
 
 // The source gives an id as a number in one place and as a text in another.
 const toId = (value: unknown): string | undefined => {
@@ -53,11 +49,16 @@ const hasCustomFields = (post: JsonObject): boolean => {
 	return hasFields;
 };
 
+// A post has at most one attachment. Padlet shows it after the text.
 const mapElements = (post: JsonObject): IntermediateElement[] => {
 	const body = toText(post.body);
 	const elements: IntermediateElement[] = [];
 	if (body.trim() !== '') {
 		elements.push({ type: IntermediateElementType.TEXT, html: body });
+	}
+	const attachment = mapPadletAttachment(post);
+	if (attachment !== undefined) {
+		elements.push(attachment);
 	}
 	if (hasCustomFields(post)) {
 		elements.push({ type: IntermediateElementType.NOT_SUPPORTED, kind: PADLET_NOT_SUPPORTED_KIND_CUSTOM_FIELD });
