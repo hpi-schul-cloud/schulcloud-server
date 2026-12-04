@@ -12,6 +12,7 @@ import { BOARD_CONFIG_TOKEN, BoardConfig } from './board.config';
 import { BoardModule } from './board.module';
 import { BoardCollaborationGateway } from './gateway/board-collaboration.gateway';
 import { MetricsService } from './metrics/metrics.service';
+import { BoardCollaborationTicketModule } from './ticket';
 import { BoardUc, CardUc, ColumnUc, ElementUc } from './uc';
 
 @Module({
@@ -26,6 +27,7 @@ import { BoardUc, CardUc, ColumnUc, ElementUc } from './uc';
 		RoomMembershipModule,
 		RoomModule,
 		BoardContextApiHelperModule,
+		BoardCollaborationTicketModule,
 	],
 	providers: [BoardCollaborationGateway, CardUc, ColumnUc, ElementUc, BoardUc, MetricsService],
 	exports: [],

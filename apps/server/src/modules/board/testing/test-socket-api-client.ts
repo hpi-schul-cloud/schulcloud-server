@@ -13,7 +13,8 @@ export function waitForEvent(socket: Socket, eventName: string): Promise<unknown
 export async function getSocketApiClient(
 	app: INestApplication,
 	authValue?: string,
-	origin?: string | null
+	origin?: string | null,
+	auth?: Record<string, unknown>
 ): Promise<Socket> {
 	const url = await app.getUrl();
 	const boardConfig = app.get<BoardConfig>(BOARD_CONFIG_TOKEN);
@@ -31,6 +32,7 @@ export async function getSocketApiClient(
 		path: '/board-collaboration',
 		transports: ['websocket', 'polling'],
 		extraHeaders,
+		auth,
 	});
 
 	ioClient.connect();
