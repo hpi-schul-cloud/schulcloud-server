@@ -1,6 +1,4 @@
 import {
-	BoardImportJobLogReason,
-	BoardImportJobRejectedError,
 	type BoardImportSource,
 	type IntermediateBackground,
 	type IntermediateBoard,
@@ -20,8 +18,6 @@ export interface PadletBoardData {
 	posts: JsonObject[];
 }
 
-// Padlet names the wall "grid" and the columns "shelf".
-const SUPPORTED_VIEWS: unknown[] = ['grid', 'shelf'];
 const GROUP_BY_SECTION = 'section';
 
 const toText = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -49,12 +45,6 @@ export const hasPadletSections = (wall: JsonObject): boolean => {
 	const hasSections = toArrangement(wall).group_by === GROUP_BY_SECTION;
 
 	return hasSections;
-};
-
-export const checkPadletView = (wall: JsonObject): void => {
-	if (!SUPPORTED_VIEWS.includes(wall.viz)) {
-		throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_BOARD_TYPE_NOT_SUPPORTED);
-	}
 };
 
 const mapElements = (post: JsonObject): IntermediateElement[] => {
@@ -128,11 +118,10 @@ const mapFont = (wall: JsonObject, fonts: JsonObject[]): string | undefined => {
 	return fontName;
 };
 
-// Rejects with BoardImportJobRejectedError when the Padlet has a view that the import does not support. ADR 0015
-// says what a source maps. A Padlet that does not show sections becomes one section without a title.
+// ADR 0015 says what a source maps. A Padlet that does not show sections becomes one section without a title. The
+// view of the Padlet makes no difference.
 export const mapPadletBoard = (data: PadletBoardData, source: BoardImportSource): IntermediateBoard => {
 	const { wall, fonts, sections } = data;
-	checkPadletView(wall);
 
 	const posts = sortPosts(data.posts);
 	const mappedSections: IntermediateSection[] =

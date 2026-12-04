@@ -10,7 +10,7 @@ import {
 } from '@modules/board-import';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { BOARD_IMPORT_PADLET_SOURCE_TYPE } from '../../board-import-padlet.constants';
-import { checkPadletView, hasPadletSections, mapPadletBoard } from './board-import-padlet-board';
+import { hasPadletSections, mapPadletBoard } from './board-import-padlet-board';
 import { parsePadletLink } from './board-import-padlet-link';
 import { findPadletPreloadLinks, type PadletPreloadLinks } from './board-import-padlet-page';
 import { isJsonObject, type JsonObject, toJsonObjects } from './padlet-json';
@@ -42,8 +42,8 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 		boardImportSourceReaderRegistryService.registerReader(this);
 	}
 
-	// Rejects with BoardImportJobRejectedError when a visitor cannot read the Padlet with the link or when the Padlet
-	// has a view that the import does not support, and with another error when a new attempt can help.
+	// Rejects with BoardImportJobRejectedError when a visitor cannot read the Padlet with the link, and with another
+	// error when a new attempt can help.
 	public async readBoard(job: BoardImportJob, signal: AbortSignal): Promise<IntermediateBoard> {
 		const link = job.source.link === undefined ? undefined : parsePadletLink(job.source.link);
 		if (link === undefined) {
@@ -57,7 +57,6 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 		}
 
 		const { wall, fonts, posts } = await this.readWallAndPosts(preloadLinks, signal);
-		checkPadletView(wall);
 		const sections = hasPadletSections(wall)
 			? await this.readSections(wall, preloadLinks.postsUrl, page.url, signal)
 			: [];

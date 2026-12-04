@@ -201,30 +201,6 @@ describe(BoardImportPadletReaderService.name, () => {
 			});
 		});
 
-		describe('when the Padlet has a view that is not the wall and not the columns', () => {
-			const setup = () => {
-				const { job, signal } = setupJob();
-				const startingState = JSON.stringify({
-					wall: { id: 1, title: 'Board', viz: 'map', wish_arrangement: { group_by: 'section' } },
-				});
-				mockBodies(pageBody, startingState, postsBody);
-				const requestCount = 3;
-				const reason = BoardImportJobLogReason.SOURCE_BOARD_TYPE_NOT_SUPPORTED;
-
-				return { job, signal, requestCount, reason };
-			};
-
-			it('should reject the job and not read the sections', async () => {
-				const { job, signal, requestCount, reason } = setup();
-
-				const error = await readBoardError(job, signal);
-
-				expect(error).toBeInstanceOf(BoardImportJobRejectedError);
-				expect(error).toHaveProperty('reason', reason);
-				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
-			});
-		});
-
 		describe('when the source redirects the page to another host', () => {
 			const setup = () => {
 				const { job, signal } = setupJob();
@@ -573,7 +549,7 @@ describe(BoardImportPadletReaderService.name, () => {
 			const setup = () => {
 				const { job, signal } = setupJob();
 				const startingState = JSON.stringify({
-					wall: { id, title: 'Board', viz: 'shelf', wish_arrangement: { group_by: 'section' } },
+					wall: { id, title: 'Board', wish_arrangement: { group_by: 'section' } },
 				});
 				mockBodies(pageBody, startingState, postsBody);
 
@@ -594,7 +570,7 @@ describe(BoardImportPadletReaderService.name, () => {
 				const { job, signal } = setupJob();
 				const id = 'wall 1';
 				const startingState = JSON.stringify({
-					wall: { id, viz: 'shelf', wish_arrangement: { group_by: 'section' } },
+					wall: { id, wish_arrangement: { group_by: 'section' } },
 				});
 				mockBodies(pageBody, startingState, postsBody, sectionsBody);
 				const url = 'https://padlet.com/api/10/wall_sections?wall_id=wall+1';

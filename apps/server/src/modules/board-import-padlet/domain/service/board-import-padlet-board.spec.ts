@@ -1,13 +1,7 @@
-import {
-	BoardImportJobLogReason,
-	BoardImportJobRejectedError,
-	type BoardImportSource,
-	type IntermediateCard,
-	IntermediateElementType,
-} from '@modules/board-import';
+import { type BoardImportSource, type IntermediateCard, IntermediateElementType } from '@modules/board-import';
 import { BOARD_IMPORT_PADLET_SOURCE_TYPE } from '../../board-import-padlet.constants';
 import { readPadletFixture } from '../../testing';
-import { checkPadletView, hasPadletSections, mapPadletBoard, type PadletBoardData } from './board-import-padlet-board';
+import { hasPadletSections, mapPadletBoard, type PadletBoardData } from './board-import-padlet-board';
 import { isJsonObject, type JsonObject, toJsonObjects } from './padlet-json';
 
 describe('mapPadletBoard', () => {
@@ -335,42 +329,28 @@ describe('mapPadletBoard', () => {
 
 	describe('when the Padlet has a view that is not the wall and not the columns', () => {
 		const setup = () => {
-			const data = buildData({ ...wallWithSections, viz: 'timeline_v2' }, [buildSection({ id: 1, title: 'first' })]);
-			const reason = BoardImportJobLogReason.SOURCE_BOARD_TYPE_NOT_SUPPORTED;
+			const data = buildData(
+				{ ...wallWithSections, viz: 'timeline_v2' },
+				[
+					buildSection({ id: 1, title: 'first', sort_index: 1 }),
+					buildSection({ id: 2, title: 'second', sort_index: 2 }),
+				],
+				[buildPost({ subject: 'post', wall_section_id: 1 })]
+			);
+			const sectionTitles = ['first', 'second'];
+			const cardTitles = ['post'];
 
-			return { data, reason };
+			return { data, sectionTitles, cardTitles };
 		};
 
-		it('should reject the job', () => {
-			const { data, reason } = setup();
+		it('should map the sections and posts in the same way', () => {
+			const { data, sectionTitles, cardTitles } = setup();
 
-			let error: unknown;
-			try {
-				mapPadletBoard(data, source);
-			} catch (thrownError: unknown) {
-				error = thrownError;
-			}
+			const result = mapPadletBoard(data, source);
 
-			expect(error).toBeInstanceOf(BoardImportJobRejectedError);
-			expect(error).toHaveProperty('reason', reason);
+			expect(result.sections.map((section) => section.title)).toEqual(sectionTitles);
+			expect(titlesOfCards(result.sections[0].cards)).toEqual(cardTitles);
 		});
-	});
-});
-
-describe('checkPadletView', () => {
-	it.each(['grid', 'shelf'])('should not throw for the view %s', (viz) => {
-		const act = (): void => checkPadletView({ viz });
-
-		expect(act).not.toThrow();
-	});
-
-	it.each([
-		{ name: 'another view', wall: { viz: 'map' } },
-		{ name: 'no view', wall: {} },
-	])('should throw for a Padlet with $name', ({ wall }) => {
-		const act = (): void => checkPadletView(wall);
-
-		expect(act).toThrow(BoardImportJobRejectedError);
 	});
 });
 
