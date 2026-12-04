@@ -5,12 +5,10 @@ import {
 	type IntermediateBackground,
 	type IntermediateBoard,
 	type IntermediateCard,
-	type IntermediateElement,
-	IntermediateElementType,
 	type IntermediateSection,
 	IntermediateSectionWidth,
 } from '@modules/board-import';
-import { escape } from 'lodash';
+import { mapEdumapsContent } from './edumaps-content';
 import { type EdumapsExport, type EdumapsObject, toEdumapsObjects } from './edumaps-export';
 
 const PINBOARD_FORMAT = 0;
@@ -58,7 +56,6 @@ const VECTOR_BACKGROUND_IMAGE = /^s([1-9]|1\d|2[01])$/;
 const PHOTO_BACKGROUND_IMAGE = /^(p[0-3]|i([1-9]|[12]\d|3[0-3]))$/;
 // Edumaps separates tags only with spaces. A comma is part of a tag.
 const TAG_SEPARATOR = /\s+/;
-const LINE_BREAK = /\r\n|\r|\n/;
 
 // In the export, a missing field, null and an empty text mean the default value.
 const toOptionalText = (value: unknown): string | undefined =>
@@ -77,26 +74,6 @@ const toNumber = (value: unknown): number => {
 // The export gives the switches of a column or box as the sum of their bits.
 const toFlag = (flags: number, bit: number): true | undefined => ((flags & bit) === 0 ? undefined : true);
 
-// In the text of Edumaps, an empty line separates paragraphs and a line break stays a line break. The markup of
-// Edumaps is not converted: it stays visible as text.
-const toHtml = (content: string): string => {
-	const paragraphs: string[][] = [];
-	let isNewParagraph = true;
-	for (const line of content.split(LINE_BREAK)) {
-		if (line.trim() === '') {
-			isNewParagraph = true;
-		} else if (isNewParagraph) {
-			paragraphs.push([line]);
-			isNewParagraph = false;
-		} else {
-			paragraphs.at(-1)?.push(line);
-		}
-	}
-	const html = paragraphs.map((lines) => `<p>${lines.map((line) => escape(line)).join('<br>')}</p>`).join('');
-
-	return html;
-};
-
 // A column and a box have the same fields for the visibility, but other bits for the switches.
 const mapVisibility = (
 	columnOrBox: EdumapsObject,
@@ -114,13 +91,6 @@ const mapVisibility = (
 	return visibility;
 };
 
-const mapElements = (box: EdumapsObject): IntermediateElement[] => {
-	const html = toHtml(toText(box.content));
-	const elements: IntermediateElement[] = html === '' ? [] : [{ type: IntermediateElementType.TEXT, html }];
-
-	return elements;
-};
-
 const mapBox = (box: EdumapsObject): IntermediateCard => {
 	const flags = toNumber(box.flags);
 	const card: IntermediateCard = {
@@ -132,7 +102,7 @@ const mapBox = (box: EdumapsObject): IntermediateCard => {
 		contentHidden: toFlag(flags, BOX_FLAG_CONTENT_HIDDEN),
 		passwordProtected: toFlag(flags, BOX_FLAG_PASSWORD_PROTECTED),
 		...mapVisibility(box, flags, BOX_FLAG_HIDDEN, BOX_FLAG_TITLE_HIDDEN),
-		elements: mapElements(box),
+		elements: mapEdumapsContent(toText(box.content)),
 	};
 
 	return card;

@@ -52,6 +52,7 @@ import {
 	type BoardImportSource,
 	BoardImportSourceRegistryService,
 	BoardImportSourceService,
+	IntermediateElementType,
 	PlannedElementType,
 } from '../../domain';
 import { BoardImportSourceReaderRegistryService } from '../../domain/service/board-import-source-reader-registry.service';
@@ -1148,6 +1149,7 @@ describe('Board Import Worker (import as the user)', () => {
 	let sourceHttpClient: DeepMocked<BoardImportSourceHttpClientService>;
 	let metaTagsClient: DeepMocked<MetaTagsClientAdapter>;
 	let filesStorageClient: DeepMocked<FilesStorageClientAdapter>;
+	let sourceService: BoardImportSourceService;
 
 	const { link, type: sourceType } = taskcardsSource;
 	const mockSource = (boardFixture: string): void => {
@@ -1188,6 +1190,7 @@ describe('Board Import Worker (import as the user)', () => {
 		sourceHttpClient = module.get(BoardImportSourceHttpClientService);
 		metaTagsClient = module.get(MetaTagsClientAdapter);
 		filesStorageClient = module.get(FilesStorageClientAdapter);
+		sourceService = module.get(BoardImportSourceService);
 	});
 
 	afterEach(() => {
@@ -1447,11 +1450,53 @@ describe('Board Import Worker (import as the user)', () => {
 
 				return Promise.resolve(card);
 			});
+			sourceHttpClient.requestFile.mockImplementation(() => Promise.resolve(Readable.from(['content'])));
 			const expectedBoardTitle = 'Testboard';
 			const expectedTarget = { parentId: entity.targetId.toHexString(), parentType: entity.targetType };
 			const expectedColumnTitles = ['💡 Basics', '🎬 More colors and files', '✍️ More things', 'Unsupported stuff'];
-			const expectedCardCount = 13;
+			const expectedCardCount = 16;
+			const expectedElementCount = 18;
 			const expectedText = '<p>Comments, likes and evaluations</p>';
+			const expectedFormattedText = [
+				'<p><strong>Die </strong>3 <span style="color:#af1b1b">stärksten</span> Ideen <i>markieren</i> <u>😋</u> ',
+				'<a href="https://fwu.de/" target="_blank" rel="noopener noreferrer">a link</a>.</p>',
+				'<p>Tooltip (Mein Tooltip)</p><p>This is a Spoiler!</p><p>Equation: <span class="math-tex">\\( a^x \\)</span></p><p>Popup!</p><hr />',
+				'<figure class="table"><table><thead><tr><th>Head 1</th><th>Head 2</th><th>Head 3</th></tr></thead>',
+				'<tbody><tr><td>A1</td><td>A2</td><td>A3</td></tr><tr><td>B1</td><td>B2</td><td>B3</td></tr></tbody></table></figure>',
+				'<ul><li>Eins</li><li>Zwei</li><li>Drei</li></ul><ol><li>Eins</li><li>Zwei</li><li>Drei</li></ol>',
+				'<blockquote><p>Chocolate ice cream is the best. – Confuzius</p></blockquote>',
+			].join('');
+			const expectedCardWithFile = [
+				{ type: PlannedElementType.TEXT, html: '<p>Hier steht text, dann ein Bild</p>' },
+				{
+					type: PlannedElementType.FILE,
+					url: 'https://www.edumaps.de/file/2573465209542401875.png/81yofct',
+					name: 'SVS.png',
+				},
+				{ type: PlannedElementType.TEXT, html: '<p>Dann wieder Text</p>' },
+			];
+			const expectedFiles = [
+				{ url: 'https://www.edumaps.de/file/2034267836428846571.jpg/jdie5aw', name: '2034267836428846571.jpg' },
+				{ url: 'https://www.edumaps.de/file/1853094538484257625.pdf/onzck1o', name: '1853094538484257625.pdf' },
+				{
+					url: 'https://playout.edumaps.de/h5p/de.siemensstiftung.114444.h5p',
+					name: 'True or false questions: Modes of vaccine action.h5p',
+				},
+				{ url: 'https://playout.edumaps.de/mp3/sodix-0001094029.mp3', name: 'Nur wohin? (Einfache Sprache-mp3).mp3' },
+				{ url: 'https://www.edumaps.de/file/2573465209542401875.png/81yofct', name: 'SVS.png' },
+				{
+					url: 'https://playout.edumaps.de/odt/sodix-0001004518.odt',
+					name: 'Arbeitsblatt "OER 04 Was haben Staatsschulden mit mir zu tun?".odt',
+				},
+			];
+			const expectedLeftOutElements = [
+				{ cardTitle: 'Testbox', elementType: IntermediateElementType.NOT_SUPPORTED, elementKind: 'qr-code' },
+				{ cardTitle: 'Testbox', elementType: IntermediateElementType.FILE },
+				{ cardTitle: 'Collaboration', elementType: IntermediateElementType.NOT_SUPPORTED, elementKind: 'team-text' },
+				{ cardTitle: 'Questions', elementType: IntermediateElementType.NOT_SUPPORTED, elementKind: 'poll' },
+				{ cardTitle: 'Checkboxes', elementType: IntermediateElementType.NOT_SUPPORTED, elementKind: 'checklist' },
+				{ cardTitle: 'Countdown', elementType: IntermediateElementType.NOT_SUPPORTED, elementKind: 'countdown' },
+			];
 			const expectedCardColor = PlannedCardColor.GREEN;
 			const expectedColumnColor = PlannedCardColor.DEEP_ORANGE;
 
@@ -1462,7 +1507,12 @@ describe('Board Import Worker (import as the user)', () => {
 				expectedTarget,
 				expectedColumnTitles,
 				expectedCardCount,
+				expectedElementCount,
 				expectedText,
+				expectedFormattedText,
+				expectedCardWithFile,
+				expectedFiles,
+				expectedLeftOutElements,
 				expectedCardColor,
 				expectedColumnColor,
 			};
@@ -1481,15 +1531,15 @@ describe('Board Import Worker (import as the user)', () => {
 			);
 		});
 
-		it('should create one column for each column of the map and one card with its text for each box', async () => {
-			const { id, expectedColumnTitles, expectedCardCount, expectedText } = await setup();
+		it('should create one column for each column of the map and one card with its elements for each box', async () => {
+			const { id, expectedColumnTitles, expectedCardCount, expectedElementCount, expectedText } = await setup();
 
 			await publishJob(amqpConnection, id);
 
 			await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
 			expect(columnClient.updateBoardColumnTitle.mock.calls.map((call) => call[2].title)).toEqual(expectedColumnTitles);
 			expect(columnClient.createCard).toHaveBeenCalledTimes(expectedCardCount);
-			expect(cardClient.updateCardElement).toHaveBeenCalledTimes(expectedCardCount);
+			expect(cardClient.updateCardElement).toHaveBeenCalledTimes(expectedElementCount);
 			expect(cardClient.updateCardElement).toHaveBeenCalledWith(
 				expect.anything(),
 				expect.anything(),
@@ -1510,14 +1560,67 @@ describe('Board Import Worker (import as the user)', () => {
 			expect(cardWithoutColor.color).toEqual(expectedColumnColor);
 		});
 
-		it('should send no request to the source', async () => {
-			const { id } = await setup();
+		it('should convert the markup of a box to the formats of the text element', async () => {
+			const { id, expectedFormattedText } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			expect(cardClient.updateCardElement).toHaveBeenCalledWith(
+				expect.anything(),
+				expect.anything(),
+				expect.objectContaining({
+					data: expect.objectContaining({ content: expect.objectContaining({ text: expectedFormattedText }) }),
+				})
+			);
+		});
+
+		it('should plan the file of a box at its place between the texts', async () => {
+			const { id, expectedCardWithFile } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			const finishedJob = await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			expect(finishedJob.plan?.columns[2].cards[0].elements).toEqual(expectedCardWithFile);
+		});
+
+		it('should request only the files from the source and send them to the file storage', async () => {
+			const { id, expectedFiles } = await setup();
 
 			await publishJob(amqpConnection, id);
 
 			await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
 			expect(sourceHttpClient.request).not.toHaveBeenCalled();
-			expect(sourceHttpClient.requestFile).not.toHaveBeenCalled();
+			expect(sourceHttpClient.requestFile.mock.calls.map(([request]) => request.url)).toEqual(
+				expectedFiles.map((file) => file.url)
+			);
+			expect(filesStorageClient.uploadStream.mock.calls.map(([, , , , , { name }]) => name)).toEqual(
+				expectedFiles.map((file) => file.name)
+			);
+		});
+
+		it('should permit the worker to load each file from the hosts of Edumaps', async () => {
+			const { expectedFiles } = await setup();
+
+			const result = expectedFiles.map((file) =>
+				sourceService.isFileLinkOfSource(file.url, BOARD_IMPORT_EDUMAPS_SOURCE_TYPE)
+			);
+
+			expect(result).toEqual(expectedFiles.map(() => true));
+		});
+
+		it('should leave out the video, the team text and the widgets with an import note', async () => {
+			const { id, expectedLeftOutElements } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			const finishedJob = await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			const leftOutElements = (finishedJob.plan?.notes ?? [])
+				.filter((note) => note.type === BoardImportNoteType.ELEMENT_LEFT_OUT)
+				.map(({ cardTitle, elementType, elementKind }) => {
+					return { cardTitle, elementType, ...(elementKind !== undefined && { elementKind }) };
+				});
+			expect(leftOutElements).toEqual(expectedLeftOutElements);
 		});
 
 		it('should not store the content in the plan of the job', async () => {
