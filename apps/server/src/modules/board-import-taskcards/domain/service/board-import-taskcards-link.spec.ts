@@ -27,6 +27,10 @@ describe('parseTaskcardsLink', () => {
 				expected: { boardId, token, baseUrl: 'https://www.taskcards.de' },
 			},
 			{
+				link: `https://www.taskcards.de/board/${boardId}/view/${token}`,
+				expected: { boardId, token, baseUrl: 'https://www.taskcards.de' },
+			},
+			{
 				link: `https://www.taskcards.de/#/board/${boardId}/view/other?token=${token}`,
 				expected: { boardId, token, baseUrl: 'https://www.taskcards.de' },
 			},

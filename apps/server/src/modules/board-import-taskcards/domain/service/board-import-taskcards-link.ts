@@ -34,6 +34,7 @@ export const parseTaskcardsLink = (link: string): TaskcardsLink | undefined => {
 	const token =
 		url.searchParams.get(TOKEN_PARAM) ||
 		new URLSearchParams(fragmentQuery).get(TOKEN_PARAM) ||
+		TOKEN_SEGMENT_PATTERN.exec(url.pathname)?.[1] ||
 		TOKEN_SEGMENT_PATTERN.exec(fragmentPath)?.[1] ||
 		undefined;
 	if (token !== undefined && !TOKEN_PATTERN.test(token)) {
