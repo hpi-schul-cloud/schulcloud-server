@@ -21,8 +21,8 @@ export { BoardImportTarget, BoardImportTargetType } from './board-import-target'
 export {
 	IntermediateBackground,
 	IntermediateBoard,
-	IntermediateBoardLayout,
 	IntermediateCard,
+	IntermediateCardReference,
 	IntermediateConnection,
 	IntermediateCoordinates,
 	IntermediateElement,

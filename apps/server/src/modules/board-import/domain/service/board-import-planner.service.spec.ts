@@ -6,7 +6,6 @@ import {
 	type BoardImportNote,
 	BoardImportNoteType,
 	type BoardPlan,
-	IntermediateBoardLayout,
 	type IntermediateCard,
 	type IntermediateElement,
 	IntermediateElementType,
@@ -922,7 +921,7 @@ describe(BoardImportPlannerService.name, () => {
 			});
 		});
 
-		describe('when the source sets no layout', () => {
+		describe('when the board has one, more or no sections', () => {
 			const setup = () => {
 				const section = { title: 'Section', cards: [] };
 				const boardWithOneSection = intermediateBoardFactory.build({ sections: [section] });
@@ -957,57 +956,24 @@ describe(BoardImportPlannerService.name, () => {
 			});
 		});
 
-		describe('when the source sets the layout', () => {
-			const setup = () => {
-				const section = { title: 'Section', cards: [] };
-				const columnsBoardWithOneSection = intermediateBoardFactory.build({
-					layout: IntermediateBoardLayout.COLUMNS,
-					sections: [section],
-				});
-				const listBoardWithTwoSections = intermediateBoardFactory.build({
-					layout: IntermediateBoardLayout.LIST,
-					sections: [section, section],
-				});
-
-				return { columnsBoardWithOneSection, listBoardWithTwoSections };
-			};
-
-			it('should plan a multi-column board for the multi-column layout', () => {
-				const { columnsBoardWithOneSection } = setup();
-
-				const result = service.plan(columnsBoardWithOneSection);
-
-				expect(result.layout).toBe(PlannedBoardLayout.COLUMNS);
-			});
-
-			it('should plan a single-column board for the single-column layout', () => {
-				const { listBoardWithTwoSections } = setup();
-
-				const result = service.plan(listBoardWithTwoSections);
-
-				expect(result.layout).toBe(PlannedBoardLayout.LIST);
-			});
-		});
-
 		describe('when cards have a free position and connections', () => {
 			const setup = () => {
 				const html = '<p>Text</p>';
 				const board = intermediateBoardFactory.build({
 					connections: [
-						{ fromCardId: 'first', toCardId: 'second', label: 'Label' },
-						{ fromCardId: 'second', toCardId: 'first' },
+						{ from: { sectionIndex: 0, cardIndex: 0 }, to: { sectionIndex: 0, cardIndex: 1 }, label: 'Label' },
+						{ from: { sectionIndex: 0, cardIndex: 1 }, to: { sectionIndex: 0, cardIndex: 0 } },
 					],
 					sections: [
 						{
 							title: 'Section',
 							cards: [
 								{
-									id: 'first',
 									title: 'First',
 									position: { top: 10, left: 20, width: 250, height: 70 },
 									elements: [{ type: IntermediateElementType.TEXT, html }],
 								},
-								{ id: 'second', title: 'Second', position: { top: 300, left: 0 }, elements: [] },
+								{ title: 'Second', position: { top: 300, left: 0 }, elements: [] },
 							],
 						},
 					],

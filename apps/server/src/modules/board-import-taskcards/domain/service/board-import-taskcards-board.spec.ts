@@ -2,7 +2,6 @@ import {
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
 	type BoardImportSource,
-	IntermediateBoardLayout,
 	type IntermediateConnection,
 	type IntermediateElement,
 	IntermediateElementType,
@@ -688,14 +687,6 @@ describe('mapTaskcardsBoard', () => {
 
 			expect(result.sections).toEqual(expectedSections);
 		});
-
-		it('should return the multi-column layout', () => {
-			const { board } = setup();
-
-			const result = mapTaskcardsBoard(board, source);
-
-			expect(result.layout).toBe(IntermediateBoardLayout.COLUMNS);
-		});
 	});
 
 	describe('when cards of a timeline have no position on the timeline', () => {
@@ -780,28 +771,16 @@ describe('mapTaskcardsBoard', () => {
 
 			expect(result.sections).toEqual(expectedSections);
 		});
-
-		it('should return the single-column layout', () => {
-			const { board } = setup();
-
-			const result = mapTaskcardsBoard(board, source);
-
-			expect(result.layout).toBe(IntermediateBoardLayout.LIST);
-		});
 	});
 
 	describe('when the board is the chalkboard of the test boards', () => {
 		const setup = () => {
 			const board = readBoardFixture('board-chalkboard.json');
-			const centralCardId = '090c6a17-d826-49d8-b297-a8ad2b1a7613';
-			const topLeftCardId = '136de6c0-bcf7-4c31-96be-9c67eb66db76';
-			const bottomLeftCardId = 'fde81c46-e3d3-42b7-b5c7-a506c24850df';
 			const expectedSections: IntermediateSection[] = [
 				{
 					title: 'Test Chalkboard',
 					cards: [
 						{
-							id: topLeftCardId,
 							title: 'Card on the top left',
 							color: undefined,
 							position: { top: 0, left: 23, width: 250, height: 223 },
@@ -811,14 +790,12 @@ describe('mapTaskcardsBoard', () => {
 							],
 						},
 						{
-							id: 'db1ae889-8de4-433d-8770-e74af1e52c6c',
 							title: 'Top center',
 							color: undefined,
 							position: { top: 9, left: 1262, width: 618, height: 51 },
 							elements: [],
 						},
 						{
-							id: '8ff9e25a-5c12-4a70-8a5c-4c6799c1316e',
 							title: 'Right',
 							color: '#3c3cdd',
 							position: { top: 279, left: 2542, width: 250, height: 51 },
@@ -828,14 +805,12 @@ describe('mapTaskcardsBoard', () => {
 							],
 						},
 						{
-							id: centralCardId,
 							title: 'Central card',
 							color: '#981b1b',
 							position: { top: 502, left: 1352, width: 250, height: 72 },
 							elements: [text('This is a red card')],
 						},
 						{
-							id: bottomLeftCardId,
 							title: 'Bottom left',
 							color: undefined,
 							position: { top: 841, left: 772, width: 250, height: 51 },
@@ -846,7 +821,6 @@ describe('mapTaskcardsBoard', () => {
 							],
 						},
 						{
-							id: '7af31d54-865c-457a-a2a6-2c96168a9f89',
 							title: '',
 							color: undefined,
 							position: { top: 965, left: 1902, width: 250, height: 72 },
@@ -856,8 +830,12 @@ describe('mapTaskcardsBoard', () => {
 				},
 			];
 			const expectedConnections: IntermediateConnection[] = [
-				{ fromCardId: topLeftCardId, toCardId: centralCardId, label: undefined },
-				{ fromCardId: bottomLeftCardId, toCardId: centralCardId, label: 'Some connection label in pink' },
+				{ from: { sectionIndex: 0, cardIndex: 0 }, to: { sectionIndex: 0, cardIndex: 3 }, label: undefined },
+				{
+					from: { sectionIndex: 0, cardIndex: 4 },
+					to: { sectionIndex: 0, cardIndex: 3 },
+					label: 'Some connection label in pink',
+				},
 			];
 
 			return { board, expectedSections, expectedConnections };
@@ -871,24 +849,16 @@ describe('mapTaskcardsBoard', () => {
 			expect(result.sections).toEqual(expectedSections);
 		});
 
-		it('should return the connections between the cards', () => {
+		it('should return the connections with the places of their cards in the section', () => {
 			const { board, expectedConnections } = setup();
 
 			const result = mapTaskcardsBoard(board, source);
 
 			expect(result.connections).toEqual(expectedConnections);
 		});
-
-		it('should set no layout', () => {
-			const { board } = setup();
-
-			const result = mapTaskcardsBoard(board, source);
-
-			expect(result.layout).toBeUndefined();
-		});
 	});
 
-	describe('when cards of a chalkboard have the same height, no position or connections that are not complete', () => {
+	describe('when cards of a chalkboard have the same height, no position or connections without a card of the board', () => {
 		const setup = () => {
 			const position = (top: unknown, left: unknown, connections?: unknown): JsonObject => {
 				return { top, left, connections };
@@ -898,15 +868,21 @@ describe('mapTaskcardsBoard', () => {
 				cards: [
 					{ title: 'No position', chalkBoardPosition: null },
 					{ title: 'Bottom', chalkBoardPosition: position(50, 0, [{ fromId: 'bottom' }, 'connection']) },
-					{ title: 'Top right', chalkBoardPosition: position(10, 30, [{ toId: 'bottom' }]) },
+					{ id: 'top-right', title: 'Top right', chalkBoardPosition: position(10, 30, [{ toId: 'bottom' }]) },
+					{
+						id: 'top-left',
+						title: 'Top left',
+						chalkBoardPosition: position(10, -5.5, [{ fromId: 'top-left', toId: 'not-on-the-board' }]),
+					},
 					{ title: 'Left of a wrong type', chalkBoardPosition: position(0, '0') },
-					{ title: 'Top left', chalkBoardPosition: position(10, -5.5, 'connections') },
+					{ title: 'Bottom left', chalkBoardPosition: position(50, -1, 'connections') },
 					{ title: 'Top that is not finite', chalkBoardPosition: position(Number.NaN, 0) },
 				],
 			};
 			const expectedTitles = [
 				'Top left',
 				'Top right',
+				'Bottom left',
 				'Bottom',
 				'No position',
 				'Left of a wrong type',
@@ -915,6 +891,7 @@ describe('mapTaskcardsBoard', () => {
 			const expectedPositions = [
 				{ top: 10, left: -5.5 },
 				{ top: 10, left: 30 },
+				{ top: 50, left: -1 },
 				{ top: 50, left: 0 },
 			];
 
