@@ -3,7 +3,6 @@ import {
 	BoardImportJobRejectedError,
 	type BoardImportSource,
 	type IntermediateBoard,
-	IntermediateBoardLayout,
 	type IntermediateCard,
 	type IntermediateConnection,
 	type IntermediateCoordinates,
@@ -168,31 +167,43 @@ const toCoordinates = (value: unknown): IntermediateCoordinates | undefined => {
 	return coordinates;
 };
 
-type BoardStructure = Pick<IntermediateBoard, 'sections' | 'layout' | 'connections'>;
+type BoardStructure = Pick<IntermediateBoard, 'sections' | 'connections'>;
+
+interface OrderedCard<T> {
+	card: JsonObject;
+	place?: T;
+}
 
 // The types without lists give each card a position of their own. The cards that have it come first, in the order
 // of that position. The other cards come last, in the order of the answer.
-const mapCardsInOrder = <T>(
+const orderCards = <T>(
 	board: JsonObject,
 	toPlace: (card: JsonObject) => T | undefined,
-	compare: (a: T, b: T) => number,
-	mapPlacedCard: (card: JsonObject, place: T) => IntermediateCard = mapCard
-): IntermediateCard[] => {
+	compare: (a: T, b: T) => number
+): OrderedCard<T>[] => {
 	const placedCards: { card: JsonObject; place: T }[] = [];
-	const otherCards: JsonObject[] = [];
+	const otherCards: OrderedCard<T>[] = [];
 	for (const card of toObjects(board.cards)) {
 		const place = toPlace(card);
 		if (place === undefined) {
-			otherCards.push(card);
+			otherCards.push({ card });
 		} else {
 			placedCards.push({ card, place });
 		}
 	}
 	placedCards.sort((a, b) => compare(a.place, b.place));
-	const cards = [
-		...placedCards.map(({ card, place }) => mapPlacedCard(card, place)),
-		...otherCards.map((card) => mapCard(card)),
-	];
+	const orderedCards = [...placedCards, ...otherCards];
+
+	return orderedCards;
+};
+
+const mapOrderedCards = <T>(
+	orderedCards: OrderedCard<T>[],
+	mapPlacedCard: (card: JsonObject, place: T) => IntermediateCard = mapCard
+): IntermediateCard[] => {
+	const cards = orderedCards.map(({ card, place }) =>
+		place === undefined ? mapCard(card) : mapPlacedCard(card, place)
+	);
 
 	return cards;
 };
@@ -212,14 +223,14 @@ const toOrderPosition = (value: unknown): number | undefined => {
 const byNumber = (a: number, b: number): number => a - b;
 
 const mapWorldMap = (board: JsonObject): BoardStructure => {
-	const cards = mapCardsInOrder(
+	const orderedCards = orderCards(
 		board,
 		(card) => toCoordinates(card.worldMapPosition),
-		(a, b) => a.longitude - b.longitude,
-		(card, coordinates) => {
-			return { ...mapCard(card), coordinates };
-		}
+		(a, b) => a.longitude - b.longitude
 	);
+	const cards = mapOrderedCards(orderedCards, (card, coordinates) => {
+		return { ...mapCard(card), coordinates };
+	});
 	const structure: BoardStructure = { sections: [mapSectionOfBoard(board, cards)] };
 
 	return structure;
@@ -228,21 +239,18 @@ const mapWorldMap = (board: JsonObject): BoardStructure => {
 // Each card is a section with the title of the card, so that the board shows the cards side by side as the
 // timeline does.
 const mapTimeline = (board: JsonObject): BoardStructure => {
-	const cards = mapCardsInOrder(board, (card) => toOrderPosition(card.timeLinePosition), byNumber);
+	const cards = mapOrderedCards(orderCards(board, (card) => toOrderPosition(card.timeLinePosition), byNumber));
 	const sections = cards.map((card): IntermediateSection => {
 		return { title: card.title, cards: [card] };
 	});
-	const structure: BoardStructure = { layout: IntermediateBoardLayout.COLUMNS, sections };
+	const structure: BoardStructure = { sections };
 
 	return structure;
 };
 
 const mapBlog = (board: JsonObject): BoardStructure => {
-	const cards = mapCardsInOrder(board, (card) => toOrderPosition(card.storyPosition), byNumber);
-	const structure: BoardStructure = {
-		layout: IntermediateBoardLayout.LIST,
-		sections: [mapSectionOfBoard(board, cards)],
-	};
+	const cards = mapOrderedCards(orderCards(board, (card) => toOrderPosition(card.storyPosition), byNumber));
+	const structure: BoardStructure = { sections: [mapSectionOfBoard(board, cards)] };
 
 	return structure;
 };
@@ -264,18 +272,30 @@ const toChalkboardPosition = (value: unknown): IntermediatePosition | undefined 
 	return position;
 };
 
-// TaskCards gives a connection with the card that it starts from.
-const mapConnections = (board: JsonObject): IntermediateConnection[] => {
-	const connections = toObjects(board.cards)
+// TaskCards gives a connection with the card that it starts from, and names the two cards by their ids. All cards
+// of a chalkboard are in the one section of the board.
+const mapConnections = (cardsOfSection: JsonObject[]): IntermediateConnection[] => {
+	const cardIndexById = new Map<unknown, number>();
+	cardsOfSection.forEach((card, cardIndex) => {
+		if (toOptionalText(card.id) !== undefined && !cardIndexById.has(card.id)) {
+			cardIndexById.set(card.id, cardIndex);
+		}
+	});
+	const connections = cardsOfSection
 		.flatMap((card) => (isJsonObject(card.chalkBoardPosition) ? toObjects(card.chalkBoardPosition.connections) : []))
 		.flatMap((connection): IntermediateConnection[] => {
-			const fromCardId = toOptionalText(connection.fromId);
-			const toCardId = toOptionalText(connection.toId);
-			if (fromCardId === undefined || toCardId === undefined) {
+			const fromCardIndex = cardIndexById.get(connection.fromId);
+			const toCardIndex = cardIndexById.get(connection.toId);
+			if (fromCardIndex === undefined || toCardIndex === undefined) {
 				return [];
 			}
+			const mappedConnection: IntermediateConnection = {
+				from: { sectionIndex: 0, cardIndex: fromCardIndex },
+				to: { sectionIndex: 0, cardIndex: toCardIndex },
+				label: toOptionalText(connection.label),
+			};
 
-			return [{ fromCardId, toCardId, label: toOptionalText(connection.label) }];
+			return [mappedConnection];
 		});
 
 	return connections;
@@ -284,16 +304,16 @@ const mapConnections = (board: JsonObject): IntermediateConnection[] => {
 // The cards are in the order in which a reader reads the chalkboard: from top to bottom, and from left to right
 // at the same height.
 const mapChalkboard = (board: JsonObject): BoardStructure => {
-	const cards = mapCardsInOrder(
+	const orderedCards = orderCards(
 		board,
 		(card) => toChalkboardPosition(card.chalkBoardPosition),
-		(a, b) => a.top - b.top || a.left - b.left,
-		(card, position) => {
-			return { id: toOptionalText(card.id), ...mapCard(card), position };
-		}
+		(a, b) => a.top - b.top || a.left - b.left
 	);
+	const cards = mapOrderedCards(orderedCards, (card, position) => {
+		return { ...mapCard(card), position };
+	});
 	const structure: BoardStructure = { sections: [mapSectionOfBoard(board, cards)] };
-	const connections = mapConnections(board);
+	const connections = mapConnections(orderedCards.map(({ card }) => card));
 	if (connections.length > 0) {
 		structure.connections = connections;
 	}

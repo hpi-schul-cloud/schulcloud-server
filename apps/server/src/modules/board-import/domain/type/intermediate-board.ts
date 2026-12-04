@@ -69,16 +69,20 @@ export interface IntermediatePosition {
 	height?: number;
 }
 
+// Names a card of the model by its place: the index of its section and its index in that section.
+export interface IntermediateCardReference {
+	sectionIndex: number;
+	cardIndex: number;
+}
+
 // A line that the source draws from one card to another card.
 export interface IntermediateConnection {
-	fromCardId: string;
-	toCardId: string;
+	from: IntermediateCardReference;
+	to: IntermediateCardReference;
 	label?: string;
 }
 
 export interface IntermediateCard extends IntermediateVisibility {
-	// The id of the card in the source. A connection names its cards with it.
-	id?: string;
 	title: string;
 	// A short text that the source shows above the title.
 	label?: string;
@@ -114,11 +118,6 @@ export interface IntermediateBackground {
 	imageUrl?: string;
 }
 
-export enum IntermediateBoardLayout {
-	COLUMNS = 'columns',
-	LIST = 'list',
-}
-
 // See ADR 0015. The order of the sections and cards is the order of the source.
 export interface IntermediateBoard {
 	version: 1;
@@ -129,8 +128,6 @@ export interface IntermediateBoard {
 	background?: IntermediateBackground;
 	// The font of the whole board, as a CSS font family.
 	fontFamily?: string;
-	// Missing when the source does not set how the sections are shown.
-	layout?: IntermediateBoardLayout;
 	connections?: IntermediateConnection[];
 	sections: IntermediateSection[];
 }

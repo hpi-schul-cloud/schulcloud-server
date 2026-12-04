@@ -6,7 +6,6 @@ import {
 	BoardImportNoteType,
 	type BoardPlan,
 	type IntermediateBoard,
-	IntermediateBoardLayout,
 	type IntermediateCard,
 	type IntermediateCoordinates,
 	type IntermediateElement,
@@ -91,10 +90,9 @@ export class BoardImportPlannerService {
 		return shortTitle;
 	}
 
-	// A board with one section needs no columns, so it is a single-column board when the source sets no layout.
+	// A board with one section needs no columns.
 	private planLayout(board: IntermediateBoard): PlannedBoardLayout {
-		const isList = board.layout ? board.layout === IntermediateBoardLayout.LIST : board.sections.length === 1;
-		const layout = isList ? PlannedBoardLayout.LIST : PlannedBoardLayout.COLUMNS;
+		const layout = board.sections.length === 1 ? PlannedBoardLayout.LIST : PlannedBoardLayout.COLUMNS;
 
 		return layout;
 	}
