@@ -23,6 +23,7 @@ import {
 	BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
 } from '@modules/board-import-edumaps';
 import { readEdumapsFixture } from '@modules/board-import-edumaps/testing';
+import { BOARD_IMPORT_PADLET_SOURCE_TYPE } from '@modules/board-import-padlet';
 import { BOARD_IMPORT_TASKCARDS_SOURCE_TYPE } from '@modules/board-import-taskcards';
 import { readTaskcardsFixture } from '@modules/board-import-taskcards/testing';
 import { EntityManager, ObjectId } from '@mikro-orm/mongodb';
@@ -601,6 +602,12 @@ describe('Board Import Controller (API)', () => {
 
 				expect(sourceTypes).toContain(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE);
 			});
+
+			it('should contain the Padlet source', () => {
+				const { sourceTypes } = setup();
+
+				expect(sourceTypes).toContain(BOARD_IMPORT_PADLET_SOURCE_TYPE);
+			});
 		});
 
 		describe('when the switches of all sources are read', () => {
@@ -817,6 +824,12 @@ describe('Board Import Controller (API)', () => {
 						cardTitle: 'Card',
 						elementType: 'not-supported',
 						elementKind: 'contact',
+					},
+					{
+						type: BoardImportNoteType.FILE_REPLACED_BY_LINK,
+						sectionTitle: 'Section',
+						cardTitle: 'Card',
+						elementType: 'file',
 					},
 				];
 				const entity = boardImportJobEntityFactory.build({
@@ -1140,9 +1153,10 @@ describe('Board Import Worker (import as the user)', () => {
 	const mockSource = (boardFixture: string): void => {
 		const visitorBody = readTaskcardsFixture('create-visitor.json');
 		const boardBody = readTaskcardsFixture(boardFixture);
+		const url = 'https://www.taskcards.de/graphql';
 		sourceHttpClient.request
-			.mockResolvedValueOnce({ status: 200, body: visitorBody })
-			.mockResolvedValueOnce({ status: 200, body: boardBody });
+			.mockResolvedValueOnce({ status: 200, body: visitorBody, url })
+			.mockResolvedValueOnce({ status: 200, body: boardBody, url });
 		sourceHttpClient.requestFile.mockImplementation(() => Promise.resolve(Readable.from(['content'])));
 	};
 
@@ -1551,6 +1565,12 @@ describe('Board Import Worker (import as the user)', () => {
 
 		it('should contain the reader of Edumaps', () => {
 			const reader = app.get(BoardImportSourceReaderRegistryService).findByType(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE);
+
+			expect(reader).toBeDefined();
+		});
+
+		it('should contain the reader of Padlet', () => {
+			const reader = app.get(BoardImportSourceReaderRegistryService).findByType(BOARD_IMPORT_PADLET_SOURCE_TYPE);
 
 			expect(reader).toBeDefined();
 		});

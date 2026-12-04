@@ -12,6 +12,8 @@ Accepted (2026-11-24)
 
 [0016](0016-checkpoints-and-board-plan-in-the-import-job.md) guards each write of the worker during the work. A worker with an older attempt stops at its next write and does not continue (2026-11-30).
 
+[0022](0022-limits-for-the-files-of-a-job.md) keeps the maximum duration and gives the files of a job a shorter time limit. An error of a file in the last permitted attempt does not set the job to `failed`: the import continues without the file (2026-12-02).
+
 ## Context
 
 A job that the broker delivers again must not run without end. The import uses no delayed queues and no dead-letter queues (see [0002](0002-asynchronous-import-through-rabbitmq.md)).

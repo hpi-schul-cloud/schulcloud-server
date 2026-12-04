@@ -10,8 +10,10 @@ import { BoardImportAmqpModule } from './board-import-amqp.module';
 import { BoardImportSourceReaderModule } from './board-import-source-reader.module';
 import {
 	BOARD_IMPORT_CONFIG_TOKEN,
+	BOARD_IMPORT_FILE_CONFIG_TOKEN,
 	BOARD_IMPORT_SERVER_API_CONFIG_TOKEN,
 	BoardImportConfig,
+	BoardImportFileConfig,
 	BoardImportServerApiConfig,
 } from './board-import.config';
 import { BOARD_IMPORT_JOB_REPO } from './domain';
@@ -27,6 +29,7 @@ import { BoardImportJobMikroOrmRepo } from './repo/mikro-orm';
 @Module({
 	imports: [
 		ConfigurationModule.register(BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig),
+		ConfigurationModule.register(BOARD_IMPORT_FILE_CONFIG_TOKEN, BoardImportFileConfig),
 		BoardImportSourceReaderModule,
 		BoardImportAmqpModule,
 		LoggerModule,

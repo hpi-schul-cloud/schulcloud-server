@@ -46,7 +46,7 @@ export class BoardImportJobProcessService {
 			return;
 		}
 
-		if (!this.hasAttemptsLeft(job)) {
+		if (!job.hasAttemptsLeft(this.config.jobMaxAttempts)) {
 			await this.fail(job, BoardImportJobLogReason.MAX_ATTEMPTS);
 
 			return;
@@ -85,7 +85,7 @@ export class BoardImportJobProcessService {
 
 				return;
 			}
-			if (this.hasAttemptsLeft(job)) {
+			if (job.hasAttemptsLeft(this.config.jobMaxAttempts)) {
 				throw error;
 			}
 			await this.fail(job, BoardImportJobLogReason.MAX_ATTEMPTS);
@@ -118,12 +118,6 @@ export class BoardImportJobProcessService {
 
 	private logSkippedClosedJob(jobId: EntityId): void {
 		this.logger.warning('Board import job skipped', { jobId, reason: BoardImportJobLogReason.JOB_CLOSED });
-	}
-
-	private hasAttemptsLeft(job: BoardImportJob): boolean {
-		const hasAttemptsLeft = job.attempts < this.config.jobMaxAttempts;
-
-		return hasAttemptsLeft;
 	}
 
 	private getRemainingTimeInMs(job: BoardImportJob, now: Date): number {

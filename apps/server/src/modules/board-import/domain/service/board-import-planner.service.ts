@@ -143,10 +143,17 @@ export class BoardImportPlannerService {
 		}
 
 		if (element.type === IntermediateElementType.FILE && element.url !== undefined) {
-			const { url, mimeType } = element;
+			const { url, mimeType, sizeInBytes } = element;
 			const name = this.toSingleLine(element.name);
+			const file: PlannedElement = {
+				type: PlannedElementType.FILE,
+				url,
+				name,
+				...(mimeType !== undefined && { mimeType }),
+				...(sizeInBytes !== undefined && { sizeInBytes }),
+			};
 
-			return [{ type: PlannedElementType.FILE, url, name, ...(mimeType !== undefined && { mimeType }) }];
+			return [file];
 		}
 
 		// The switch of the instance for the link element is not checked. The client shows no link element when it is off.

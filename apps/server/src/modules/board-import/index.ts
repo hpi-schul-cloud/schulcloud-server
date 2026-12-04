@@ -27,5 +27,8 @@ export {
 	IntermediateSection,
 	IntermediateSectionWidth,
 } from './domain';
-export { BoardImportSourceHttpClientService } from './domain/service/board-import-source-http-client.service';
+export {
+	BoardImportSourceHttpClientService,
+	BoardImportSourceResponse,
+} from './domain/service/board-import-source-http-client.service';
 export { BoardImportSourceReaderRegistryService } from './domain/service/board-import-source-reader-registry.service';

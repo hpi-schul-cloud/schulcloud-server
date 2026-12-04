@@ -1,0 +1,94 @@
+{
+	"data": [
+		{
+			"id": 4152516386,
+			"type": "wish",
+			"attributes": {
+				"id": 4152516386,
+				"hashid": "post_O7A9QmR41jelZ6x3",
+				"wall_id": 274318179,
+				"wall_section_id": 404879047,
+				"wall_section_hashid": "sec_d6AO26Jwk3YQ2ojL",
+				"headline": "Oopsie",
+				"subject": "Oopsie",
+				"body": "<p>Oh no!</p>",
+				"color": null,
+				"sort_index": -56243200,
+				"published": true
+			}
+		},
+		{
+			"id": 4152516780,
+			"type": "wish",
+			"attributes": {
+				"id": 4152516780,
+				"hashid": "post_MbejW1KkYveyQNkG",
+				"wall_id": 274318179,
+				"wall_section_id": 404879047,
+				"wall_section_hashid": "sec_d6AO26Jwk3YQ2ojL",
+				"headline": "FWU",
+				"subject": "FWU",
+				"body": "",
+				"color": null,
+				"sort_index": -80134144,
+				"published": true
+			}
+		},
+		{
+			"id": 4152517750,
+			"type": "wish",
+			"attributes": {
+				"id": 4152517750,
+				"hashid": "post_R7dXadK7oxNlW6bl",
+				"wall_id": 274318179,
+				"wall_section_id": 404879047,
+				"wall_section_hashid": "sec_d6AO26Jwk3YQ2ojL",
+				"headline": "Bum",
+				"subject": "Bum",
+				"body": "",
+				"color": null,
+				"sort_index": -136168448,
+				"published": true
+			}
+		},
+		{
+			"id": 4152518382,
+			"type": "wish",
+			"attributes": {
+				"id": 4152518382,
+				"hashid": "post_kxodWG5m3R7EQgP7",
+				"wall_id": 274318179,
+				"wall_section_id": 404879047,
+				"wall_section_hashid": "sec_d6AO26Jwk3YQ2ojL",
+				"headline": "Grünwald",
+				"subject": "Grünwald",
+				"body": "",
+				"color": null,
+				"sort_index": -174951424,
+				"published": true
+			}
+		},
+		{
+			"id": 4169828003,
+			"type": "wish",
+			"attributes": {
+				"id": 4169828003,
+				"hashid": "post_wKmOZ5KB634VazMA",
+				"wall_id": 274318179,
+				"wall_section_id": 404879047,
+				"wall_section_hashid": "sec_d6AO26Jwk3YQ2ojL",
+				"headline": "Red post",
+				"subject": "Red post",
+				"body": "<p>This is just some basic text with beer 🍻</p>",
+				"color": "red",
+				"sort_index": -1239785593856,
+				"published": true
+			}
+		}
+	],
+	"meta": {
+		"is_first_page": true,
+		"next": null,
+		"pagination_order": "sort_index"
+	}
+}
