@@ -6,10 +6,12 @@ import {
 	type BoardImportNote,
 	BoardImportNoteType,
 	type BoardPlan,
+	IntermediateBoardLayout,
 	type IntermediateCard,
 	type IntermediateElement,
 	IntermediateElementType,
 	IntermediateSectionWidth,
+	PlannedBoardLayout,
 	type PlannedCard,
 	PlannedCardColor,
 	PlannedElementType,
@@ -43,6 +45,7 @@ describe(BoardImportPlannerService.name, () => {
 				const expectedPlan: BoardPlan = {
 					version: BOARD_PLAN_VERSION,
 					title: 'Board',
+					layout: PlannedBoardLayout.COLUMNS,
 					columns: [
 						{
 							title: 'First',
@@ -219,6 +222,7 @@ describe(BoardImportPlannerService.name, () => {
 				const expectedPlan: BoardPlan = {
 					version: BOARD_PLAN_VERSION,
 					title: 'Board title',
+					layout: PlannedBoardLayout.LIST,
 					columns: [{ title: 'Section title', cards: [{ title: 'Card title', elements: [] }] }],
 					notes: [],
 				};
@@ -331,6 +335,7 @@ describe(BoardImportPlannerService.name, () => {
 				const expectedPlan: BoardPlan = {
 					version: BOARD_PLAN_VERSION,
 					title: 'Board',
+					layout: PlannedBoardLayout.LIST,
 					columns: [{ title: 'Section', cards: [{ title: 'Card', elements: [] }] }],
 					notes: [],
 				};
@@ -914,6 +919,145 @@ describe(BoardImportPlannerService.name, () => {
 				const result = service.plan(board);
 
 				expect(result.columns[0].cards[0].color).toBe(expectedColor);
+			});
+		});
+
+		describe('when the source sets no layout', () => {
+			const setup = () => {
+				const section = { title: 'Section', cards: [] };
+				const boardWithOneSection = intermediateBoardFactory.build({ sections: [section] });
+				const boardWithTwoSections = intermediateBoardFactory.build({ sections: [section, section] });
+				const boardWithoutSections = intermediateBoardFactory.build({ sections: [] });
+
+				return { boardWithOneSection, boardWithTwoSections, boardWithoutSections };
+			};
+
+			it('should plan a single-column board for one section', () => {
+				const { boardWithOneSection } = setup();
+
+				const result = service.plan(boardWithOneSection);
+
+				expect(result.layout).toBe(PlannedBoardLayout.LIST);
+			});
+
+			it('should plan a multi-column board for more sections', () => {
+				const { boardWithTwoSections } = setup();
+
+				const result = service.plan(boardWithTwoSections);
+
+				expect(result.layout).toBe(PlannedBoardLayout.COLUMNS);
+			});
+
+			it('should plan a multi-column board for no sections', () => {
+				const { boardWithoutSections } = setup();
+
+				const result = service.plan(boardWithoutSections);
+
+				expect(result.layout).toBe(PlannedBoardLayout.COLUMNS);
+			});
+		});
+
+		describe('when the source sets the layout', () => {
+			const setup = () => {
+				const section = { title: 'Section', cards: [] };
+				const columnsBoardWithOneSection = intermediateBoardFactory.build({
+					layout: IntermediateBoardLayout.COLUMNS,
+					sections: [section],
+				});
+				const listBoardWithTwoSections = intermediateBoardFactory.build({
+					layout: IntermediateBoardLayout.LIST,
+					sections: [section, section],
+				});
+
+				return { columnsBoardWithOneSection, listBoardWithTwoSections };
+			};
+
+			it('should plan a multi-column board for the multi-column layout', () => {
+				const { columnsBoardWithOneSection } = setup();
+
+				const result = service.plan(columnsBoardWithOneSection);
+
+				expect(result.layout).toBe(PlannedBoardLayout.COLUMNS);
+			});
+
+			it('should plan a single-column board for the single-column layout', () => {
+				const { listBoardWithTwoSections } = setup();
+
+				const result = service.plan(listBoardWithTwoSections);
+
+				expect(result.layout).toBe(PlannedBoardLayout.LIST);
+			});
+		});
+
+		describe('when cards have a free position and connections', () => {
+			const setup = () => {
+				const html = '<p>Text</p>';
+				const board = intermediateBoardFactory.build({
+					connections: [
+						{ fromCardId: 'first', toCardId: 'second', label: 'Label' },
+						{ fromCardId: 'second', toCardId: 'first' },
+					],
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{
+									id: 'first',
+									title: 'First',
+									position: { top: 10, left: 20, width: 250, height: 70 },
+									elements: [{ type: IntermediateElementType.TEXT, html }],
+								},
+								{ id: 'second', title: 'Second', position: { top: 300, left: 0 }, elements: [] },
+							],
+						},
+					],
+				});
+				const expectedCards: PlannedCard[] = [
+					{ title: 'First', elements: [{ type: PlannedElementType.TEXT, html }] },
+					{ title: 'Second', elements: [] },
+				];
+				const expectedNotes: BoardImportNote[] = [
+					{ type: BoardImportNoteType.FREE_ARRANGEMENT_LEFT_OUT },
+					{ type: BoardImportNoteType.CONNECTIONS_LEFT_OUT },
+				];
+
+				return { board, expectedCards, expectedNotes };
+			};
+
+			it('should plan the cards without the position and the connections', () => {
+				const { board, expectedCards } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards).toEqual(expectedCards);
+			});
+
+			it('should write one note for the arrangement and one note for the connections', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+		});
+
+		describe('when cards have a free position and the board has no connections', () => {
+			const setup = () => {
+				const board = intermediateBoardFactory.build({
+					connections: [],
+					sections: [{ title: 'Section', cards: [{ title: 'Card', position: { top: 0, left: 0 }, elements: [] }] }],
+				});
+				const expectedNotes: BoardImportNote[] = [{ type: BoardImportNoteType.FREE_ARRANGEMENT_LEFT_OUT }];
+
+				return { board, expectedNotes };
+			};
+
+			it('should write only the note for the arrangement', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
 			});
 		});
 

@@ -7,6 +7,7 @@ export { BoardImportProgress } from './board-import-progress';
 export {
 	BOARD_PLAN_VERSION,
 	BoardPlan,
+	PlannedBoardLayout,
 	PlannedCard,
 	PlannedCardColor,
 	PlannedColumn,
@@ -20,10 +21,13 @@ export { BoardImportTarget, BoardImportTargetType } from './board-import-target'
 export {
 	IntermediateBackground,
 	IntermediateBoard,
+	IntermediateBoardLayout,
 	IntermediateCard,
+	IntermediateConnection,
 	IntermediateCoordinates,
 	IntermediateElement,
 	IntermediateElementType,
+	IntermediatePosition,
 	IntermediateSection,
 	IntermediateSectionWidth,
 } from './intermediate-board';

@@ -22,7 +22,9 @@ const BOARD_QUERY =
 	'lists { id name position color } ' +
 	'cards { id title description link videoConference color enableContract ' +
 	'attachments { id filename length mimetype downloadLink } ' +
-	'kanbanPosition { listId position } worldMapPosition { lat lng } } } }';
+	'kanbanPosition { listId position } worldMapPosition { lat lng } ' +
+	'timeLinePosition { position } storyPosition { position } ' +
+	'chalkBoardPosition { top left width height connections { id fromId toId label } } } } }';
 const VISITOR_HEADER = 'x-token';
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const BOARD_ERROR_CODE = 'BOARD_ERROR';

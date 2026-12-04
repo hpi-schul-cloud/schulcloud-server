@@ -20,6 +20,10 @@ The board shows each column and card to all readers. When the source hides a sec
 
 When the planner converts the HTML of a text element and formats are lost, it writes one import note for the board, not one note for each text (2026-12-01). The text itself always stays.
 
+A source module sets the layout of the board (multi-column or single-column) in the intermediate model when the type of the source board gives it (2026-12-04). For a board without layout, the planner selects the layout: single-column for one section, multi-column in all other cases. The board plan holds the layout, and the exporter creates the board with it. A stored plan without layout is a multi-column board.
+
+The free position of a card and the connections between cards are properties of the intermediate model (2026-12-04). The board cannot show them. The planner leaves them out and writes one import note for the arrangement and one for the connections.
+
 ## Context
 
 Each source has its own data format ([0014](0014-one-module-for-each-source.md)). The board of the server has limits and rules: a maximum length of the board title, a fixed set of element types, a fixed set of card colours. Content of a source that does not fit must be shortened, replaced or left out, and the user must learn about it.

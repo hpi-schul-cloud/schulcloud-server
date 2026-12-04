@@ -11,6 +11,8 @@ export enum BoardImportNoteType {
 	// One note for a board, not one for each text.
 	TEXT_FORMATTING_LOST = 'text-formatting-lost',
 	MAP_VIEW_LEFT_OUT = 'map-view-left-out',
+	FREE_ARRANGEMENT_LEFT_OUT = 'free-arrangement-left-out',
+	CONNECTIONS_LEFT_OUT = 'connections-left-out',
 }
 
 // One content of the source that the board does not contain as the source has it.
