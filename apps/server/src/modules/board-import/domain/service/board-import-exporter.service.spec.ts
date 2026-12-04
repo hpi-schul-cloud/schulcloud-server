@@ -343,6 +343,27 @@ describe(BoardImportExporterService.name, () => {
 			});
 		});
 
+		describe('when the plan has one column', () => {
+			const setup = () => {
+				const { token, session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const planWithOneColumn = boardPlanFactory.build({ columns: [{ title: 'Section', cards: [] }] });
+
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
+
+				return { token, session, job, planWithOneColumn };
+			};
+
+			it('should create a single-column board', async () => {
+				const { token, session, job, planWithOneColumn } = setup();
+
+				await service.export(job, session, planWithOneColumn);
+
+				expect(boardsClient.createBoard).toHaveBeenCalledWith(token, expect.objectContaining({ layout: 'list' }));
+			});
+		});
+
 		describe('when the colour of a card cannot be set', () => {
 			const setup = (error: unknown) => {
 				const { session } = setupSession();
