@@ -104,7 +104,5 @@ export interface IntermediateBoard {
 	background?: IntermediateBackground;
 	// The font of the whole board, as a CSS font family.
 	fontFamily?: string;
-	// The name that the source gives the font of the whole board, when the source has no CSS font family for it.
-	fontName?: string;
 	sections: IntermediateSection[];
 }

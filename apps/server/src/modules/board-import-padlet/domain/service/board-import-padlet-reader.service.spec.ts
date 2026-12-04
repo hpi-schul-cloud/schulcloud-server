@@ -159,7 +159,7 @@ describe(BoardImportPadletReaderService.name, () => {
 
 				const cardTitles = result.sections.map((section) => section.cards.map((card) => card.title));
 				expect(cardTitles).toEqual(shelfCardTitles);
-				expect(result.fontName).toEqual(shelfFont);
+				expect(result.fontFamily).toEqual(shelfFont);
 			});
 
 			it('should read the page, the starting state, the posts and the sections', async () => {

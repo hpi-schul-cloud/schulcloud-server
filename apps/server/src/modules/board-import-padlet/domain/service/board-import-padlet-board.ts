@@ -148,7 +148,7 @@ export const mapPadletBoard = (data: PadletBoardData, source: BoardImportSource)
 		title: toText(wall.title),
 		description: toText(wall.description),
 		background: mapBackground(wall),
-		fontName: mapFont(wall, fonts),
+		fontFamily: mapFont(wall, fonts),
 		sections: mappedSections,
 	};
 

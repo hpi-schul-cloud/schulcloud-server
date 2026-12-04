@@ -317,7 +317,6 @@ describe(BoardImportPlannerService.name, () => {
 					tags: ['tag'],
 					background: { color: '#123456', imageUrl: 'https://source.example/image.jpg' },
 					fontFamily: 'Arial',
-					fontName: 'Font of the source',
 					sections: [
 						{
 							title: 'Section',

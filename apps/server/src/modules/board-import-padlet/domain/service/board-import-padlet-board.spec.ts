@@ -71,7 +71,7 @@ describe('mapPadletBoard', () => {
 					imageUrl:
 						'https://elvis.padletcdn.com/1/atat/e_in-u_1773398369/appbR1Qbe0DGnDKkS/tblhZFRy95OZHncLj/recX37Mn8SxqQASZ7/fldJu5JvkUBo8MUFA',
 				},
-				fontName: 'Alps',
+				fontFamily: 'Alps',
 				sections: [
 					{
 						title: 'Bilders',
@@ -307,7 +307,7 @@ describe('mapPadletBoard', () => {
 			const result = mapPadletBoard(data, source);
 
 			expect(result.background).toBeUndefined();
-			expect(result.fontName).toBeUndefined();
+			expect(result.fontFamily).toBeUndefined();
 		});
 	});
 
