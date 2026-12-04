@@ -73,7 +73,7 @@ describe(BoardImportEdumapsReaderService.name, () => {
 				const { job } = setupJob(content);
 
 				const sectionTitles = ['💡 Basics', '🎬 More colors and files', '✍️ More things', 'Unsupported stuff'];
-				const cardCounts = [2, 3, 3, 5];
+				const cardCounts = [2, 5, 4, 5];
 
 				return { job, content, sectionTitles, cardCounts };
 			};

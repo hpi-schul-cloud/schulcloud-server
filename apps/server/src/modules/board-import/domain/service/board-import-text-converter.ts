@@ -68,7 +68,8 @@ const TABLE_SECTIONS = ['thead', 'tbody', 'tfoot'];
 const INLINE_CONTAINERS = [...HEADINGS, ...PLAIN_BLOCKS, 'p'];
 // Blocks that can be in a heading of the source, but not in a heading of the editor.
 const BLOCKS_WITHOUT_HEADING = new Set([...LISTS, 'blockquote', 'table']);
-const LOST_ELEMENTS = new Set(['big', 'center', 'code', 'kbd', 'pre', 'q', 'samp', 'small', 'tt']);
+// A text in details is hidden in the source until a click, and it is always visible on the board.
+const LOST_ELEMENTS = new Set(['big', 'center', 'code', 'details', 'kbd', 'pre', 'q', 'samp', 'small', 'tt']);
 const LOST_ALIGNMENTS = new Set(['center', 'end', 'justify', 'right']);
 const LOST_STYLES = ['font', 'font-family', 'font-size'];
 const VENDOR_PREFIX = /^-(webkit|moz)-/;
@@ -187,6 +188,12 @@ const STYLE_FORMATS: StyleFormat[] = [
 
 const isAlignmentLost = (alignment: string | undefined): boolean =>
 	LOST_ALIGNMENTS.has((alignment ?? '').toLowerCase().replace(VENDOR_PREFIX, ''));
+
+// The client renders the TeX in a span with this class as a formula.
+const FORMULA_CLASS = 'math-tex';
+
+const isFormula = ({ name, attribs }: SourceElement): boolean =>
+	name === 'span' && (attribs.class ?? '').split(/\s+/).includes(FORMULA_CLASS);
 
 const isSpanLost = (span: string | undefined): boolean => Number.parseInt(span ?? '1', 10) > 1;
 
@@ -308,6 +315,12 @@ class TextPreparation {
 	private convertFormats(element: SourceElement): void {
 		const { name, attribs } = element;
 		const selection = this.document(element);
+		if (isFormula(element)) {
+			this.hasLostFormatting ||= parseStyle(attribs.style).size > 0;
+			selection.attr({ class: FORMULA_CLASS }).removeAttr('style');
+
+			return;
+		}
 		const linkUrl = name === 'a' ? toSafeLinkUrl(attribs.href ?? '') : undefined;
 		if (linkUrl !== undefined) {
 			selection.attr({ href: linkUrl, target: '_blank', rel: 'noopener noreferrer' });
@@ -502,6 +515,7 @@ export const convertBoardImportText = (sourceHtml: string): ConvertedText => {
 	const html = sanitizeHtml(document.html(), {
 		allowedTags: EDITOR_TAGS,
 		allowedAttributes: { a: ['href', 'target', 'rel'], figure: ['class'], span: ['style'] },
+		allowedClasses: { span: [FORMULA_CLASS] },
 		transformTags: { ...EDITOR_TAG_OF_SOURCE_TAG, ...headingTags },
 	});
 	const convertedText: ConvertedText = {

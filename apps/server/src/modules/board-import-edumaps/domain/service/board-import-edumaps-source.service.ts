@@ -12,6 +12,7 @@ import {
 	BOARD_IMPORT_EDUMAPS_SWITCH_KEY,
 } from '../../board-import-edumaps.constants';
 import { isPinboard } from './edumaps-board';
+import { EDUMAPS_FILE_HOSTS } from './edumaps-content';
 import { EdumapsExportError, isEdumapsExportError, parseEdumapsExport } from './edumaps-export';
 
 const ERROR_TYPES: Record<EdumapsExportError, ErrorType> = {
@@ -38,7 +39,7 @@ const MAP_TYPE_NOT_SUPPORTED: ErrorType = {
 	defaultMessage: 'The Edumap is not a pinboard. Only a pinboard can be imported.',
 };
 
-// Edumaps has no share link in the import. The boards and their files are not requested from Edumaps.
+// Edumaps has no share link in the import. The board is not requested from Edumaps, only its files.
 @Injectable()
 export class BoardImportEdumapsSourceService implements BoardImportSourceDefinition {
 	public readonly type = BOARD_IMPORT_EDUMAPS_SOURCE_TYPE;
@@ -47,7 +48,7 @@ export class BoardImportEdumapsSourceService implements BoardImportSourceDefinit
 
 	public readonly boardHosts: string[] = [];
 
-	public readonly fileHosts: string[] = [];
+	public readonly fileHosts: string[] = [...EDUMAPS_FILE_HOSTS];
 
 	public readonly importFile: BoardImportFileDefinition = {
 		maxSizeInBytes: BOARD_IMPORT_EDUMAPS_EXPORT_MAX_SIZE_IN_BYTES,
