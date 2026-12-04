@@ -9,6 +9,7 @@ import {
 } from '@modules/board-import';
 import { BOARD_IMPORT_EDUMAPS_SOURCE_TYPE } from '../../board-import-edumaps.constants';
 import { readEdumapsFixture } from '../../testing';
+import { EdumapsNotSupportedKind } from './edumaps-content';
 import { mapEdumapsExport } from './edumaps-board';
 import { type EdumapsExport, isEdumapsExportError, parseEdumapsExport } from './edumaps-export';
 
@@ -39,6 +40,12 @@ describe('mapEdumapsExport', () => {
 	};
 
 	const text = (html: string): IntermediateCard['elements'] => [{ type: IntermediateElementType.TEXT, html }];
+	const file = (name: string, url?: string): IntermediateCard['elements'][number] => {
+		return { type: IntermediateElementType.FILE, name, ...(url !== undefined && { url }) };
+	};
+	const notSupported = (kind: EdumapsNotSupportedKind): IntermediateCard['elements'][number] => {
+		return { type: IntermediateElementType.NOT_SUPPORTED, kind };
+	};
 
 	describe('when the export is the pinboard of the test boards', () => {
 		const setup = () => {
@@ -59,27 +66,35 @@ describe('mapEdumapsExport', () => {
 							{
 								title: 'Auswahl',
 								elements: text(
-									'<p>**Die **3 {stärksten}{#B12C21} Ideen *markieren* ++😋++ {a link}{https://fwu.de}. </p>' +
-										'<p>[Tooltip]{Mein Tooltip}</p>' +
-										'<p>?? This is a Spoiler!</p>' +
-										'<p>Equation: \\( a^x \\)</p>' +
-										'<p>&amp;&amp;msg:Popup!&amp;&amp;</p>' +
-										'<p>---</p>' +
-										'<p>||| Head 1 | Head 2 | Head 3<br>|| A1 | A2 | A3<br>|| B1 | B2 | B3</p>' +
-										'<p>- Eins<br>- Zwei<br>- Drei</p>' +
-										'<p>-- Eins<br>-- Zwei<br>-- Drei</p>' +
-										'<p>&gt; Chocolate ice cream is the best. – Confuzius</p>' +
-										'<p>!#anchor</p>'
+									'<p><strong>Die </strong>3 <span style="color:#B12C21">stärksten</span> Ideen <em>markieren</em> ' +
+										'<u>😋</u> <a href="https://fwu.de">a link</a>.</p>' +
+										'<p>Tooltip (Mein Tooltip)</p>' +
+										'<details><p>This is a Spoiler!</p></details>' +
+										'<p>Equation: <span class="math-tex">\\( a^x \\)</span></p>' +
+										'<p>Popup!</p>' +
+										'<hr>' +
+										'<table><thead><tr><th>Head 1</th><th>Head 2</th><th>Head 3</th></tr></thead>' +
+										'<tbody><tr><td>A1</td><td>A2</td><td>A3</td></tr><tr><td>B1</td><td>B2</td><td>B3</td></tr></tbody></table>' +
+										'<ul><li>Eins</li><li>Zwei</li><li>Drei</li></ul>' +
+										'<ol><li>Eins</li><li>Zwei</li><li>Drei</li></ol>' +
+										'<blockquote><p>Chocolate ice cream is the best. – Confuzius</p></blockquote>'
 								),
 							},
 							{
 								title: 'Testbox',
-								elements: text(
-									'<p>QR: {qrcode:https://fwu.de}</p>' +
-										'<p>Uploading a video:</p>' +
-										'<p>https://www.edumaps.de/file/5801504382325554623.mp4/o507fq7 <br>' +
-										'Screencast_From_2026-11-30_16-09-31.mp4</p>'
-								),
+								elements: [
+									...text('<p>QR:</p>'),
+									notSupported(EdumapsNotSupportedKind.QR_CODE),
+									...text('<p>Uploading a video:</p>'),
+									file(
+										'Screencast_From_2026-11-30_16-09-31.mp4',
+										'https://www.edumaps.de/file/5801504382325554623.mp4/o507fq7'
+									),
+									...text('<p>Recorded audio:</p>'),
+									file('Klackklack.mp3', 'https://www.edumaps.de/file/12475503967514792322.mp3/507lshb'),
+									...text('<p>Uploaded audio:</p>'),
+									file('Hummel_bee.mp3', 'https://www.edumaps.de/file/15611058630230047387.mp3/l0qjho5'),
+								],
 							},
 						],
 					},
@@ -91,15 +106,48 @@ describe('mapEdumapsExport', () => {
 								title: 'Colorful!',
 								color: '#2ecc4024',
 								colorFilled: true,
-								elements: text('<p>This is a very {green}{#2ECC40} box</p>'),
+								elements: text('<p>This is a very <span style="color:#2ECC40">green</span> box</p>'),
 							},
 							{
-								title: '',
-								elements: text('<p>https://www.edumaps.de/file/2034267836428846571.jpg/jdie5aw</p>'),
+								title: 'IMG',
+								elements: [
+									file('2034267836428846571.jpg', 'https://www.edumaps.de/file/2034267836428846571.jpg/jdie5aw'),
+								],
 							},
 							{
-								title: '',
-								elements: text('<p>https://www.edumaps.de/file/1853094538484257625.pdf/onzck1o</p>'),
+								title: 'PDF',
+								elements: [
+									file('1853094538484257625.pdf', 'https://www.edumaps.de/file/1853094538484257625.pdf/onzck1o'),
+								],
+							},
+							{
+								title: 'True or false questions: Modes of vaccine action',
+								elements: [
+									file(
+										'True or false questions: Modes of vaccine action.h5p',
+										'https://playout.edumaps.de/h5p/de.siemensstiftung.114444.h5p'
+									),
+									...text(
+										'<p>Interactive exercise: With this exercise, students independently review and reinforce content on ' +
+											'the modes of vaccine action. This interactive quiz queries content related to the modes of vaccine ' +
+											'action in the human body. Note: The interactive exercise draws on and reviews the content of the ' +
+											'“Vaccine functions and types” information sheet.</p>' +
+											'<p><a href="https://www.edumaps.de/search/freemedia?id=de.siemensstiftung.114444">Medienquelle</a></p>'
+									),
+								],
+							},
+							{
+								title: 'Nur wohin? (Einfache Sprache / mp3)',
+								elements: [
+									file('Nur wohin? (Einfache Sprache-mp3).mp3', 'https://playout.edumaps.de/mp3/sodix-0001094029.mp3'),
+									...text(
+										'<p>Alina möchte ihren Geburtstag mit allen Lieblingsmenschen feiern. Doch es ist gar nicht so einfach, ' +
+											'einen Ort dafür zu finden. Eine Geschichte über gesellschaftliche Barrieren und den Willen, sie zu ' +
+											'überwinden. Dies ist die Audio-Datei der Kurzgeschichte „Nur wohin?“ von Britta Redweik in ' +
+											'Einfacher Sprache.</p>' +
+											'<p><a href="https://www.edumaps.de/search/freemedia?id=sodix-0001094029">Medienquelle</a></p>'
+									),
+								],
 							},
 						],
 					},
@@ -111,27 +159,60 @@ describe('mapEdumapsExport', () => {
 							{
 								title: 'Logo in der Mitte',
 								collapsed: true,
-								elements: text(
-									'<p>Hier steht text, dann ein Bild</p>' +
-										'<p>https://www.edumaps.de/file/2573465209542401875.png/81yofct <br>SVS.png</p>' +
-										'<p>Dann wieder Text</p>'
-								),
+								elements: [
+									...text('<p>Hier steht text, dann ein Bild</p>'),
+									file('SVS.png', 'https://www.edumaps.de/file/2573465209542401875.png/81yofct'),
+									...text('<p>Dann wieder Text</p>'),
+								],
 							},
-							{
-								title: 'Collaboration',
-								elements: text(
-									'<p>https://team.edumaps.de/p/www_371448_84762_o4nzu9tdnc<br>Teamtext vom 30.11.2026</p>'
-								),
-							},
+							{ title: 'Collaboration', elements: [notSupported(EdumapsNotSupportedKind.TEAM_TEXT)] },
 							{
 								title: 'Fonts+Colors',
 								collapsed: true,
 								elements: text(
-									'<p>- {Black}{#2A2A48}<br>- {Red}{#FF3125}<br>- {Dark red}{#B12C21}<br>- {Orange}{#FF851B}</p>' +
-										'<p>- {Blue}{#4267F5}<br>- {Ugly blue}{#34495E}<br>- {Purple}{#B10DC9}<br>- {Pink}{#F012BE}</p>' +
-										'<p>{Background green}{#2ECC40#}</p>' +
-										'<p>- {Custom orange 230,130,30}{#e6821e}<br>- {Custom 10,200,50}{#0ac832}</p>'
+									'<ul><li><span style="color:#2A2A48">Black</span></li><li><span style="color:#FF3125">Red</span></li>' +
+										'<li><span style="color:#B12C21">Dark red</span></li><li><span style="color:#FF851B">Orange</span></li></ul>' +
+										'<ul><li><span style="color:#4267F5">Blue</span></li><li><span style="color:#34495E">Ugly blue</span></li>' +
+										'<li><span style="color:#B10DC9">Purple</span></li><li><span style="color:#F012BE">Pink</span></li></ul>' +
+										'<p><span style="background-color:#2ECC40">Background green</span></p>' +
+										'<ul><li><span style="color:#e6821e">Custom orange 230,130,30</span></li>' +
+										'<li><span style="color:#0ac832">Custom 10,200,50</span></li></ul>'
 								),
+							},
+							{
+								title: 'Arbeitsblatt "OER 04 Was haben Staatsschulden mit mir zu tun?"',
+								elements: [
+									file(
+										'Arbeitsblatt "OER 04 Was haben Staatsschulden mit mir zu tun?".odt',
+										'https://playout.edumaps.de/odt/sodix-0001004518.odt'
+									),
+									...text(
+										'<p>Auch bei Staatsschulden gilt: Wer heute Kredite aufnimmt, muss sie in der Zukunft zurückzahlen. ' +
+											'Was bedeutet das für junge Menschen und kommende Generationen? Das Arbeitsblatt befragt, wofür der ' +
+											'Staat Geld ausgeben sollte.</p>' +
+											'<p><a href="https://www.edumaps.de/search/freemedia?id=sodix-0001004518">Medienquelle</a></p>'
+									),
+								],
+							},
+							{
+								title: 'Sound collage: Types of noise',
+								collapsed: true,
+								elements: [
+									file(
+										'Sound collage: Types of noise.mp3',
+										'https://playout.edumaps.de/mp3/de.siemensstiftung.101794.mp3'
+									),
+									...text(
+										'<p>Recording: Sound collage, suitable for conscious differentiation of different sources and causes ' +
+											'of noise. Noise is always disturbing and annoying. Even if it is not consciously perceived, it puts ' +
+											'a strain on the brain and on the autonomic nervous system. There are several causes of noise: road ' +
+											'traffic, loud radio music, children shouting, machines on a building site etc. Information and ' +
+											'ideas: Recording to be listened to closely. Who can hear which source of noise in the recording? ' +
+											'Relevant for teaching: Structure and function of a sensory organ Senses discover the environment ' +
+											'Games to practise using the senses</p>' +
+											'<p><a href="https://www.edumaps.de/search/freemedia?id=de.siemensstiftung.101794">Medienquelle</a></p>'
+									),
+								],
 							},
 						],
 					},
@@ -139,13 +220,10 @@ describe('mapEdumapsExport', () => {
 						title: 'Unsupported stuff',
 						color: '#4267f5',
 						cards: [
-							{ title: 'Questions', elements: text('<p>&lt;poll&gt;<br>Option A<br>Option B<br>&lt;/poll&gt;</p>') },
-							{
-								title: 'Checkboxes',
-								elements: text('<p>&lt;check-yesno&gt;<br>A<br>B<br>C<br>&lt;/check-yesno&gt;</p>'),
-							},
+							{ title: 'Questions', elements: [notSupported(EdumapsNotSupportedKind.POLL)] },
+							{ title: 'Checkboxes', elements: [notSupported(EdumapsNotSupportedKind.CHECKLIST)] },
 							{ title: 'Reactions', elements: text('<p>Comments, likes and evaluations</p>') },
-							{ title: 'Countdown', elements: text('<p>&amp;&amp;count:60&amp;&amp;</p>') },
+							{ title: 'Countdown', elements: [notSupported(EdumapsNotSupportedKind.COUNTDOWN)] },
 							{
 								title: 'Password protection',
 								passwordProtected: true,
@@ -392,39 +470,6 @@ describe('mapEdumapsExport', () => {
 			const result = mapBoxes(box, 'no box');
 
 			expect(result).toEqual([{ title: '', elements: [] }]);
-		});
-	});
-
-	describe('when the content of a box has HTML characters', () => {
-		const setup = () => {
-			const content = '<script>alert("x")</script> & <b>bold</b> &amp;';
-			const expectedElements = text(
-				'<p>&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &lt;b&gt;bold&lt;/b&gt; &amp;amp;</p>'
-			);
-
-			return { content, expectedElements };
-		};
-
-		it('should mask the characters', () => {
-			const { content, expectedElements } = setup();
-
-			const [card] = mapBoxes({ content });
-
-			expect(card.elements).toEqual(expectedElements);
-		});
-	});
-
-	describe('when the content of a box has paragraphs and line breaks', () => {
-		it.each([
-			['One\nTwo', '<p>One<br>Two</p>'],
-			['One\r\nTwo\rThree', '<p>One<br>Two<br>Three</p>'],
-			['One\n\nTwo', '<p>One</p><p>Two</p>'],
-			['\n\nOne\n \n\n\nTwo\n\n', '<p>One</p><p>Two</p>'],
-			['  indented\n\ttab', '<p>  indented<br>\ttab</p>'],
-		])('should keep them for %j', (content, expectedHtml) => {
-			const [card] = mapBoxes({ content });
-
-			expect(card.elements).toEqual(text(expectedHtml));
 		});
 	});
 
