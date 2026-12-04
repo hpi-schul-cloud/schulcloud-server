@@ -21,10 +21,13 @@ export {
 	BoardImportSourceRegistryService,
 	IntermediateBackground,
 	IntermediateBoard,
+	IntermediateBoardLayout,
 	IntermediateCard,
+	IntermediateConnection,
 	IntermediateCoordinates,
 	IntermediateElement,
 	IntermediateElementType,
+	IntermediatePosition,
 	IntermediateSection,
 	IntermediateSectionWidth,
 } from './domain';
