@@ -1,5 +1,5 @@
 const { authenticate } = require('@feathersjs/authentication');
-const { iff, isProvider } = require('feathers-hooks-common');
+const { iff, isProvider, disallow, discard } = require('feathers-hooks-common');
 
 const { Forbidden, BadRequest, GeneralError, Conflict } = require('../../../errors');
 
@@ -213,13 +213,6 @@ const preventNoTeamMember = (context) => {
 	if (!(context.data.submission || {}).teamMembers) {
 		context.data.teamMembers = [context.params.account.userId];
 	}
-	if (context.method === 'update' && (!context.data.teamMembers || context.data.teamMembers.length === 0)) {
-		return Promise.reject(
-			new Conflict({
-				message: 'Abgaben ohne TeamMember sind nicht erlaubt!',
-			})
-		);
-	}
 	return Promise.resolve(context);
 };
 
@@ -376,6 +369,9 @@ const preventMongoOperatorsInData = (context) => {
 	return context;
 };
 
+// set by the server, so requests must not set or overwrite them (_id is already dropped on create and patch)
+const INTERNAL_FIELDS = ['__v', 'createdAt', 'updatedAt'];
+
 const GRADING_FIELDS = ['grade', 'gradeComment', 'graded'];
 
 const canGrade = (context) => {
@@ -391,13 +387,6 @@ const canGrade = (context) => {
 const hasEditPermission = (context) => {
 	// may check that the teacher can't edit the submission itself (only grading allowed)
 	if (context.data.isTeamMember || context.data.isTeacher) {
-		return Promise.resolve(context);
-	}
-	return Promise.reject(new Forbidden());
-};
-
-const hasDeletePermission = (context) => {
-	if (context.data.isTeamMember) {
 		return Promise.resolve(context);
 	}
 	return Promise.reject(new Forbidden());
@@ -481,7 +470,7 @@ exports.before = () => ({
 	get: [globalHooks.hasPermission('SUBMISSIONS_VIEW')],
 	create: [
 		globalHooks.hasPermission('SUBMISSIONS_CREATE'),
-		iff(isProvider('external'), preventMongoOperatorsInData),
+		iff(isProvider('external'), [preventMongoOperatorsInData, discard(...INTERNAL_FIELDS)]),
 		insertHomeworkData,
 		insertSubmissionsData,
 		setTeamMembers,
@@ -491,23 +480,11 @@ exports.before = () => ({
 		maxTeamMembers,
 		canGrade,
 	],
-	update: [
-		globalHooks.hasPermission('SUBMISSIONS_EDIT'),
-		iff(isProvider('external'), preventMongoOperatorsInData),
-		insertSubmissionData,
-		insertHomeworkData,
-		insertSubmissionsData,
-		hasEditPermission,
-		preventNoTeamMember,
-		canRemoveOwner,
-		noDuplicateSubmissionForTeamMembers,
-		populateCourseGroup,
-		maxTeamMembers,
-		canGrade,
-	],
+	// a replace drops all fields that are not sent (e.g. the grading of a teacher), so external requests have to use patch
+	update: [iff(isProvider('external'), disallow())],
 	patch: [
 		globalHooks.hasPermission('SUBMISSIONS_EDIT'),
-		iff(isProvider('external'), preventMongoOperatorsInData),
+		iff(isProvider('external'), [preventMongoOperatorsInData, discard(...INTERNAL_FIELDS)]),
 		insertSubmissionData,
 		insertHomeworkData,
 		insertSubmissionsData,
@@ -520,14 +497,8 @@ exports.before = () => ({
 		globalHooks.permitGroupOperation,
 		canGrade,
 	],
-	remove: [
-		globalHooks.hasPermission('SUBMISSIONS_CREATE'),
-		insertSubmissionData,
-		insertHomeworkData,
-		insertSubmissionsData,
-		globalHooks.permitGroupOperation,
-		hasDeletePermission,
-	],
+	// submissions are deleted via api v3, which also deletes their files
+	remove: [disallow()],
 });
 
 exports.after = {

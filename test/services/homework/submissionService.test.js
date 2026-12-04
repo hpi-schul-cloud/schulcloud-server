@@ -1,4 +1,5 @@
 const chai = require('chai');
+const { ObjectId } = require('mongoose').Types;
 const appPromise = require('../../../src/app');
 const { submissionModel } = require('../../../src/services/homework/model');
 const { setupNestServices, closeNestServices } = require('../../utils/setup.nest.services');
@@ -52,6 +53,20 @@ async function createSubmission(
 }
 
 const getStoredSubmission = (id) => submissionModel.findById(id).lean().exec();
+
+async function createHomeworkInCourse() {
+	const [teacher, student] = await Promise.all([
+		testObjects.createTestUser({ roles: ['teacher'] }),
+		testObjects.createTestUser({ roles: ['student'] }),
+	]);
+	const course = await testObjects.createTestCourse({ teacherIds: [teacher._id], userIds: [student._id] });
+	const homework = await testObjects.createTestHomework({
+		teacherId: teacher._id,
+		courseId: course._id,
+		dueDate: '2030-11-16T12:47:00.000Z',
+	});
+	return { teacher, student, course, homework };
+}
 
 async function createGradedSubmission() {
 	const [teacher, student] = await Promise.all([
@@ -199,16 +214,7 @@ describe('submission service', function test() {
 		});
 
 		it('student can NOT CREATE a submission with a grade given as string', async () => {
-			const [teacher, student] = await Promise.all([
-				testObjects.createTestUser({ roles: ['teacher'] }),
-				testObjects.createTestUser({ roles: ['student'] }),
-			]);
-			const course = await testObjects.createTestCourse({ teacherIds: [teacher._id], userIds: [student._id] });
-			const homework = await testObjects.createTestHomework({
-				teacherId: teacher._id,
-				courseId: course._id,
-				dueDate: '2030-11-16T12:47:00.000Z',
-			});
+			const { student, course, homework } = await createHomeworkInCourse();
 			const params = await testObjects.generateRequestParamsFromUser(student);
 
 			await expectError(
@@ -276,18 +282,6 @@ describe('submission service', function test() {
 					});
 				});
 
-				it('can NOT UPDATE a submission with mongo operators', async () => {
-					const { storedSubmission, params } = await setup();
-
-					await expectError(
-						app.service('submissions').update(storedSubmission._id, { $set: { grade: 100 } }, params),
-						400,
-						invalidDataMessage
-					);
-
-					expect(await getStoredSubmission(storedSubmission._id)).to.deep.equal(storedSubmission);
-				});
-
 				it('can NOT CREATE a submission with mongo operators', async () => {
 					const { storedSubmission, params } = await setup();
 
@@ -307,6 +301,81 @@ describe('submission service', function test() {
 
 					expect(await submissionModel.countDocuments({ homeworkId: storedSubmission.homeworkId }).exec()).to.equal(1);
 				});
+			});
+		});
+	});
+
+	describe('internally managed fields', () => {
+		const getInternalFields = () => ({
+			_id: new ObjectId().toString(),
+			__v: 5,
+			createdAt: '2000-01-01T00:00:00.000Z',
+			updatedAt: '2000-01-01T00:00:00.000Z',
+		});
+
+		['teacher', 'student'].forEach((role) => {
+			describe(`as ${role}`, () => {
+				it('can NOT overwrite them when patching a submission', async () => {
+					const { storedSubmission, ...users } = await createGradedSubmission();
+					const params = await testObjects.generateRequestParamsFromUser(users[role]);
+					const data = { comment: 'updated', ...getInternalFields() };
+
+					await app.service('submissions').patch(storedSubmission._id, data, params);
+
+					expect(await getStoredSubmission(storedSubmission._id)).to.deep.equal({
+						...storedSubmission,
+						comment: 'updated',
+					});
+				});
+
+				it('can NOT set them when creating a submission', async () => {
+					const { course, homework, ...users } = await createHomeworkInCourse();
+					const params = await testObjects.generateRequestParamsFromUser(users[role]);
+					const internalFields = getInternalFields();
+					const data = {
+						schoolId: course.schoolId,
+						homeworkId: homework._id,
+						studentId: users.student._id,
+						...internalFields,
+					};
+					const startTime = Date.now();
+
+					const { _id } = await app.service('submissions').create(data, params);
+
+					const createdSubmission = await getStoredSubmission(_id);
+					expect(createdSubmission._id.toString()).to.not.equal(internalFields._id);
+					expect(createdSubmission.__v).to.equal(0);
+					expect(createdSubmission.createdAt.getTime()).to.be.at.least(startTime);
+					expect(createdSubmission.updatedAt.getTime()).to.be.at.least(startTime);
+				});
+			});
+		});
+	});
+
+	describe('update', () => {
+		['teacher', 'student'].forEach((role) => {
+			it(`${role} can NOT UPDATE (replace) a submission`, async () => {
+				const { storedSubmission, ...users } = await createGradedSubmission();
+				const params = await testObjects.generateRequestParamsFromUser(users[role]);
+				const { schoolId, homeworkId, studentId, teamMembers } = storedSubmission;
+				const data = { schoolId, homeworkId, studentId, teamMembers, comment: 'replaced' };
+
+				await expectError(app.service('submissions').update(storedSubmission._id, data, params), 405);
+
+				expect(await getStoredSubmission(storedSubmission._id)).to.deep.equal(storedSubmission);
+			});
+		});
+	});
+
+	describe('remove', () => {
+		['teacher', 'student'].forEach((role) => {
+			it(`${role} can NOT REMOVE a submission`, async () => {
+				const { storedSubmission, ...users } = await createGradedSubmission();
+				const params = await testObjects.generateRequestParamsFromUser(users[role]);
+
+				await expectError(app.service('submissions').remove(storedSubmission._id, params), 405);
+
+				expect(await getStoredSubmission(storedSubmission._id)).to.deep.equal(storedSubmission);
 			});
 		});
 	});
