@@ -630,12 +630,9 @@ describe('mapTaskcardsBoard', () => {
 			const secondHtml = findDescription(board, 'This the second');
 			const expectedSections: IntermediateSection[] = [
 				{
-					title: 'This is the first card',
-					cards: [{ title: 'This is the first card', color: undefined, elements: [] }],
-				},
-				{
-					title: 'This the second',
+					title: 'Timeline Test',
 					cards: [
+						{ title: 'This is the first card', color: undefined, elements: [] },
 						{
 							title: 'This the second',
 							color: '#dddd3c',
@@ -645,22 +642,12 @@ describe('mapTaskcardsBoard', () => {
 								file('SVS.png', 'image/png', 3610, '474f5865-39d2-48e8-b13a-ec3c71c251d7'),
 							],
 						},
-					],
-				},
-				{
-					title: "I'm the third!",
-					cards: [
 						{
 							title: "I'm the third!",
 							color: undefined,
 							elements: [text('FWU link'), { type: IntermediateElementType.LINK, url: 'https://www.fwu.de' }],
 						},
-					],
-				},
-				{ title: '4th', cards: [{ title: '4th', color: '#3cdd3c', elements: [text('Is green')] }] },
-				{
-					title: '5th',
-					cards: [
+						{ title: '4th', color: '#3cdd3c', elements: [text('Is green')] },
 						{
 							title: '5th',
 							color: undefined,
@@ -669,16 +656,16 @@ describe('mapTaskcardsBoard', () => {
 								file('Hummel_bee.mp3', 'audio/mpeg', 994211, '272c606e-184b-4d70-80e3-4c2bd96cd244'),
 							],
 						},
+						{ title: '6th', color: undefined, elements: [] },
+						{ title: '', color: undefined, elements: [text('This has no title')] },
 					],
 				},
-				{ title: '6th', cards: [{ title: '6th', color: undefined, elements: [] }] },
-				{ title: '', cards: [{ title: '', color: undefined, elements: [text('This has no title')] }] },
 			];
 
 			return { board, expectedSections };
 		};
 
-		it('should return one section for each card, with the title of the card, in the order of the timeline', () => {
+		it('should return one section with the title of the board and the cards in the order of the timeline', () => {
 			const { board, expectedSections } = setup();
 
 			const result = mapTaskcardsBoard(board, source);
@@ -704,28 +691,29 @@ describe('mapTaskcardsBoard', () => {
 			return { board, expectedTitles };
 		};
 
-		it('should put their sections last, in the order of the answer', () => {
+		it('should put them last, in the order of the answer', () => {
 			const { board, expectedTitles } = setup();
 
 			const result = mapTaskcardsBoard(board, source);
 
-			expect(result.sections.map((section) => section.title)).toEqual(expectedTitles);
+			expect(result.sections.map((section) => section.cards.map((card) => card.title))).toEqual([expectedTitles]);
 		});
 	});
 
 	describe('when a timeline has no cards', () => {
 		const setup = () => {
 			const board = { type: 1, name: 'Timeline' };
+			const expectedSections: IntermediateSection[] = [{ title: board.name, cards: [] }];
 
-			return { board };
+			return { board, expectedSections };
 		};
 
-		it('should return no sections', () => {
-			const { board } = setup();
+		it('should return one section without cards', () => {
+			const { board, expectedSections } = setup();
 
 			const result = mapTaskcardsBoard(board, source);
 
-			expect(result.sections).toEqual([]);
+			expect(result.sections).toEqual(expectedSections);
 		});
 	});
 
@@ -901,9 +889,7 @@ describe('mapTaskcardsBoard', () => {
 
 			const result = mapTaskcardsBoard(board, source);
 
-			expect(result.sections).toHaveLength(1);
-			expect(result.sections[0].title).toBe('');
-			expect(result.sections[0].cards.map((card) => card.title)).toEqual(expectedTitles);
+			expect(result.sections.map((section) => section.cards.map((card) => card.title))).toEqual([expectedTitles]);
 		});
 
 		it('should give a position only to the cards that have it', () => {

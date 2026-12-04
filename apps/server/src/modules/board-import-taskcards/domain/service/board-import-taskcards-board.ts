@@ -236,20 +236,17 @@ const mapWorldMap = (board: JsonObject): BoardStructure => {
 	return structure;
 };
 
-// Each card is a section with the title of the card, so that the board shows the cards side by side as the
-// timeline does.
 const mapTimeline = (board: JsonObject): BoardStructure => {
-	const cards = mapOrderedCards(orderCards(board, (card) => toOrderPosition(card.timeLinePosition), byNumber));
-	const sections = cards.map((card): IntermediateSection => {
-		return { title: card.title, cards: [card] };
-	});
-	const structure: BoardStructure = { sections };
+	const orderedCards = orderCards(board, (card) => toOrderPosition(card.timeLinePosition), byNumber);
+	const cards = mapOrderedCards(orderedCards);
+	const structure: BoardStructure = { sections: [mapSectionOfBoard(board, cards)] };
 
 	return structure;
 };
 
 const mapBlog = (board: JsonObject): BoardStructure => {
-	const cards = mapOrderedCards(orderCards(board, (card) => toOrderPosition(card.storyPosition), byNumber));
+	const orderedCards = orderCards(board, (card) => toOrderPosition(card.storyPosition), byNumber);
+	const cards = mapOrderedCards(orderedCards);
 	const structure: BoardStructure = { sections: [mapSectionOfBoard(board, cards)] };
 
 	return structure;
