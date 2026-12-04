@@ -11,14 +11,14 @@ export class BoardImportPadletSourceService implements BoardImportSourceDefiniti
 
 	public readonly boardHosts: string[];
 
-	// The import reads no files of a Padlet.
-	public readonly fileHosts: string[] = [];
+	public readonly fileHosts: string[];
 
 	constructor(
 		@Inject(BOARD_IMPORT_PADLET_CONFIG_TOKEN) config: BoardImportPadletConfig,
 		boardImportSourceRegistryService: BoardImportSourceRegistryService
 	) {
 		this.boardHosts = config.boardHosts;
+		this.fileHosts = config.fileHosts;
 		boardImportSourceRegistryService.registerSource(this);
 	}
 }

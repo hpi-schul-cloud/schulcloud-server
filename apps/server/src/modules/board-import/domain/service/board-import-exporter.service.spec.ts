@@ -109,9 +109,11 @@ describe(BoardImportExporterService.name, () => {
 		};
 	};
 
-	const captionParams = (file: PlannedFileElement) => {
-		return { data: { type: ContentElementType.FILE, content: { caption: file.name, alternativeText: '' } } };
+	const fileParams = (caption: string, alternativeText: string) => {
+		return { data: { type: ContentElementType.FILE, content: { caption, alternativeText } } };
 	};
+
+	const captionParams = (file: PlannedFileElement) => fileParams(file.name, '');
 
 	const text1 = '<p>Text 1</p>';
 	const text2 = '<p>Text 2</p>';
@@ -568,6 +570,41 @@ describe(BoardImportExporterService.name, () => {
 
 				expect(cardClient.createCardElement.mock.calls).toEqual([[token, card.id, { type: ContentElementType.LINK }]]);
 				expect(linkPreviewService.buildLinkContent).toHaveBeenCalledWith(newElementId, linkUrl, session);
+			});
+		});
+
+		describe('when files of the plan have a caption or an alternative text', () => {
+			const setup = () => {
+				const { token, session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const type = PlannedElementType.FILE;
+				const url = 'https://files.example/1';
+				const caption = 'A photo';
+				const alternativeText = 'A bat';
+				const fileWithBoth: PlannedFileElement = { type, url, name: 'photo.jpg', caption, alternativeText };
+				const fileWithAlternativeText: PlannedFileElement = { type, url, name: '', alternativeText };
+				const planWithFiles = boardPlanFactory.build({
+					columns: [{ title: 'Column', cards: [{ title: 'Card', elements: [fileWithBoth, fileWithAlternativeText] }] }],
+				});
+				const card = buildCard(undefined, [newId(), newId()]);
+				const expectedUpdates = [
+					[token, card.elements[0].id, fileParams(caption, alternativeText)],
+					[token, card.elements[1].id, fileParams('', alternativeText)],
+				];
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
+				columnClient.createCard.mockResolvedValueOnce(card);
+				fileTransferService.transfer.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined);
+
+				return { session, job, planWithFiles, expectedUpdates };
+			};
+
+			it('should set the caption and the alternative text of the plan and not the file name', async () => {
+				const { session, job, planWithFiles, expectedUpdates } = setup();
+
+				await service.export(job, session, planWithFiles);
+
+				expect(cardClient.updateCardElement.mock.calls).toEqual(expectedUpdates);
 			});
 		});
 
