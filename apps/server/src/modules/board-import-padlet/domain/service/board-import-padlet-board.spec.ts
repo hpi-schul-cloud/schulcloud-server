@@ -113,6 +113,7 @@ describe('mapPadletBoard', () => {
 						{
 							...buildCard('Red post'),
 							color: 'red',
+							colorFilled: true,
 							elements: [
 								{ type: IntermediateElementType.TEXT, html: '<p>This is just some basic text with beer 🍻</p>' },
 							],
@@ -194,16 +195,17 @@ describe('mapPadletBoard', () => {
 				buildSection({ id: 1, title: 'with colour', color, sort_index: 1 }),
 				buildSection({ id: 2, title: 'without colour', color: null, sort_index: 2 }),
 			]);
+			const colors = [color, undefined];
 
-			return { data, color };
+			return { data, colors };
 		};
 
 		it('should map the colour, and no colour for a section without one', () => {
-			const { data, color } = setup();
+			const { data, colors } = setup();
 
 			const result = mapPadletBoard(data, source);
 
-			expect(result.sections.map((section) => section.color)).toEqual([color, undefined]);
+			expect(result.sections.map((section) => section.color)).toEqual(colors);
 		});
 	});
 
@@ -226,45 +228,64 @@ describe('mapPadletBoard', () => {
 			);
 			const titlesOfFirst = ['in first'];
 			const titlesWithoutSection = ['no section', 'unknown section'];
+			const titlesBySection = [titlesOfFirst, titlesWithoutSection];
+			const titlesBySectionWithoutDefault = [[...titlesOfFirst, ...titlesWithoutSection], []];
 
-			return { data, dataWithoutDefaultSection, titlesOfFirst, titlesWithoutSection };
+			return { data, dataWithoutDefaultSection, titlesBySection, titlesBySectionWithoutDefault };
 		};
 
 		it('should put the card into the default section of the Padlet', () => {
-			const { data, titlesOfFirst, titlesWithoutSection } = setup();
+			const { data, titlesBySection } = setup();
 
 			const result = mapPadletBoard(data, source);
 
-			expect(titlesOfCards(result.sections[0].cards)).toEqual(titlesOfFirst);
-			expect(titlesOfCards(result.sections[1].cards)).toEqual(titlesWithoutSection);
+			expect(result.sections.map((section) => titlesOfCards(section.cards))).toEqual(titlesBySection);
 		});
 
 		it('should put the card into the first section when the Padlet names no default section', () => {
-			const { dataWithoutDefaultSection, titlesOfFirst, titlesWithoutSection } = setup();
+			const { dataWithoutDefaultSection, titlesBySectionWithoutDefault } = setup();
 
 			const result = mapPadletBoard(dataWithoutDefaultSection, source);
 
-			expect(titlesOfCards(result.sections[0].cards)).toEqual([...titlesOfFirst, ...titlesWithoutSection]);
-			expect(result.sections[1].cards).toEqual([]);
+			expect(result.sections.map((section) => titlesOfCards(section.cards))).toEqual(titlesBySectionWithoutDefault);
 		});
 	});
 
 	describe('when the Padlet shows sections but the data have none', () => {
 		const setup = () => {
 			const data = buildData(wallWithSections, [], [buildPost({ subject: 'post', wall_section_id: 1 })]);
+			const sectionTitles = [''];
 			const titles = ['post'];
 
-			return { data, titles };
+			return { data, sectionTitles, titles };
 		};
 
 		it('should map one section without a title that has the cards of all posts', () => {
-			const { data, titles } = setup();
+			const { data, sectionTitles, titles } = setup();
 
 			const result = mapPadletBoard(data, source);
 
-			expect(result.sections).toHaveLength(1);
-			expect(result.sections[0].title).toEqual('');
+			expect(result.sections.map((section) => section.title)).toEqual(sectionTitles);
 			expect(titlesOfCards(result.sections[0].cards)).toEqual(titles);
+		});
+	});
+
+	describe('when a post has a colour and Padlet hides its content', () => {
+		const setup = () => {
+			const title = 'hidden';
+			const color = 'red';
+			const data = buildData(wallWithoutSections, [], [buildPost({ subject: title, color, is_content_hidden: true })]);
+			const expectedCard: IntermediateCard = { title, color, colorFilled: true, contentHidden: true, elements: [] };
+
+			return { data, expectedCard };
+		};
+
+		it('should map a filled colour and the hidden content', () => {
+			const { data, expectedCard } = setup();
+
+			const result = mapPadletBoard(data, source);
+
+			expect(result.sections[0].cards).toEqual([expectedCard]);
 		});
 	});
 

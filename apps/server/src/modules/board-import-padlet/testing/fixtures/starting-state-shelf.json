@@ -9,12 +9,12 @@
 		"domain_name": "padlet.com"
 	},
 	"user": {
-		"id": 4219554270,
+		"id": 1000000002,
 		"name": ".",
 		"short_name": ".",
 		"username": null,
 		"identities": {},
-		"avatar": "https://padlet.net/identicons/4219554270.png",
+		"avatar": "https://padlet.net/identicons/1000000002.png",
 		"lang": null,
 		"status": null,
 		"role": null,
@@ -30,7 +30,7 @@
 		"membership_tier": "neon",
 		"just_registered": false,
 		"is_emailless_library_user": false,
-		"hashid": "user_3eYADxZZEZ5P1Gow",
+		"hashid": "user_0000000000000001",
 		"paying": false,
 		"quota": {
 			"walls_used": 0,

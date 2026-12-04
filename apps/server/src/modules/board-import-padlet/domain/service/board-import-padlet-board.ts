@@ -55,11 +55,14 @@ const mapElements = (post: JsonObject): IntermediateElement[] => {
 	return elements;
 };
 
-// Padlet gives no colour as null.
+// Padlet gives no colour as null. A colour fills the whole post.
 const mapCard = (post: JsonObject): IntermediateCard => {
+	const color = toOptionalText(post.color);
 	const card: IntermediateCard = {
 		title: toText(post.subject),
-		color: toOptionalText(post.color),
+		color,
+		colorFilled: color === undefined ? undefined : true,
+		contentHidden: post.is_content_hidden === true ? true : undefined,
 		elements: mapElements(post),
 	};
 
