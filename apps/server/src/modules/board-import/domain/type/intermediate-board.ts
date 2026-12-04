@@ -67,6 +67,11 @@ export interface IntermediateCard extends IntermediateVisibility {
 	contentHidden?: boolean;
 	// The source shows the elements of the card only after the reader enters a password.
 	passwordProtected?: boolean;
+	// The identifier of the author in the source.
+	authorId?: string;
+	// The times of the creation and of the last change, as the source gives them.
+	createdAt?: string;
+	updatedAt?: string;
 	elements: IntermediateElement[];
 }
 
@@ -99,5 +104,7 @@ export interface IntermediateBoard {
 	background?: IntermediateBackground;
 	// The font of the whole board, as a CSS font family.
 	fontFamily?: string;
+	// The name that the source gives the font of the whole board, when the source has no CSS font family for it.
+	fontName?: string;
 	sections: IntermediateSection[];
 }

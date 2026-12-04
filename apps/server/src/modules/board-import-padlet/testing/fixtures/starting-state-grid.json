@@ -5,6 +5,10 @@
 		"title": "Test Wall",
 		"description": "",
 		"viz": "grid",
+		"background": {
+			"url": "https://elvis.padletcdn.com/1/atat/e_in-u_1773398369/appbR1Qbe0DGnDKkS/tblhZFRy95OZHncLj/recAWYDzZ1RdFDQgp/fldJu5JvkUBo8MUFA"
+		},
+		"font_id": 1,
 		"wish_arrangement": {
 			"default_section_id": 404879047,
 			"group_by": null,
@@ -12,5 +16,39 @@
 			"is_sectionable": false,
 			"version": 1
 		}
+	},
+	"constants": {
+		"allFonts": [
+			{
+				"id": 1,
+				"name": "alps",
+				"full_name": "Alps"
+			},
+			{
+				"id": 2,
+				"name": "thames",
+				"full_name": "Thames"
+			},
+			{
+				"id": 3,
+				"name": "niagara",
+				"full_name": "Niagara"
+			},
+			{
+				"id": 4,
+				"name": "fuji",
+				"full_name": "Fuji"
+			},
+			{
+				"id": 5,
+				"name": "shantell",
+				"full_name": "Shantell Sans"
+			},
+			{
+				"id": 6,
+				"name": "courier",
+				"full_name": "Courier Prime"
+			}
+		]
 	}
 }

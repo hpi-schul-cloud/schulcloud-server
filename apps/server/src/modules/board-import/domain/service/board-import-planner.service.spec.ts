@@ -317,12 +317,24 @@ describe(BoardImportPlannerService.name, () => {
 					tags: ['tag'],
 					background: { color: '#123456', imageUrl: 'https://source.example/image.jpg' },
 					fontFamily: 'Arial',
+					fontName: 'Font of the source',
 					sections: [
 						{
 							title: 'Section',
 							width: IntermediateSectionWidth.DOUBLE,
 							titleHidden: true,
-							cards: [{ title: 'Card', colorFilled: true, collapsed: true, titleHidden: true, elements: [] }],
+							cards: [
+								{
+									title: 'Card',
+									colorFilled: true,
+									collapsed: true,
+									titleHidden: true,
+									authorId: 'author-id',
+									createdAt: '2026-11-18T10:38:40.824Z',
+									updatedAt: '2026-11-19T08:00:00.000Z',
+									elements: [],
+								},
+							],
 						},
 					],
 				});

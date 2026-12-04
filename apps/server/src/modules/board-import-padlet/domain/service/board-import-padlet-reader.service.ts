@@ -10,7 +10,7 @@ import {
 } from '@modules/board-import';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { BOARD_IMPORT_PADLET_SOURCE_TYPE } from '../../board-import-padlet.constants';
-import { hasPadletSections, mapPadletBoard } from './board-import-padlet-board';
+import { checkPadletView, hasPadletSections, mapPadletBoard } from './board-import-padlet-board';
 import { parsePadletLink } from './board-import-padlet-link';
 import { findPadletPreloadLinks, type PadletPreloadLinks } from './board-import-padlet-page';
 import { isJsonObject, type JsonObject, toJsonObjects } from './padlet-json';
@@ -25,6 +25,11 @@ const POSTS_PAGE_PARAM = 'page_start';
 const NEXT_PAGE_ADDRESS_PATTERN = /^(https?:\/\/|\/)/i;
 const STATUS_OK: number = HttpStatus.OK;
 
+interface PadletStartingState {
+	wall: JsonObject;
+	fonts: JsonObject[];
+}
+
 // Reads a Padlet the same way as the web app of Padlet does for a visitor. Padlet has no official interface for this.
 @Injectable()
 export class BoardImportPadletReaderService implements BoardImportSourceReader {
@@ -37,8 +42,8 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 		boardImportSourceReaderRegistryService.registerReader(this);
 	}
 
-	// Rejects with BoardImportJobRejectedError when a visitor cannot read the Padlet with the link, and with another
-	// error when a new attempt can help.
+	// Rejects with BoardImportJobRejectedError when a visitor cannot read the Padlet with the link or when the Padlet
+	// has a view that the import does not support, and with another error when a new attempt can help.
 	public async readBoard(job: BoardImportJob, signal: AbortSignal): Promise<IntermediateBoard> {
 		const link = job.source.link === undefined ? undefined : parsePadletLink(job.source.link);
 		if (link === undefined) {
@@ -51,11 +56,12 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 			throw this.notReadable();
 		}
 
-		const { wall, posts } = await this.readWallAndPosts(preloadLinks, signal);
+		const { wall, fonts, posts } = await this.readWallAndPosts(preloadLinks, signal);
+		checkPadletView(wall);
 		const sections = hasPadletSections(wall)
 			? await this.readSections(wall, preloadLinks.postsUrl, page.url, signal)
 			: [];
-		const intermediateBoard = mapPadletBoard({ wall, sections, posts }, job.source);
+		const intermediateBoard = mapPadletBoard({ wall, fonts, sections, posts }, job.source);
 
 		return intermediateBoard;
 	}
@@ -65,47 +71,49 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 	private async readWallAndPosts(
 		links: PadletPreloadLinks,
 		signal: AbortSignal
-	): Promise<{ wall: JsonObject; posts: JsonObject[] }> {
+	): Promise<PadletStartingState & { posts: JsonObject[] }> {
 		const postsAbortController = new AbortController();
 		const postsSignal = AbortSignal.any([signal, postsAbortController.signal]);
-		const readWall = async (): Promise<JsonObject> => {
+		const readStartingState = async (): Promise<PadletStartingState> => {
 			try {
-				const wall = await this.readWall(links.startingStateUrl, signal);
+				const startingState = await this.readStartingState(links.startingStateUrl, signal);
 
-				return wall;
+				return startingState;
 			} catch (error) {
 				postsAbortController.abort();
 				throw error;
 			}
 		};
 
-		const [wallResult, postsResult] = await Promise.allSettled([
-			readWall(),
+		const [startingStateResult, postsResult] = await Promise.allSettled([
+			readStartingState(),
 			this.readPosts(links.postsUrl, postsSignal),
 		]);
-		if (wallResult.status === 'rejected') {
-			throw wallResult.reason;
+		if (startingStateResult.status === 'rejected') {
+			throw startingStateResult.reason;
 		}
 		if (postsResult.status === 'rejected') {
 			throw postsResult.reason;
 		}
-		const result = { wall: wallResult.value, posts: postsResult.value };
+		const result = { ...startingStateResult.value, posts: postsResult.value };
 
 		return result;
 	}
 
-	private async readWall(url: string, signal: AbortSignal): Promise<JsonObject> {
+	private async readStartingState(url: string, signal: AbortSignal): Promise<PadletStartingState> {
 		const { status, body } = await this.get(url, signal);
 		if (status !== STATUS_OK) {
 			throw this.notReadable();
 		}
 
-		const { wall } = this.parseJson(body);
+		const { wall, constants } = this.parseJson(body);
 		if (!isJsonObject(wall)) {
 			throw this.notReadable();
 		}
+		const fonts = toJsonObjects(isJsonObject(constants) ? constants.allFonts : undefined);
+		const startingState: PadletStartingState = { wall, fonts };
 
-		return wall;
+		return startingState;
 	}
 
 	private async readPosts(
