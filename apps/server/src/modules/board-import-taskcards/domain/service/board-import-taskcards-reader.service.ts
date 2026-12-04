@@ -24,7 +24,7 @@ const BOARD_QUERY =
 	'attachments { id filename length mimetype downloadLink } ' +
 	'kanbanPosition { listId position } worldMapPosition { lat lng } ' +
 	'timeLinePosition { position } storyPosition { position } ' +
-	'chalkBoardPosition { top left width height connections { id fromId toId label } } } } }';
+	'chalkBoardPosition { top left width height connections { fromId toId label } } } } }';
 const VISITOR_HEADER = 'x-token';
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const BOARD_ERROR_CODE = 'BOARD_ERROR';
