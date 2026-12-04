@@ -1013,6 +1013,60 @@ describe(BoardImportExporterService.name, () => {
 			});
 		});
 
+		describe('when a card of the plan has a collaborative text editor', () => {
+			const setup = () => {
+				const { token, session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const planWithEditor = boardPlanFactory.build({
+					columns: [
+						{
+							title: 'Column',
+							cards: [
+								{
+									title: '',
+									elements: [
+										{ type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR },
+										{ type: PlannedElementType.TEXT, html: text1 },
+									],
+								},
+							],
+						},
+					],
+				});
+				const column = buildColumn();
+				const card = buildCard(undefined, [newId(), newId()]);
+				const [, textElement] = card.elements;
+
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(column);
+				columnClient.createCard.mockResolvedValueOnce(card);
+
+				return { token, session, job, planWithEditor, column, textElement };
+			};
+
+			it('should create the card with an empty collaborative text editor element', async () => {
+				const { token, session, job, planWithEditor, column } = setup();
+
+				await service.export(job, session, planWithEditor);
+
+				expect(columnClient.createCard.mock.calls).toEqual([
+					[
+						token,
+						column.id,
+						{ requiredEmptyElements: [ContentElementType.COLLABORATIVE_TEXT_EDITOR, ContentElementType.RICH_TEXT] },
+					],
+				]);
+			});
+
+			it('should write no content into the collaborative text editor element', async () => {
+				const { token, session, job, planWithEditor, textElement } = setup();
+
+				await service.export(job, session, planWithEditor);
+
+				expect(cardClient.updateCardElement.mock.calls).toEqual([[token, textElement.id, textParams(text1)]]);
+			});
+		});
+
 		describe('when cards of the plan have a video conference', () => {
 			const cardTitle = 'Card';
 			const planWithVideoConference = boardPlanFactory.build({

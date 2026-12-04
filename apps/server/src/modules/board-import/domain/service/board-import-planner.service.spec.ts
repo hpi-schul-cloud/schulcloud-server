@@ -637,6 +637,102 @@ describe(BoardImportPlannerService.name, () => {
 			});
 		});
 
+		describe('when a card has a collaborative text', () => {
+			const setup = (url?: string) => {
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{
+									title: 'Card',
+									elements: [{ type: IntermediateElementType.COLLABORATIVE_TEXT, ...(url !== undefined && { url }) }],
+								},
+							],
+						},
+					],
+				});
+				const expectedEditor = { type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR };
+				const expectedNotes: BoardImportNote[] = [
+					{
+						type: BoardImportNoteType.ELEMENT_SIMPLIFIED,
+						sectionTitle: 'Section',
+						cardTitle: 'Card',
+						elementType: IntermediateElementType.COLLABORATIVE_TEXT,
+					},
+				];
+
+				return { board, expectedEditor, expectedNotes };
+			};
+
+			it('should plan an editor and a link to the text in the source', () => {
+				const url = 'https://team.example.com/p/pad';
+				const { board, expectedEditor } = setup(url);
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards[0].elements).toEqual([expectedEditor, { type: PlannedElementType.LINK, url }]);
+			});
+
+			it.each([undefined, 'javascript:alert(1)'])('should plan only the editor for the address %s', (url) => {
+				const { board, expectedEditor } = setup(url);
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards[0].elements).toEqual([expectedEditor]);
+			});
+
+			it('should write a note that the element is simplified', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+		});
+
+		describe('when a card has an element without a type in the model that has a text', () => {
+			const setup = (html: string) => {
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{ title: 'Card', elements: [{ type: IntermediateElementType.NOT_SUPPORTED, kind: 'poll', html }] },
+							],
+						},
+					],
+				});
+				const note = {
+					sectionTitle: 'Section',
+					cardTitle: 'Card',
+					elementType: IntermediateElementType.NOT_SUPPORTED,
+					elementKind: 'poll',
+				};
+
+				return { board, note };
+			};
+
+			it('should plan the text and write a note that the element is simplified', () => {
+				const html = '<ul><li>A</li><li>B</li></ul>';
+				const { board, note } = setup(html);
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards[0].elements).toEqual([{ type: PlannedElementType.TEXT, html }]);
+				expect(result.notes).toEqual([{ type: BoardImportNoteType.ELEMENT_SIMPLIFIED, ...note }]);
+			});
+
+			it('should leave out the element when the text has no content after the conversion', () => {
+				const { board, note } = setup('<script>alert(1)</script>');
+
+				const result = service.plan(board);
+
+				expect(result.columns).toEqual([{ title: 'Section', cards: [{ title: 'Card', elements: [] }] }]);
+				expect(result.notes).toEqual([{ type: BoardImportNoteType.ELEMENT_LEFT_OUT, ...note }]);
+			});
+		});
+
 		describe('when cards have files', () => {
 			const setup = () => {
 				const url = 'https://files.source.example/attachments/1';
