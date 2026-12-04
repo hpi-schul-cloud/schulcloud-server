@@ -95,6 +95,8 @@ describe('Admin API - User role updates', () => {
 		const teacherRole = roleFactory.buildWithId({ name: RoleName.TEACHER });
 		const { superheroUser, superheroAccount } = UserAndAccountTestFactory.buildSuperhero({ school });
 		const { studentUser: targetUser } = UserAndAccountTestFactory.buildStudent({ school });
+		const originalFirstName = targetUser.firstName;
+		const originalSchoolId = targetUser.school.id;
 		await em.persist([school, teacherRole, superheroUser, superheroAccount, targetUser]).flush();
 
 		const response = await patchAs(superheroUser, superheroAccount, targetUser.id, [RoleName.TEACHER]);
@@ -102,5 +104,7 @@ describe('Admin API - User role updates', () => {
 		expect(response.status).toBe(200);
 		const updatedUser = await em.findOneOrFail(User, targetUser.id, { populate: ['roles'] });
 		expect(updatedUser.roles.getItems().map((role) => role.name)).toEqual([RoleName.TEACHER]);
+		expect(updatedUser.firstName).toBe(originalFirstName);
+		expect(updatedUser.school.id).toBe(originalSchoolId);
 	});
 });
