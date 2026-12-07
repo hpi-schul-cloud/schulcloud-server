@@ -124,6 +124,12 @@ describe(BoardImportEdumapsSourceService.name, () => {
 				expect(error).toHaveProperty('message', expect.not.stringContaining(secret));
 			});
 
+			it('should give a message without a format version number for an unsupported format version', () => {
+				const error = checkError(JSON.stringify({ formatversion: 1, mapdata: { title: 'Map' } }));
+
+				expect(error).toHaveProperty('message', 'The file is not an Edumaps export of a supported format version.');
+			});
+
 			it('should throw the same exception through the registered definition', () => {
 				const definition = registry.findByType(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE);
 
