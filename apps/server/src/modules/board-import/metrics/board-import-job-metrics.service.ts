@@ -65,7 +65,7 @@ export class BoardImportJobMetricsService {
 
 	public static readonly retriedAttemptsCounter = new Counter({
 		name: 'sc_board_import_job_attempts_retried_total',
-		help: 'Number of attempts that ended with an error and go back to the queue',
+		help: 'Number of attempts that go back to the queue after an error in the import',
 		labelNames: ['source'],
 	});
 

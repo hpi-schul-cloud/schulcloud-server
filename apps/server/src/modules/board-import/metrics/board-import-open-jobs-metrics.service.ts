@@ -11,6 +11,9 @@ const MILLISECONDS_PER_MINUTE = 60 * 1000;
 
 const OPEN_STATUSES = [BoardImportJobStatus.WAITING, BoardImportJobStatus.RUNNING];
 
+// Must stay below the scrape timeout of Prometheus, because a scrape waits for all collects.
+export const BOARD_IMPORT_COUNT_TIMEOUT_IN_MS = 3000;
+
 // The values come from the database at each scrape. The worker cannot report them: it does not run while no job
 // waits, and a job whose worker stopped keeps the status running.
 @Injectable()
@@ -62,17 +65,24 @@ export class BoardImportOpenJobsMetricsService {
 	}
 
 	// Each known source has an entry for each status, with the count 0 without jobs, so that its series does not end.
-	// After a database error the list is empty. The error is not thrown, because then the scrape gives no metrics at all.
+	// After a database error or a timeout the list is empty. The error is not thrown, because then the scrape gives no metrics at all.
 	private async countJobs(statuses: BoardImportJobStatus[], startedBefore?: Date): Promise<BoardImportJobCount[]> {
 		let storedCounts: BoardImportJobCount[];
+		let timeout: NodeJS.Timeout | undefined;
 		try {
-			storedCounts = await RequestContext.create(this.orm.em, () =>
+			const count = RequestContext.create(this.orm.em, () =>
 				this.boardImportJobRepo.countJobs(statuses, startedBefore)
 			);
+			const timeLimit = new Promise<never>((_resolve, reject) => {
+				timeout = setTimeout(() => reject(new Error('Count timed out')), BOARD_IMPORT_COUNT_TIMEOUT_IN_MS);
+			});
+			storedCounts = await Promise.race([count, timeLimit]);
 		} catch {
 			this.logger.warning('Board import jobs not counted');
 
 			return [];
+		} finally {
+			clearTimeout(timeout);
 		}
 
 		const sourceTypes = this.boardImportSourceRegistryService.getAll().map((definition) => definition.type);

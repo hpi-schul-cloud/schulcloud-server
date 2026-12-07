@@ -8,7 +8,10 @@ import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo, type BoardImportSourceD
 import { BoardImportSourceRegistryService } from '../domain/service/board-import-source-registry.service';
 import { type BoardImportJobCount, BoardImportJobStatus } from '../domain/type';
 import { BoardImportJobEntity } from '../repo/entity';
-import { BoardImportOpenJobsMetricsService } from './board-import-open-jobs-metrics.service';
+import {
+	BOARD_IMPORT_COUNT_TIMEOUT_IN_MS,
+	BoardImportOpenJobsMetricsService,
+} from './board-import-open-jobs-metrics.service';
 
 describe(BoardImportOpenJobsMetricsService.name, () => {
 	let module: TestingModule;
@@ -80,12 +83,17 @@ describe(BoardImportOpenJobsMetricsService.name, () => {
 
 	// A scrape collects the two gauges. The call with a start time is the one of the overdue jobs.
 	const mockCounts = (results: {
-		open?: BoardImportJobCount[] | Error;
+		open?: BoardImportJobCount[] | Error | 'no-answer';
 		overdue?: BoardImportJobCount[] | Error;
 	}): void => {
 		const countJobs: BoardImportJobRepo['countJobs'] = (_statuses, startedBefore) => {
 			const result = (startedBefore ? results.overdue : results.open) ?? [];
-			const promise = result instanceof Error ? Promise.reject(result) : Promise.resolve(result);
+			let promise: Promise<BoardImportJobCount[]>;
+			if (result === 'no-answer') {
+				promise = new Promise(() => undefined);
+			} else {
+				promise = result instanceof Error ? Promise.reject(result) : Promise.resolve(result);
+			}
 
 			return promise;
 		};
@@ -142,6 +150,25 @@ describe(BoardImportOpenJobsMetricsService.name, () => {
 				setup();
 
 				const values = await getValues(metricName);
+
+				expect(values).toEqual([]);
+				expect(logger.warning).toHaveBeenCalledWith('Board import jobs not counted');
+			});
+		});
+
+		describe('when the database does not answer in time', () => {
+			const setup = () => {
+				jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+				setupSources();
+				mockCounts({ open: 'no-answer' });
+			};
+
+			it('should give no values and log a warning', async () => {
+				setup();
+
+				const valuesPromise = getValues(metricName);
+				await jest.advanceTimersByTimeAsync(BOARD_IMPORT_COUNT_TIMEOUT_IN_MS);
+				const values = await valuesPromise;
 
 				expect(values).toEqual([]);
 				expect(logger.warning).toHaveBeenCalledWith('Board import jobs not counted');
