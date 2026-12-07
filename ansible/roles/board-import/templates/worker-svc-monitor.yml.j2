@@ -1,0 +1,14 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: board-import-worker-svc-monitor
+  namespace: {{ NAMESPACE }}
+  labels:
+    app: board-import-worker
+spec:
+  selector:
+    matchLabels:
+      app: board-import-worker
+  endpoints:
+    - path: /metrics
+      port: api-metrics

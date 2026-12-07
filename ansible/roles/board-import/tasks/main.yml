@@ -105,6 +105,33 @@
   tags:
     - service
 
+- name: Board import API service monitor
+  kubernetes.core.k8s:
+    kubeconfig: ~/.kube/config
+    namespace: "{{ NAMESPACE }}"
+    template: api-svc-monitor.yml.j2
+    state: "{{ 'present' if WITH_BOARD_IMPORT | bool else 'absent' }}"
+  tags:
+    - prometheus
+
+- name: Board import worker service
+  kubernetes.core.k8s:
+    kubeconfig: ~/.kube/config
+    namespace: "{{ NAMESPACE }}"
+    template: worker-svc.yml.j2
+    state: "{{ 'present' if WITH_BOARD_IMPORT | bool else 'absent' }}"
+  tags:
+    - service
+
+- name: Board import worker service monitor
+  kubernetes.core.k8s:
+    kubeconfig: ~/.kube/config
+    namespace: "{{ NAMESPACE }}"
+    template: worker-svc-monitor.yml.j2
+    state: "{{ 'present' if WITH_BOARD_IMPORT | bool else 'absent' }}"
+  tags:
+    - prometheus
+
 - name: Board import API ingress
   kubernetes.core.k8s:
     kubeconfig: ~/.kube/config

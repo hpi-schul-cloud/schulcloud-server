@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: board-import-worker-svc
+  namespace: {{ NAMESPACE }}
+  labels:
+    app: board-import-worker
+spec:
+  type: ClusterIP
+  selector:
+    app: board-import-worker
+  ports:
+    - name: api-metrics
+      protocol: TCP
+      port: 9090
+      targetPort: 9090
