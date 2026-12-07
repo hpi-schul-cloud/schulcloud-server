@@ -7,7 +7,8 @@ import {
 	IntermediateElementType,
 	type IntermediateSection,
 } from '@modules/board-import';
-import { isJsonObject, type JsonObject } from './padlet-json';
+import { mapPadletAttachment } from './board-import-padlet-attachment';
+import { isJsonObject, type JsonObject, toOptionalText, toText } from './padlet-json';
 
 export interface PadletBoardData {
 	wall: JsonObject;
@@ -19,11 +20,6 @@ export interface PadletBoardData {
 const GROUP_BY_SECTION = 'section';
 
 export const PADLET_NOT_SUPPORTED_KIND_CUSTOM_FIELD = 'custom-field';
-
-const toText = (value: unknown): string => (typeof value === 'string' ? value : '');
-
-const toOptionalText = (value: unknown): string | undefined =>
-	typeof value === 'string' && value !== '' ? value : undefined;
 
 // The source gives an id as a number in one place and as a text in another.
 const toId = (value: unknown): string | undefined => {
@@ -53,11 +49,16 @@ const hasCustomFields = (post: JsonObject): boolean => {
 	return hasFields;
 };
 
-const mapElements = (post: JsonObject): IntermediateElement[] => {
+// A post has at most one attachment. Padlet shows it after the text.
+const mapElements = (post: JsonObject, isFileOfSource: (url: string) => boolean): IntermediateElement[] => {
 	const body = toText(post.body);
 	const elements: IntermediateElement[] = [];
 	if (body.trim() !== '') {
 		elements.push({ type: IntermediateElementType.TEXT, html: body });
+	}
+	const attachment = mapPadletAttachment(post, isFileOfSource);
+	if (attachment !== undefined) {
+		elements.push(attachment);
 	}
 	if (hasCustomFields(post)) {
 		elements.push({ type: IntermediateElementType.NOT_SUPPORTED, kind: PADLET_NOT_SUPPORTED_KIND_CUSTOM_FIELD });
@@ -67,14 +68,14 @@ const mapElements = (post: JsonObject): IntermediateElement[] => {
 };
 
 // Padlet gives no colour as null. A colour fills the whole post.
-const mapCard = (post: JsonObject): IntermediateCard => {
+const mapCard = (post: JsonObject, isFileOfSource: (url: string) => boolean): IntermediateCard => {
 	const color = toOptionalText(post.color);
 	const card: IntermediateCard = {
 		title: toText(post.subject),
 		color,
 		colorFilled: color === undefined ? undefined : true,
 		contentHidden: post.is_content_hidden === true ? true : undefined,
-		elements: mapElements(post),
+		elements: mapElements(post, isFileOfSource),
 	};
 
 	return card;
@@ -94,7 +95,12 @@ const sortPosts = (posts: JsonObject[]): JsonObject[] => {
 
 // A post that names no section of the Padlet is in the default section, or in the first section when the Padlet
 // names no default section.
-const mapSections = (wall: JsonObject, sections: JsonObject[], posts: JsonObject[]): IntermediateSection[] => {
+const mapSections = (
+	wall: JsonObject,
+	sections: JsonObject[],
+	posts: JsonObject[],
+	isFileOfSource: (url: string) => boolean
+): IntermediateSection[] => {
 	const sectionsById = new Map<string, IntermediateSection>();
 	const mappedSections = sections
 		.map(toAttributes)
@@ -116,7 +122,7 @@ const mapSections = (wall: JsonObject, sections: JsonObject[], posts: JsonObject
 	const defaultSection = sectionsById.get(toId(toArrangement(wall).default_section_id) ?? '') ?? mappedSections[0];
 	for (const post of posts) {
 		const section = sectionsById.get(toId(post.wall_section_id) ?? '') ?? defaultSection;
-		section.cards.push(mapCard(post));
+		section.cards.push(mapCard(post, isFileOfSource));
 	}
 
 	return mappedSections;
@@ -131,14 +137,18 @@ const mapBackground = (wall: JsonObject): IntermediateBackground | undefined => 
 
 // ADR 0015 says what a source maps. A Padlet that does not show sections becomes one section without a title. The
 // view of the Padlet makes no difference.
-export const mapPadletBoard = (data: PadletBoardData, source: BoardImportSource): IntermediateBoard => {
+export const mapPadletBoard = (
+	data: PadletBoardData,
+	source: BoardImportSource,
+	isFileOfSource: (url: string) => boolean
+): IntermediateBoard => {
 	const { wall, sections } = data;
 
 	const posts = sortPosts(data.posts);
 	const mappedSections: IntermediateSection[] =
 		hasPadletSections(wall) && sections.length > 0
-			? mapSections(wall, sections, posts)
-			: [{ title: '', cards: posts.map(mapCard) }];
+			? mapSections(wall, sections, posts, isFileOfSource)
+			: [{ title: '', cards: posts.map((post) => mapCard(post, isFileOfSource)) }];
 	const intermediateBoard: IntermediateBoard = {
 		version: 1,
 		source: { ...source },

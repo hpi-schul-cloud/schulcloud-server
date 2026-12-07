@@ -43,8 +43,8 @@ describe('mapEdumapsExport', () => {
 	const file = (name: string, url?: string): IntermediateCard['elements'][number] => {
 		return { type: IntermediateElementType.FILE, name, ...(url !== undefined && { url }) };
 	};
-	const notSupported = (kind: EdumapsNotSupportedKind): IntermediateCard['elements'][number] => {
-		return { type: IntermediateElementType.NOT_SUPPORTED, kind };
+	const notSupported = (kind: EdumapsNotSupportedKind, html?: string): IntermediateCard['elements'][number] => {
+		return { type: IntermediateElementType.NOT_SUPPORTED, kind, ...(html !== undefined && { html }) };
 	};
 
 	describe('when the export is the pinboard of the test boards', () => {
@@ -84,7 +84,7 @@ describe('mapEdumapsExport', () => {
 								title: 'Testbox',
 								elements: [
 									...text('<p>QR:</p>'),
-									notSupported(EdumapsNotSupportedKind.QR_CODE),
+									{ type: IntermediateElementType.LINK, url: 'https://fwu.de/' },
 									...text('<p>Uploading a video:</p>'),
 									file(
 										'Screencast_From_2026-11-30_16-09-31.mp4',
@@ -165,7 +165,16 @@ describe('mapEdumapsExport', () => {
 									...text('<p>Dann wieder Text</p>'),
 								],
 							},
-							{ title: 'Collaboration', elements: [notSupported(EdumapsNotSupportedKind.TEAM_TEXT)] },
+							{
+								title: 'Collaboration',
+								elements: [
+									{
+										type: IntermediateElementType.COLLABORATIVE_TEXT,
+										url: 'https://team.edumaps.de/p/www_371448_84762_o4nzu9tdnc',
+									},
+									...text('<p>Teamtext vom 30.11.2026</p>'),
+								],
+							},
 							{
 								title: 'Fonts+Colors',
 								collapsed: true,
@@ -220,8 +229,14 @@ describe('mapEdumapsExport', () => {
 						title: 'Unsupported stuff',
 						color: '#4267f5',
 						cards: [
-							{ title: 'Questions', elements: [notSupported(EdumapsNotSupportedKind.POLL)] },
-							{ title: 'Checkboxes', elements: [notSupported(EdumapsNotSupportedKind.CHECKLIST)] },
+							{
+								title: 'Questions',
+								elements: [notSupported(EdumapsNotSupportedKind.POLL, '<ul><li>Option A</li><li>Option B</li></ul>')],
+							},
+							{
+								title: 'Checkboxes',
+								elements: [notSupported(EdumapsNotSupportedKind.CHECKLIST, '<ul><li>A</li><li>B</li><li>C</li></ul>')],
+							},
 							{ title: 'Reactions', elements: text('<p>Comments, likes and evaluations</p>') },
 							{ title: 'Countdown', elements: [notSupported(EdumapsNotSupportedKind.COUNTDOWN)] },
 							{
