@@ -15,7 +15,7 @@ const WHITESPACE = /\s+/g;
 // Gives the data of a compressed entry as the archive stores it. Thus the data of an entry that is not h5p.json
 // costs no work, and the content of h5p.json has a size limit.
 class CompressedPassThrough extends UnzipPassThrough {
-	public static compression = METHOD_DEFLATED;
+	public static readonly compression = METHOD_DEFLATED;
 }
 
 // Finds the title of an H5P file in the data of the file, in the order of the stream. See ADR 0026.

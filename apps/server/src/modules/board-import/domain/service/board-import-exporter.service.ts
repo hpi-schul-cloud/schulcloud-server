@@ -231,18 +231,18 @@ export class BoardImportExporterService {
 				continue;
 			}
 
-			const failureNoteType = await this.writeElement(job, openCard, elementId, plannedElement, isContinued, session);
+			const noteType = await this.writeElement(job, openCard, elementId, plannedElement, isContinued, session);
 			if (!putsFileIntoStorage(plannedElement)) {
 				continue;
 			}
 
 			// An H5P file that the board has is only a file there, see ADR 0026.
 			const isH5p = isH5pFile(plannedElement);
-			const noteType = failureNoteType ?? (isH5p ? BoardImportNoteType.ELEMENT_SIMPLIFIED : undefined);
-			const notes: BoardImportNote[] = noteType
+			const storedNoteType = noteType ?? (isH5p ? BoardImportNoteType.ELEMENT_SIMPLIFIED : undefined);
+			const notes: BoardImportNote[] = storedNoteType
 				? [
 						{
-							type: noteType,
+							type: storedNoteType,
 							sectionTitle: plannedColumn.title,
 							cardTitle: plannedCard.title,
 							elementType: plannedElement.type,
@@ -252,7 +252,7 @@ export class BoardImportExporterService {
 				: [];
 			await this.boardImportJobRepo.setWrittenElements(job.id, job.attempts, columnIndex, index + 1, notes);
 			// The note is stored first. Thus a new attempt does not need the element that is deleted here.
-			if (failureNoteType) {
+			if (noteType) {
 				await session.call((token) => this.cardClient.deleteCardElement(token, elementId));
 			}
 		}
@@ -328,7 +328,7 @@ export class BoardImportExporterService {
 				: undefined;
 			if (transferFailure !== undefined) {
 				this.logger.warning('Board import file not transferred', { jobId: job.id, transferFailure });
-				const failureNoteType = await this.replaceFileByLink(
+				const noteType = await this.replaceFileByLink(
 					openCard.cardId,
 					elementId,
 					plannedElement,
@@ -337,7 +337,7 @@ export class BoardImportExporterService {
 					session
 				);
 
-				return failureNoteType;
+				return noteType;
 			}
 			if (linkFromBefore !== undefined) {
 				await session.call((token) => this.cardClient.deleteCardElement(token, linkFromBefore));

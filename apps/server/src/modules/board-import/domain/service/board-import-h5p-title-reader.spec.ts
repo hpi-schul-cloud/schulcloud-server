@@ -1,4 +1,5 @@
 import AdmZip from 'adm-zip';
+import { Unzip } from 'fflate';
 import { deflateRawSync } from 'node:zlib';
 import {
 	BoardImportH5pTitleReader,
@@ -286,6 +287,26 @@ describe(BoardImportH5pTitleReader.name, () => {
 				const result = readTitle([file]);
 
 				expect(result).toBeUndefined();
+			});
+		});
+
+		describe('when the library for the ZIP format throws an error', () => {
+			const setup = () => {
+				const archive = buildEntry({ name: 'h5p.json', content: buildH5pJson('Title') });
+				const pushSpy = jest.spyOn(Unzip.prototype, 'push').mockImplementationOnce(() => {
+					throw new Error('The data is not valid');
+				});
+
+				return { archive, pushSpy };
+			};
+
+			it('should give no title and read no more data', () => {
+				const { archive, pushSpy } = setup();
+
+				const result = readTitle([archive, archive]);
+
+				expect(result).toBeUndefined();
+				expect(pushSpy).toHaveBeenCalledTimes(1);
 			});
 		});
 
