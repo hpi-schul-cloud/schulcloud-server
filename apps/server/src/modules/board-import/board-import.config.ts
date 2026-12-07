@@ -1,8 +1,57 @@
 import { ConfigProperty, Configuration } from '@infra/configuration';
-import { StringToNumber } from '@shared/controller/transformer';
-import { IsInt, Min } from 'class-validator';
+import { StringToBoolean, StringToNumber } from '@shared/controller/transformer';
+import {
+	IsBoolean,
+	IsInt,
+	IsNumber,
+	IsPositive,
+	IsUrl,
+	Max,
+	Min,
+	type ValidationArguments,
+	ValidateBy,
+} from 'class-validator';
 
 export const BOARD_IMPORT_CONFIG_TOKEN = 'BOARD_IMPORT_CONFIG_TOKEN';
+export const BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN = 'BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN';
+export const BOARD_IMPORT_SERVER_API_CONFIG_TOKEN = 'BOARD_IMPORT_SERVER_API_CONFIG_TOKEN';
+export const BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN = 'BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN';
+export const BOARD_IMPORT_FILE_CONFIG_TOKEN = 'BOARD_IMPORT_FILE_CONFIG_TOKEN';
+
+@Configuration()
+export class BoardImportPublicApiConfig {
+	@ConfigProperty('FEATURE_BOARD_IMPORT_ENABLED')
+	@StringToBoolean()
+	@IsBoolean()
+	public featureBoardImportEnabled = false;
+}
+
+@Configuration()
+export class BoardImportServerApiConfig {
+	@ConfigProperty('API_HOST')
+	@IsUrl({ require_tld: false })
+	public basePath!: string;
+}
+
+// A timer with a delay above 2^31 - 1 milliseconds fires at once.
+const MAX_TIMER_DELAY_IN_MINUTES = 35791;
+// The delay runs in the same delivery as the import, so it counts against the acknowledgement timeout of RabbitMQ.
+const MAX_RETRY_DELAY_IN_SECONDS = 60;
+
+const IsBelowJobMaxDuration = (): PropertyDecorator =>
+	ValidateBy({
+		name: 'isBelowJobMaxDuration',
+		validator: {
+			validate: (value: unknown, args?: ValidationArguments): boolean => {
+				const config = args?.object;
+				const isBelow =
+					typeof value === 'number' && config instanceof BoardImportConfig && value < config.jobMaxDurationInMinutes;
+
+				return isBelow;
+			},
+			defaultMessage: (): string => '$property must be below jobMaxDurationInMinutes',
+		},
+	});
 
 @Configuration()
 export class BoardImportConfig {
@@ -10,5 +59,79 @@ export class BoardImportConfig {
 	@StringToNumber()
 	@IsInt()
 	@Min(1)
+	// The RabbitMQ message expires with the job, and RabbitMQ rejects an expiration above 2^32-1 ms (about 49.7 days).
+	@Max(49)
 	public jobRetentionInDays = 30;
+
+	@ConfigProperty('BOARD_IMPORT_JOB_MAX_ATTEMPTS')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	public jobMaxAttempts = 3;
+
+	// Must stay below the acknowledgement timeout of RabbitMQ, see ADR 0008.
+	@ConfigProperty('BOARD_IMPORT_JOB_MAX_DURATION_IN_MINUTES')
+	@StringToNumber()
+	@IsNumber()
+	@IsPositive()
+	@Max(MAX_TIMER_DELAY_IN_MINUTES)
+	public jobMaxDurationInMinutes = 25;
+
+	// The time for the files of a job, from its first start. The rest of the maximum duration of the job is for the
+	// rest of the board. See ADR 0022.
+	@ConfigProperty('BOARD_IMPORT_JOB_FILE_TRANSFER_TIME_IN_MINUTES')
+	@StringToNumber()
+	@IsNumber()
+	@IsPositive()
+	@IsBelowJobMaxDuration()
+	public jobFileTransferTimeInMinutes = 20;
+
+	@ConfigProperty('BOARD_IMPORT_JOB_RETRY_DELAY_IN_SECONDS')
+	@StringToNumber()
+	@IsNumber()
+	@Min(0)
+	@Max(MAX_RETRY_DELAY_IN_SECONDS)
+	public jobRetryDelayInSeconds = 10;
+}
+
+const MAX_TIMER_DELAY_IN_SECONDS = MAX_TIMER_DELAY_IN_MINUTES * 60;
+
+// The limits for one request to a source. See ADR 0013.
+@Configuration()
+export class BoardImportSourceRequestConfig {
+	@ConfigProperty('BOARD_IMPORT_SOURCE_REQUEST_TIMEOUT_IN_SECONDS')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	@Max(MAX_TIMER_DELAY_IN_SECONDS)
+	public requestTimeoutInSeconds = 30;
+
+	@ConfigProperty('BOARD_IMPORT_SOURCE_MAX_RESPONSE_SIZE_IN_BYTES')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	public maxResponseSizeInBytes = 10485760;
+
+	@ConfigProperty('BOARD_IMPORT_SOURCE_MAX_REDIRECTS')
+	@StringToNumber()
+	@IsInt()
+	@Min(0)
+	public maxRedirects = 3;
+}
+
+// The limits for one file. A file above a limit becomes a link to the file in the source. See ADR 0022.
+@Configuration()
+export class BoardImportFileConfig {
+	@ConfigProperty('BOARD_IMPORT_FILE_MAX_SIZE_IN_BYTES')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	public maxSizeInBytes = 2684354560;
+
+	@ConfigProperty('BOARD_IMPORT_FILE_MAX_TRANSFER_DURATION_IN_MINUTES')
+	@StringToNumber()
+	@IsNumber()
+	@IsPositive()
+	@Max(MAX_TIMER_DELAY_IN_MINUTES)
+	public maxTransferDurationInMinutes = 10;
 }

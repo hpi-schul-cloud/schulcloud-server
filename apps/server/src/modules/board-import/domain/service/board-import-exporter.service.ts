@@ -1,0 +1,511 @@
+import {
+	BoardFeature,
+	BoardLayout,
+	type BoardResponse,
+	BoardsClientAdapter,
+	CardClientAdapter,
+	type CardResponseElementsInner,
+	Colors,
+	ColumnClientAdapter,
+	ContentElementType,
+	type FileElementContentBody,
+	type LinkElementContentBody,
+	type RichTextElementContentBody,
+	type VideoConferenceElementContentBody,
+} from '@infra/common-cartridge-clients';
+import { Logger } from '@infra/logger';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { type EntityId, InputFormat } from '@shared/domain/types';
+import { type AxiosError, isAxiosError } from 'axios';
+import { type BoardImportJob } from '../do';
+import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
+import {
+	type BoardImportCheckpoint,
+	BoardImportFileTransferFailure,
+	type BoardImportNote,
+	BoardImportNoteType,
+	type BoardImportOpenCard,
+	type BoardPlan,
+	PlannedBoardLayout,
+	type PlannedCard,
+	PlannedCardColor,
+	type PlannedColumn,
+	type PlannedElement,
+	PlannedElementType,
+	type PlannedFileElement,
+} from '../type';
+import { BoardImportFileTransferService } from './board-import-file-transfer.service';
+import { BoardImportLinkPreviewService } from './board-import-link-preview.service';
+import { toSafeLinkUrl } from './board-import-link-url';
+import { type BoardImportUserSession } from './board-import-user-session';
+
+const CONTENT_ELEMENT_TYPES: Record<PlannedElementType, ContentElementType> = {
+	[PlannedElementType.TEXT]: ContentElementType.RICH_TEXT,
+	[PlannedElementType.LINK]: ContentElementType.LINK,
+	[PlannedElementType.VIDEO_CONFERENCE]: ContentElementType.VIDEO_CONFERENCE,
+	[PlannedElementType.FILE]: ContentElementType.FILE,
+};
+
+type ElementData =
+	FileElementContentBody | LinkElementContentBody | RichTextElementContentBody | VideoConferenceElementContentBody;
+
+const isVideoConference = (element: PlannedElement): boolean => element.type === PlannedElementType.VIDEO_CONFERENCE;
+
+// A file element gets its file and a link element gets its preview image.
+const putsFileIntoStorage = (element: PlannedElement): boolean =>
+	element.type === PlannedElementType.FILE || element.type === PlannedElementType.LINK;
+
+const CARD_COLORS: Record<PlannedCardColor, Colors> = {
+	[PlannedCardColor.LIGHT_GREEN]: Colors.LIGHT_GREEN,
+	[PlannedCardColor.GREEN]: Colors.GREEN,
+	[PlannedCardColor.CYAN]: Colors.CYAN,
+	[PlannedCardColor.BLUE]: Colors.BLUE,
+	[PlannedCardColor.INDIGO]: Colors.INDIGO,
+	[PlannedCardColor.PURPLE]: Colors.PURPLE,
+	[PlannedCardColor.PINK]: Colors.PINK,
+	[PlannedCardColor.DEEP_ORANGE]: Colors.DEEP_ORANGE,
+	[PlannedCardColor.AMBER]: Colors.AMBER,
+	[PlannedCardColor.BLUE_GREY]: Colors.BLUE_GREY,
+	[PlannedCardColor.GREY]: Colors.GREY,
+};
+
+// Creates the board of a board plan through the API of the board, and continues it from the checkpoints of the job.
+// See ADR 0015, ADR 0016, ADR 0018, ADR 0019, ADR 0021 and ADR 0022.
+@Injectable()
+export class BoardImportExporterService {
+	constructor(
+		@Inject(BOARD_IMPORT_JOB_REPO) private readonly boardImportJobRepo: BoardImportJobRepo,
+		private readonly boardsClient: BoardsClientAdapter,
+		private readonly columnClient: ColumnClientAdapter,
+		private readonly cardClient: CardClientAdapter,
+		private readonly linkPreviewService: BoardImportLinkPreviewService,
+		private readonly fileTransferService: BoardImportFileTransferService,
+		private readonly logger: Logger
+	) {}
+
+	public async export(job: BoardImportJob, session: BoardImportUserSession, plan: BoardPlan): Promise<void> {
+		const { boardId, checkpoints, board } = await this.findOrCreateBoard(job, session, plan);
+		const isVideoConferenceAvailable = await this.isVideoConferenceAvailable(plan, boardId, board, session);
+
+		for (const [columnIndex, plannedColumn] of plan.columns.entries()) {
+			const checkpoint = checkpoints.at(columnIndex);
+			const columnId = checkpoint?.columnId ?? (await this.createColumn(job, boardId, plannedColumn, session));
+			const closedCardCount = checkpoint?.cardIds.length ?? 0;
+
+			for (const [position, plannedCard] of plannedColumn.cards.slice(closedCardCount).entries()) {
+				const storedCard = position === 0 ? checkpoint?.openCard : undefined;
+				const openCard =
+					storedCard ??
+					(await this.createCard(
+						job,
+						columnIndex,
+						columnId,
+						plannedColumn,
+						plannedCard,
+						isVideoConferenceAvailable,
+						session
+					));
+
+				await this.writeCard(job, columnIndex, plannedColumn, plannedCard, openCard, storedCard !== undefined, session);
+			}
+		}
+	}
+
+	private async createColumn(
+		job: BoardImportJob,
+		boardId: EntityId,
+		plannedColumn: PlannedColumn,
+		session: BoardImportUserSession
+	): Promise<EntityId> {
+		const column = await session.call((token) => this.boardsClient.createBoardColumn(token, boardId));
+		if (plannedColumn.title !== '') {
+			await session.call((token) =>
+				this.columnClient.updateBoardColumnTitle(token, column.id, { title: plannedColumn.title })
+			);
+		}
+
+		await this.boardImportJobRepo.addColumnCheckpoint(job.id, job.attempts, column.id);
+
+		return column.id;
+	}
+
+	// Each video conference element gets one note: the board has it without the settings of the source, or not at all.
+	private buildVideoConferenceNotes(
+		plannedColumn: PlannedColumn,
+		plannedCard: PlannedCard,
+		isVideoConferenceAvailable: boolean
+	): BoardImportNote[] {
+		const type = isVideoConferenceAvailable
+			? BoardImportNoteType.ELEMENT_SIMPLIFIED
+			: BoardImportNoteType.ELEMENT_LEFT_OUT;
+		const notes = plannedCard.elements.filter(isVideoConference).map((element): BoardImportNote => {
+			return { type, sectionTitle: plannedColumn.title, cardTitle: plannedCard.title, elementType: element.type };
+		});
+
+		return notes;
+	}
+
+	private async isVideoConferenceAvailable(
+		plan: BoardPlan,
+		boardId: EntityId,
+		existingBoard: BoardResponse | undefined,
+		session: BoardImportUserSession
+	): Promise<boolean> {
+		const hasVideoConference = plan.columns.some((column) =>
+			column.cards.some((card) => card.elements.some(isVideoConference))
+		);
+		if (!hasVideoConference) {
+			return false;
+		}
+
+		const board =
+			existingBoard ?? (await session.call((token) => this.boardsClient.getBoardSkeletonById(token, boardId)));
+		const isAvailable =
+			board.features.includes(BoardFeature.VIDEOCONFERENCE) && board.allowedOperations?.manageVideoConference === true;
+
+		return isAvailable;
+	}
+
+	// The card is created with its empty elements, so each element needs no request to create it.
+	// The API of the board creates a video conference element with a new card also when the board has no video
+	// conference or the user must not manage it. Thus the element is left out here.
+	private async createCard(
+		job: BoardImportJob,
+		columnIndex: number,
+		columnId: EntityId,
+		plannedColumn: PlannedColumn,
+		plannedCard: PlannedCard,
+		isVideoConferenceAvailable: boolean,
+		session: BoardImportUserSession
+	): Promise<BoardImportOpenCard> {
+		const elementTypes = plannedCard.elements.map((element) =>
+			isVideoConferenceAvailable || !isVideoConference(element) ? CONTENT_ELEMENT_TYPES[element.type] : undefined
+		);
+		const requiredEmptyElements = elementTypes.filter((type) => type !== undefined);
+		const card = await session.call((token) =>
+			this.columnClient.createCard(token, columnId, { requiredEmptyElements })
+		);
+
+		const createdElementIds = card.elements.map((element) => element.id);
+		const elementIds: (EntityId | undefined)[] = [];
+		for (const type of elementTypes) {
+			const elementId = type && (createdElementIds.shift() ?? (await this.createElement(card.id, type, session)));
+			elementIds.push(elementId);
+		}
+
+		const notes = this.buildVideoConferenceNotes(plannedColumn, plannedCard, isVideoConferenceAvailable);
+		const openCard: BoardImportOpenCard = { cardId: card.id, elementIds, writtenElements: 0 };
+		await this.boardImportJobRepo.setOpenCard(job.id, job.attempts, columnIndex, openCard, notes);
+
+		return openCard;
+	}
+
+	// A card that an attempt before left open continues after its last stored element. Title, colour, text and
+	// video conference can be written two times without harm, so only the other elements are stored. See ADR 0021.
+	private async writeCard(
+		job: BoardImportJob,
+		columnIndex: number,
+		plannedColumn: PlannedColumn,
+		plannedCard: PlannedCard,
+		openCard: BoardImportOpenCard,
+		isContinued: boolean,
+		session: BoardImportUserSession
+	): Promise<void> {
+		const { cardId } = openCard;
+		if (plannedCard.title !== '') {
+			await session.call((token) => this.cardClient.updateCardTitle(token, cardId, { title: plannedCard.title }));
+		}
+		if (plannedCard.color !== undefined) {
+			await this.setCardColor(cardId, plannedCard.color, session);
+		}
+
+		for (const [index, plannedElement] of plannedCard.elements.entries()) {
+			const elementId = openCard.elementIds.at(index);
+			if (index < openCard.writtenElements || elementId === undefined) {
+				continue;
+			}
+
+			const noteType = await this.writeElement(job, openCard, elementId, plannedElement, isContinued, session);
+			if (!putsFileIntoStorage(plannedElement)) {
+				continue;
+			}
+
+			const notes: BoardImportNote[] = noteType
+				? [
+						{
+							type: noteType,
+							sectionTitle: plannedColumn.title,
+							cardTitle: plannedCard.title,
+							elementType: plannedElement.type,
+						},
+					]
+				: [];
+			await this.boardImportJobRepo.setWrittenElements(job.id, job.attempts, columnIndex, index + 1, notes);
+			// The note is stored first. Thus a new attempt does not need the element that is deleted here.
+			if (noteType) {
+				await session.call((token) => this.cardClient.deleteCardElement(token, elementId));
+			}
+		}
+
+		await this.boardImportJobRepo.closeOpenCard(job.id, job.attempts, columnIndex, cardId);
+	}
+
+	// The colour is optional: a card without it is complete. A 401 is not optional, see ADR 0011.
+	// A failure that a later attempt can repair stops the attempt.
+	private async setCardColor(
+		cardId: EntityId,
+		color: PlannedCardColor,
+		session: BoardImportUserSession
+	): Promise<void> {
+		const backgroundColor = CARD_COLORS[color];
+		try {
+			await session.call((token) => this.cardClient.updateCardColor(token, cardId, { backgroundColor }));
+		} catch (error) {
+			if (!this.isRejectedColor(error)) {
+				throw error;
+			}
+			this.logger.warning('Board import card colour request failed', {
+				status: error.response?.status,
+				code: error.code,
+			});
+		}
+	}
+
+	private isRejectedColor(error: unknown): error is AxiosError {
+		const status: HttpStatus | undefined = isAxiosError(error) ? error.response?.status : undefined;
+		const isRejected =
+			status !== undefined &&
+			status >= HttpStatus.BAD_REQUEST &&
+			status < HttpStatus.INTERNAL_SERVER_ERROR &&
+			status !== HttpStatus.UNAUTHORIZED &&
+			status !== HttpStatus.TOO_MANY_REQUESTS;
+
+		return isRejected;
+	}
+
+	private async createElement(
+		cardId: EntityId,
+		type: ContentElementType,
+		session: BoardImportUserSession,
+		toPosition?: number
+	): Promise<EntityId> {
+		const element = await session.call((token) =>
+			this.cardClient.createCardElement(token, cardId, { type, toPosition })
+		);
+
+		return element.id;
+	}
+
+	// Resolves with the type of the note when the card must not keep the element.
+	private async writeElement(
+		job: BoardImportJob,
+		openCard: BoardImportOpenCard,
+		elementId: EntityId,
+		plannedElement: PlannedElement,
+		isContinued: boolean,
+		session: BoardImportUserSession
+	): Promise<BoardImportNoteType | undefined> {
+		// The file storage needs the element as the parent of the file, so the file comes after the element.
+		if (plannedElement.type === PlannedElementType.FILE) {
+			// A card that continues can have the file already.
+			const transferFailure = isContinued
+				? await this.fileTransferService.transferIfMissing(job, elementId, plannedElement, session)
+				: await this.fileTransferService.transfer(job, elementId, plannedElement, session);
+			const linkFromBefore = isContinued
+				? await this.findLinkFromBefore(openCard, elementId, plannedElement, session)
+				: undefined;
+			if (transferFailure !== undefined) {
+				this.logger.warning('Board import file not transferred', { jobId: job.id, transferFailure });
+				const noteType = await this.replaceFileByLink(
+					openCard.cardId,
+					elementId,
+					plannedElement,
+					transferFailure,
+					linkFromBefore,
+					session
+				);
+
+				return noteType;
+			}
+			if (linkFromBefore !== undefined) {
+				await session.call((token) => this.cardClient.deleteCardElement(token, linkFromBefore));
+			}
+		}
+
+		const data = await this.buildElementData(elementId, plannedElement, session);
+		if (data !== undefined) {
+			await session.call((token) => this.cardClient.updateCardElement(token, elementId, { data }));
+		}
+
+		return undefined;
+	}
+
+	// Puts a link to the file in the source at the place of the file element. See ADR 0022.
+	// The address of a file that the source did not give is broken, so that file gets no link.
+	private async replaceFileByLink(
+		cardId: EntityId,
+		fileElementId: EntityId,
+		file: PlannedFileElement,
+		transferFailure: BoardImportFileTransferFailure,
+		linkFromBefore: EntityId | undefined,
+		session: BoardImportUserSession
+	): Promise<BoardImportNoteType> {
+		const url = transferFailure === BoardImportFileTransferFailure.NOT_AVAILABLE ? undefined : toSafeLinkUrl(file.url);
+		if (url === undefined) {
+			if (linkFromBefore !== undefined) {
+				await session.call((token) => this.cardClient.deleteCardElement(token, linkFromBefore));
+			}
+
+			return BoardImportNoteType.ELEMENT_LEFT_OUT;
+		}
+
+		const linkElementId = linkFromBefore ?? (await this.createLinkBefore(cardId, fileElementId, session));
+
+		// No preview: its request would go to a source that can be slow, for each file that is not transferred.
+		const content = { url, title: file.name, description: '', imageUrl: '', originalImageUrl: '' };
+		const data: LinkElementContentBody = { type: ContentElementType.LINK, content };
+		await session.call((token) => this.cardClient.updateCardElement(token, linkElementId, { data }));
+
+		return BoardImportNoteType.FILE_REPLACED_BY_LINK;
+	}
+
+	private async createLinkBefore(
+		cardId: EntityId,
+		fileElementId: EntityId,
+		session: BoardImportUserSession
+	): Promise<EntityId> {
+		// The card can have fewer elements than the plan, so the position comes from the card.
+		const elements = await this.getCardElements(cardId, session);
+		const index = elements.findIndex((element) => element.id === fileElementId);
+		const toPosition = index === -1 ? undefined : index;
+		const linkElementId = await this.createElement(cardId, ContentElementType.LINK, session, toPosition);
+
+		return linkElementId;
+	}
+
+	// An attempt before can stop after it created the link and before it stored the note. The link is not in the plan
+	// and is empty or has the address of the file.
+	private async findLinkFromBefore(
+		openCard: BoardImportOpenCard,
+		fileElementId: EntityId,
+		file: PlannedFileElement,
+		session: BoardImportUserSession
+	): Promise<EntityId | undefined> {
+		const elements = await this.getCardElements(openCard.cardId, session);
+		const index = elements.findIndex((element) => element.id === fileElementId);
+		const elementBefore = index > 0 ? elements.at(index - 1) : undefined;
+		const linkUrl =
+			elementBefore?.type === ContentElementType.LINK && 'url' in elementBefore.content
+				? elementBefore.content.url
+				: undefined;
+		const isLinkForFile =
+			elementBefore !== undefined &&
+			(linkUrl === '' || (linkUrl !== undefined && linkUrl === toSafeLinkUrl(file.url))) &&
+			!openCard.elementIds.includes(elementBefore.id);
+		const linkFromBefore = isLinkForFile ? elementBefore.id : undefined;
+
+		return linkFromBefore;
+	}
+
+	private async getCardElements(
+		cardId: EntityId,
+		session: BoardImportUserSession
+	): Promise<CardResponseElementsInner[]> {
+		const cards = await session.call((token) => this.cardClient.getAllBoardCardsByIds(token, [cardId]));
+		const elements = cards.data.at(0)?.elements ?? [];
+
+		return elements;
+	}
+
+	private async buildElementData(
+		elementId: EntityId,
+		plannedElement: PlannedElement,
+		session: BoardImportUserSession
+	): Promise<ElementData | undefined> {
+		if (plannedElement.type === PlannedElementType.FILE) {
+			// A new file element has an empty caption, so an empty caption needs no request.
+			if (plannedElement.name === '') {
+				return undefined;
+			}
+
+			return { type: ContentElementType.FILE, content: { caption: plannedElement.name, alternativeText: '' } };
+		}
+
+		if (plannedElement.type === PlannedElementType.VIDEO_CONFERENCE) {
+			// A new video conference element has an empty title, so an empty title needs no request.
+			if (plannedElement.title === '') {
+				return undefined;
+			}
+
+			return { type: ContentElementType.VIDEO_CONFERENCE, content: { title: plannedElement.title } };
+		}
+
+		if (plannedElement.type === PlannedElementType.LINK) {
+			const content = await this.linkPreviewService.buildLinkContent(elementId, plannedElement.url, session);
+
+			return { type: ContentElementType.LINK, content };
+		}
+
+		return {
+			type: ContentElementType.RICH_TEXT,
+			content: { text: plannedElement.html, inputFormat: InputFormat.RICH_TEXT_CK5 },
+		};
+	}
+
+	private async findOrCreateBoard(
+		job: BoardImportJob,
+		session: BoardImportUserSession,
+		plan: BoardPlan
+	): Promise<{ boardId: EntityId; checkpoints: BoardImportCheckpoint[]; board?: BoardResponse }> {
+		const { boardId: existingBoardId, checkpoints } = job;
+		if (existingBoardId !== undefined) {
+			const board = await this.findBoard(existingBoardId, session);
+			if (board !== undefined) {
+				return { boardId: existingBoardId, checkpoints, board };
+			}
+
+			// The user can delete the board between two attempts. Then the job starts again with a new board.
+			await this.boardImportJobRepo.resetBoard(job.id, job.attempts);
+		}
+
+		const boardId = await this.createBoard(job, session, plan);
+
+		return { boardId, checkpoints: [] };
+	}
+
+	private async findBoard(boardId: EntityId, session: BoardImportUserSession): Promise<BoardResponse | undefined> {
+		try {
+			const board = await session.call((token) => this.boardsClient.getBoardSkeletonById(token, boardId));
+
+			return board;
+		} catch (error) {
+			if (!this.isNotFound(error)) {
+				throw error;
+			}
+
+			return undefined;
+		}
+	}
+
+	private isNotFound(error: unknown): boolean {
+		const isNotFound = isAxiosError(error) && error.response?.status === HttpStatus.NOT_FOUND;
+
+		return isNotFound;
+	}
+
+	private async createBoard(job: BoardImportJob, session: BoardImportUserSession, plan: BoardPlan): Promise<EntityId> {
+		const layout = plan.layout === PlannedBoardLayout.LIST ? BoardLayout.LIST : BoardLayout.COLUMNS;
+		const board = await session.call((token) =>
+			this.boardsClient.createBoard(token, {
+				title: plan.title,
+				parentId: job.target.id,
+				parentType: job.target.type,
+				layout,
+			})
+		);
+
+		await this.boardImportJobRepo.setBoardId(job.id, job.attempts, board.id);
+
+		return board.id;
+	}
+}

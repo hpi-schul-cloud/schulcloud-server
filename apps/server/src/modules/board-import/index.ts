@@ -5,4 +5,34 @@
  * Do not export *.app.module.ts here; import them directly. *
  *********************************************************** */
 
+export { BoardImportSourceModule } from './board-import-source.module';
+export { BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN, BoardImportPublicApiConfig } from './board-import.config';
 export { BoardImportModule } from './board-import.module';
+export { BoardImportSourceReaderModule } from './board-import-source-reader.module';
+export {
+	BoardImportFileDefinition,
+	BoardImportFileRejectedLoggableException,
+	BoardImportJob,
+	BoardImportJobLogReason,
+	BoardImportJobRejectedError,
+	BoardImportSource,
+	BoardImportSourceDefinition,
+	BoardImportSourceReader,
+	BoardImportSourceRegistryService,
+	IntermediateBackground,
+	IntermediateBoard,
+	IntermediateCard,
+	IntermediateCardReference,
+	IntermediateConnection,
+	IntermediateCoordinates,
+	IntermediateElement,
+	IntermediateElementType,
+	IntermediatePosition,
+	IntermediateSection,
+	IntermediateSectionWidth,
+} from './domain';
+export {
+	BoardImportSourceHttpClientService,
+	BoardImportSourceResponse,
+} from './domain/service/board-import-source-http-client.service';
+export { BoardImportSourceReaderRegistryService } from './domain/service/board-import-source-reader-registry.service';
