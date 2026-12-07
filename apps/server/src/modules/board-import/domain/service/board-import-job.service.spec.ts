@@ -4,6 +4,7 @@ import { BoardImportJobProducer } from '../../amqp';
 import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../../board-import.config';
 import { boardImportJobFactory } from '../../testing';
 import { type BoardImportJob } from '../do';
+import { BoardImportJobLimitReachedLoggableException } from '../error';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import { BoardImportJobStatus } from '../type';
 import { BoardImportJobService } from './board-import-job.service';
@@ -60,6 +61,7 @@ describe(BoardImportJobService.name, () => {
 				const expiresAt = new Date(now.getTime() + config.jobRetentionInDays * 24 * 60 * 60 * 1000);
 				const attempts = 0;
 
+				repo.countOpenByUser.mockResolvedValueOnce(0);
 				repo.save.mockImplementationOnce((job: BoardImportJob) => Promise.resolve(job));
 
 				return { userId, source, target, status, expiresAt, attempts };
@@ -92,11 +94,66 @@ describe(BoardImportJobService.name, () => {
 			});
 		});
 
+		describe('when the user has as many open jobs as the limit permits', () => {
+			const setup = () => {
+				const { userId, source, target } = boardImportJobFactory.build();
+
+				repo.countOpenByUser.mockResolvedValueOnce(config.maxOpenJobsPerUser);
+
+				return { userId, source, target };
+			};
+
+			it('should throw a job limit reached exception', async () => {
+				const { userId, source, target } = setup();
+
+				await expect(service.create(userId, source, target)).rejects.toThrow(
+					BoardImportJobLimitReachedLoggableException
+				);
+			});
+
+			it('should count the open jobs of the user', async () => {
+				const { userId, source, target } = setup();
+
+				await expect(service.create(userId, source, target)).rejects.toThrow();
+
+				expect(repo.countOpenByUser).toHaveBeenCalledWith(userId);
+			});
+
+			it('should not save a job or publish a message', async () => {
+				const { userId, source, target } = setup();
+
+				await expect(service.create(userId, source, target)).rejects.toThrow();
+
+				expect(repo.save).not.toHaveBeenCalled();
+				expect(producer.publishJob).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the user has one open job less than the limit permits', () => {
+			const setup = () => {
+				const { userId, source, target } = boardImportJobFactory.build();
+
+				repo.countOpenByUser.mockResolvedValueOnce(config.maxOpenJobsPerUser - 1);
+				repo.save.mockImplementationOnce((job: BoardImportJob) => Promise.resolve(job));
+
+				return { userId, source, target };
+			};
+
+			it('should save the job', async () => {
+				const { userId, source, target } = setup();
+
+				const job = await service.create(userId, source, target);
+
+				expect(repo.save).toHaveBeenCalledWith(job);
+			});
+		});
+
 		describe('when save rejects', () => {
 			const setup = () => {
 				const { userId, source, target } = boardImportJobFactory.build();
 				const error = new Error('save failed');
 
+				repo.countOpenByUser.mockResolvedValueOnce(0);
 				repo.save.mockRejectedValueOnce(error);
 
 				return { userId, source, target, error };
@@ -122,6 +179,7 @@ describe(BoardImportJobService.name, () => {
 				const { userId, source, target } = boardImportJobFactory.build();
 				const error = new Error('publish failed');
 
+				repo.countOpenByUser.mockResolvedValueOnce(0);
 				repo.save.mockImplementationOnce((job: BoardImportJob) => Promise.resolve(job));
 				producer.publishJob.mockRejectedValueOnce(error);
 				repo.failIfWaiting.mockResolvedValueOnce(true);
@@ -144,6 +202,7 @@ describe(BoardImportJobService.name, () => {
 				const { userId, source, target } = boardImportJobFactory.build();
 				const startedJob = boardImportJobFactory.build({ status: BoardImportJobStatus.RUNNING, attempts: 1 });
 
+				repo.countOpenByUser.mockResolvedValueOnce(0);
 				repo.save.mockImplementationOnce((job: BoardImportJob) => Promise.resolve(job));
 				producer.publishJob.mockRejectedValueOnce(new Error('publish failed'));
 				repo.failIfWaiting.mockResolvedValueOnce(false);
@@ -166,6 +225,7 @@ describe(BoardImportJobService.name, () => {
 				const { userId, source, target } = boardImportJobFactory.build();
 				const error = new Error('publish failed');
 
+				repo.countOpenByUser.mockResolvedValueOnce(0);
 				repo.save.mockImplementationOnce((job: BoardImportJob) => Promise.resolve(job));
 				producer.publishJob.mockRejectedValueOnce(error);
 				repo.failIfWaiting.mockResolvedValueOnce(false);

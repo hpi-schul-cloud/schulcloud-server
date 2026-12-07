@@ -38,6 +38,7 @@ export interface BoardImportJobEntityProps {
 }
 
 @Entity({ tableName: 'board-import-jobs' })
+@Index({ properties: ['userId', 'status'] })
 export class BoardImportJobEntity extends BaseEntityWithTimestamps {
 	@Enum(() => BoardImportJobStatus)
 	status: BoardImportJobStatus;

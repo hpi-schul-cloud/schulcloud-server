@@ -4,6 +4,7 @@ import { type EntityId } from '@shared/domain/types';
 import { BoardImportJobProducer } from '../../amqp';
 import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../../board-import.config';
 import { BoardImportJob } from '../do';
+import { BoardImportJobLimitReachedLoggableException } from '../error';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import { BoardImportJobStatus, type BoardImportSource, type BoardImportTarget } from '../type';
 
@@ -18,6 +19,8 @@ export class BoardImportJobService {
 	) {}
 
 	public async create(userId: EntityId, source: BoardImportSource, target: BoardImportTarget): Promise<BoardImportJob> {
+		await this.checkOpenJobLimit(userId);
+
 		const expiresAt = new Date(Date.now() + this.config.jobRetentionInDays * MILLISECONDS_PER_DAY);
 		const job = new BoardImportJob({
 			id: new ObjectId().toHexString(),
@@ -47,6 +50,15 @@ export class BoardImportJobService {
 		}
 
 		return savedJob;
+	}
+
+	// Two requests at the same time can both pass the check, so a user can go above the limit by the number of
+	// parallel requests.
+	private async checkOpenJobLimit(userId: EntityId): Promise<void> {
+		const openJobs = await this.boardImportJobRepo.countOpenByUser(userId);
+		if (openJobs >= this.config.maxOpenJobsPerUser) {
+			throw new BoardImportJobLimitReachedLoggableException(userId);
+		}
 	}
 
 	public async findById(id: EntityId): Promise<BoardImportJob | null> {

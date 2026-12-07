@@ -63,6 +63,13 @@ export class BoardImportConfig {
 	@Max(49)
 	public jobRetentionInDays = 30;
 
+	// The number of jobs without an end status that one user can have.
+	@ConfigProperty('BOARD_IMPORT_MAX_OPEN_JOBS_PER_USER')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	public maxOpenJobsPerUser = 3;
+
 	@ConfigProperty('BOARD_IMPORT_JOB_MAX_ATTEMPTS')
 	@StringToNumber()
 	@IsInt()

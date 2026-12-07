@@ -646,6 +646,33 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 		});
 	});
 
+	describe('countOpenByUser', () => {
+		describe('when the user has jobs in each status and another user has an open job', () => {
+			const setup = async () => {
+				const userId = new ObjectId();
+				const openStatuses = [BoardImportJobStatus.WAITING, BoardImportJobStatus.RUNNING];
+				const endStatuses = [BoardImportJobStatus.FINISHED, BoardImportJobStatus.FAILED];
+				const jobsOfUser = [...openStatuses, ...endStatuses].map((status) =>
+					boardImportJobEntityFactory.build({ userId, status })
+				);
+				const jobOfOtherUser = boardImportJobEntityFactory.build({ status: BoardImportJobStatus.WAITING });
+				await em.persist([...jobsOfUser, jobOfOtherUser]).flush();
+				em.clear();
+				const expectedCount = openStatuses.length;
+
+				return { userId: userId.toHexString(), expectedCount };
+			};
+
+			it('should return the number of jobs of the user without an end status', async () => {
+				const { userId, expectedCount } = await setup();
+
+				const result = await repo.countOpenByUser(userId);
+
+				expect(result).toEqual(expectedCount);
+			});
+		});
+	});
+
 	describe('failIfOpen', () => {
 		describe.each([BoardImportJobStatus.WAITING, BoardImportJobStatus.RUNNING])('when the job is %s', (status) => {
 			const setup = async () => {

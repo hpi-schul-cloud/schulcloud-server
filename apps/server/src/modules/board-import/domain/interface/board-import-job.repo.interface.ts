@@ -8,6 +8,9 @@ export interface BoardImportJobRepo {
 	// Throws BoardImportJobUnreadableError when the stored job does not match the domain object.
 	findById(id: EntityId): Promise<BoardImportJob | null>;
 
+	// Counts the jobs of the user that have no end status.
+	countOpenByUser(userId: EntityId): Promise<number>;
+
 	// Sets a job that has no end status to running and counts the attempt, in one database operation.
 	// Returns null when no such job exists.
 	startAttempt(id: EntityId, now: Date): Promise<BoardImportJob | null>;
