@@ -732,7 +732,10 @@ describe(BoardImportPlannerService.name, () => {
 					],
 				});
 				const expectedElements = [
-					{ type: PlannedElementType.TEXT, html: '<p>Tom &amp; Jerry &lt;b&gt;Park&lt;/b&gt;</p>' },
+					{
+						type: PlannedElementType.TEXT,
+						html: '<p>📍 <a href="https://www.openstreetmap.org/search?query=Tom%20%26%20Jerry%20%3Cb%3EPark%3C%2Fb%3E" target="_blank" rel="noopener noreferrer">Tom &amp; Jerry &lt;b&gt;Park&lt;/b&gt;</a></p>',
+					},
 				];
 				const place = { sectionTitle: 'Section', cardTitle: 'Card', elementType: IntermediateElementType.LOCATION };
 				const expectedNotes: BoardImportNote[] = [
@@ -743,7 +746,7 @@ describe(BoardImportPlannerService.name, () => {
 				return { board, expectedElements, expectedNotes };
 			};
 
-			it('should plan a text element with the name of each place that has a name', () => {
+			it('should plan a text element with a map search link for each place that has a name', () => {
 				const { board, expectedElements } = setup();
 
 				const result = service.plan(board);

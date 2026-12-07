@@ -199,48 +199,51 @@ describe('mapPadletAttachment', () => {
 	describe('when the title of a file has a path separator', () => {
 		const setup = () => {
 			const post = { attachment: pdfUrl, attachment_link: { ...pdfLink, title: 'a/b\\c', extension: '' } };
+			const expectedName = 'a-b-c';
 
-			return { post };
+			return { post, expectedName };
 		};
 
 		it('should replace the separator in the name', () => {
-			const { post } = setup();
+			const { post, expectedName } = setup();
 
 			const result = mapPadletAttachment(post);
 
-			expect(result).toEqual(expect.objectContaining({ name: 'a-b-c' }));
+			expect(result).toEqual(expect.objectContaining({ name: expectedName }));
 		});
 	});
 
 	describe('when the address of a file has no name', () => {
 		const setup = () => {
 			const post = { attachment: 'https://files.example/', attachment_link: { ...pdfLink, size: '10' } };
+			const expectedName = 'file.pdf';
 
-			return { post };
+			return { post, expectedName };
 		};
 
 		it('should use a fallback name and map no size that is not a number', () => {
-			const { post } = setup();
+			const { post, expectedName } = setup();
 
 			const result = mapPadletAttachment(post);
 
-			expect(result).toEqual(expect.objectContaining({ name: 'file.pdf', sizeInBytes: undefined }));
+			expect(result).toEqual(expect.objectContaining({ name: expectedName, sizeInBytes: undefined }));
 		});
 	});
 
 	describe('when the name in the address of a file is not decodable', () => {
 		const setup = () => {
-			const post = { attachment: 'https://files.example/%E0%A4%A.pdf', attachment_link: pdfLink };
+			const expectedName = '%E0%A4%A.pdf';
+			const post = { attachment: `https://files.example/${expectedName}`, attachment_link: pdfLink };
 
-			return { post };
+			return { post, expectedName };
 		};
 
 		it('should use the name as the address has it', () => {
-			const { post } = setup();
+			const { post, expectedName } = setup();
 
 			const result = mapPadletAttachment(post);
 
-			expect(result).toEqual(expect.objectContaining({ name: '%E0%A4%A.pdf' }));
+			expect(result).toEqual(expect.objectContaining({ name: expectedName }));
 		});
 	});
 

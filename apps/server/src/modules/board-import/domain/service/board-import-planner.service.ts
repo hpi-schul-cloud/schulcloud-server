@@ -190,12 +190,16 @@ export class BoardImportPlannerService {
 			return [file];
 		}
 
-		// The board has no element for a place. The name of the place stays as text.
+		// The board has no element for a place. The name of the place stays as text, with a link to a search for it
+		// on OpenStreetMap.
 		if (element.type === IntermediateElementType.LOCATION && this.hasText(element.name)) {
-			const html = `<p>${escape(this.toSingleLine(element.name))}</p>`;
+			const name = this.toSingleLine(element.name);
+			const url = `${MAP_URL}search?query=${encodeURIComponent(name)}`;
+			const { html } = convertBoardImportText(`<p>📍 <a href="${url}">${escape(name)}</a></p>`);
+			const text: PlannedElement = { type: PlannedElementType.TEXT, html };
 			notes.push({ type: BoardImportNoteType.ELEMENT_SIMPLIFIED, ...place, elementType: element.type });
 
-			return [{ type: PlannedElementType.TEXT, html }];
+			return [text];
 		}
 
 		// The switch of the instance for the link element is not checked. The client shows no link element when it is off.

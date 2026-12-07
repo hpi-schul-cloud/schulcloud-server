@@ -56,14 +56,23 @@ export const mapPadletAttachment = (post: JsonObject): IntermediateElement | und
 
 	const url = URL.canParse(address) ? new URL(address) : undefined;
 	if (url !== undefined && MAP_IMAGE_HOST_PATTERN.test(url.hostname)) {
-		return { type: IntermediateElementType.LOCATION, name: url.searchParams.get(MAP_IMAGE_PLACE_PARAM) ?? '' };
+		const locationElement: IntermediateElement = {
+			type: IntermediateElementType.LOCATION,
+			name: url.searchParams.get(MAP_IMAGE_PLACE_PARAM) ?? '',
+		};
+
+		return locationElement;
 	}
 
 	const link = toObject(post.attachment_link);
 	const contentType = toText(link.content_type);
 	if (url !== undefined && contentType !== '' && !PAGE_CONTENT_TYPE_PATTERN.test(contentType)) {
-		return mapFile(post, link, url);
+		const file = mapFile(post, link, url);
+
+		return file;
 	}
 
-	return { type: IntermediateElementType.LINK, url: address };
+	const linkElement: IntermediateElement = { type: IntermediateElementType.LINK, url: address };
+
+	return linkElement;
 };
