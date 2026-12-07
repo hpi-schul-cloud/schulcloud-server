@@ -172,19 +172,23 @@ describe(BoardImportSourceRequestConfig.name, () => {
 		});
 	});
 
-	describe('when the minimum interval of a host is not a number of milliseconds', () => {
-		it.each(['www.source.example', 'www.source.example=', 'www.source.example=1s', '=1000'])(
-			'should be invalid for %s',
-			(entry) => {
-				const { config } = setup();
-				config.minIntervalsByHost = [entry];
+	describe('when an entry is not a lowercase host name with a number of milliseconds', () => {
+		it.each([
+			'www.source.example',
+			'www.source.example=',
+			'www.source.example=1s',
+			'=1000',
+			'*.source.example=1000',
+			'WWW.source.example=1000',
+		])('should be invalid for %s', (entry) => {
+			const { config } = setup();
+			config.minIntervalsByHost = [entry];
 
-				const errors = validateSync(config);
+			const errors = validateSync(config);
 
-				expect(errors).toHaveLength(1);
-				expect(errors[0].constraints).toHaveProperty('matches');
-			}
-		);
+			expect(errors).toHaveLength(1);
+			expect(errors[0].constraints).toHaveProperty('matches');
+		});
 	});
 });
 

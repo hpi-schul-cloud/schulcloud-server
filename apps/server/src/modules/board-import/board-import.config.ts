@@ -105,7 +105,9 @@ export class BoardImportConfig {
 }
 
 const MAX_TIMER_DELAY_IN_SECONDS = MAX_TIMER_DELAY_IN_MINUTES * 60;
-const MIN_INTERVAL_OF_HOST_PATTERN = /^([^=\s]+)=(\d+)$/;
+const MAX_TIMER_DELAY_IN_MILLISECONDS = MAX_TIMER_DELAY_IN_SECONDS * 1000;
+// An entry must equal the host of the URL, which the URL parser gives in lowercase. There are no wildcards.
+const MIN_INTERVAL_OF_HOST_PATTERN = /^([a-z0-9.-]+)=(\d+)$/;
 
 // The limits for one request to a source. See ADR 0013.
 @Configuration()
@@ -134,6 +136,7 @@ export class BoardImportSourceRequestConfig {
 	@StringToNumber()
 	@IsInt()
 	@Min(0)
+	@Max(MAX_TIMER_DELAY_IN_MILLISECONDS)
 	public minIntervalInMilliseconds = 200;
 
 	// The minimum interval of single hosts, each as <host name>=<milliseconds>.
@@ -155,9 +158,10 @@ export class BoardImportSourceRequestConfig {
 	@StringToNumber()
 	@IsInt()
 	@Min(0)
+	@Max(MAX_TIMER_DELAY_IN_MILLISECONDS)
 	public retryDelayInMilliseconds = 1000;
 
-	// The longest wait before one retry, also when the source names a longer time.
+	// The longest wait before one retry. When the source names a longer time, the attempt fails without a retry.
 	@ConfigProperty('BOARD_IMPORT_SOURCE_REQUEST_MAX_RETRY_DELAY_IN_SECONDS')
 	@StringToNumber()
 	@IsInt()

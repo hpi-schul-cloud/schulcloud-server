@@ -733,27 +733,33 @@ describe(BoardImportSourceHttpClientService.name, () => {
 			});
 		});
 
-		describe('when the Retry-After header is not a number and not a date', () => {
-			const setup = () => {
+		describe('when the Retry-After header is not a number of seconds and not a date', () => {
+			const setup = (retryAfter: string, host: string) => {
 				jest.useFakeTimers();
 				const retryDelayInMilliseconds = 1000;
 				config.maxRetries = 1;
 				config.retryDelayInMilliseconds = retryDelayInMilliseconds;
-				const { request } = setupRequest({ url: 'https://retry-after-invalid.source.example/graphql' });
+				const { request } = setupRequest({ url: `https://${host}/graphql` });
 				mockLinkChecks(true);
-				mockResponseWithRetryAfter(503, 'soon');
+				mockResponseWithRetryAfter(503, retryAfter);
 				mockResponse(200);
 
 				return { request, retryDelayInMilliseconds };
 			};
 
-			it('should send the retry after the exponential delay', async () => {
-				const { request, retryDelayInMilliseconds } = setup();
+			it.each([
+				['soon', 'retry-after-text.source.example'],
+				['1.5', 'retry-after-decimal.source.example'],
+			])('should send the retry only after the exponential delay for %s', async (retryAfter, host) => {
+				const { request, retryDelayInMilliseconds } = setup(retryAfter, host);
 
 				const result = service.request(request);
-				await jest.advanceTimersByTimeAsync(retryDelayInMilliseconds);
+				await jest.advanceTimersByTimeAsync(retryDelayInMilliseconds - 1);
+				const callsBeforeDelay = axiosInstance.request.mock.calls.length;
+				await jest.advanceTimersByTimeAsync(1);
 				await result;
 
+				expect(callsBeforeDelay).toEqual(1);
 				expect(axiosInstance.request).toHaveBeenCalledTimes(2);
 			});
 		});

@@ -60,6 +60,7 @@ const MILLISECONDS_PER_SECOND = 1000;
 const CONTENT_TYPE_HEADER = 'content-type';
 const CONTENT_LENGTH_HEADER = 'content-length';
 const RETRY_AFTER_HEADER = 'retry-after';
+const HTTP_DATE_PATTERN = / GMT$/;
 const HTML_CONTENT_TYPE = 'text/html';
 const REDIRECT_STATUSES = new Set<number>([
 	HttpStatus.MOVED_PERMANENTLY,
@@ -270,7 +271,7 @@ export class BoardImportSourceHttpClientService {
 		}
 	}
 
-	// A wait before a retry applies to all requests of this worker to the host.
+	// A wait before a retry applies to the requests of this worker to the host that do not wait for a time yet.
 	private delayHost(host: string, delayInMs: number): void {
 		const requestTime = Math.max(Date.now() + delayInMs, this.nextRequestTimes.get(host) ?? 0);
 
@@ -284,10 +285,13 @@ export class BoardImportSourceHttpClientService {
 			return undefined;
 		}
 		if (/^\d+$/.test(header)) {
-			return Number(header) * MILLISECONDS_PER_SECOND;
+			const secondsInMs = Number(header) * MILLISECONDS_PER_SECOND;
+
+			return secondsInMs;
 		}
 
-		const date = Date.parse(header);
+		// Date.parse also reads values like "1.5" as a date in the past, which would remove the delay.
+		const date = HTTP_DATE_PATTERN.test(header) ? Date.parse(header) : Number.NaN;
 		const retryAfterInMs = Number.isNaN(date) ? undefined : Math.max(date - Date.now(), 0);
 
 		return retryAfterInMs;
