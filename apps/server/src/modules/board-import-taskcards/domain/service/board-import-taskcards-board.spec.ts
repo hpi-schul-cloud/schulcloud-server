@@ -31,8 +31,8 @@ describe('mapTaskcardsBoard', () => {
 		return { type: IntermediateElementType.TEXT, html };
 	};
 
-	const readBoardFixture = (): JsonObject => {
-		const answer: unknown = JSON.parse(readTaskcardsFixture('board-pinboard.json'));
+	const readBoardFixture = (name = 'board-pinboard.json'): JsonObject => {
+		const answer: unknown = JSON.parse(readTaskcardsFixture(name));
 		const data = isJsonObject(answer) ? answer.data : undefined;
 		const board = isJsonObject(data) ? data.board : undefined;
 		if (!isJsonObject(board)) {
@@ -456,7 +456,176 @@ describe('mapTaskcardsBoard', () => {
 		});
 	});
 
-	describe.each([1, 2, 3, 4, null, undefined, '0'])('when the board has the type %p', (type) => {
+	describe('when the board is the world map of the test boards', () => {
+		const setup = () => {
+			const board = readBoardFixture('board-world-map.json');
+			const expectedSections: IntermediateSection[] = [
+				{
+					title: 'Test map',
+					cards: [
+						{
+							title: 'Valencia',
+							color: '#dd8c3c',
+							coordinates: { latitude: 39.4922, longitude: -0.374313 },
+							elements: [text('Is a bit warm in summer')],
+						},
+						{
+							title: 'Paris',
+							color: undefined,
+							coordinates: { latitude: 48.9541, longitude: 2.25985 },
+							elements: [text('Has a rusty tower')],
+						},
+						{
+							title: 'Bamberg',
+							color: undefined,
+							coordinates: { latitude: 49.9011, longitude: 10.8839 },
+							elements: [
+								text('🍻🍻🍻🍻🍻🍻'),
+								{ type: IntermediateElementType.LINK, url: 'https://www.schlenkerla.de/' },
+							],
+						},
+						{
+							title: 'München',
+							color: undefined,
+							coordinates: { latitude: 48.1423, longitude: 11.5478 },
+							elements: [text('MW/FWU')],
+						},
+					],
+				},
+			];
+
+			return { board, expectedSections };
+		};
+
+		it('should return one section with the title of the board and the cards from west to east', () => {
+			const { board, expectedSections } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result.sections).toEqual(expectedSections);
+		});
+
+		it('should return the title and the description of the board', () => {
+			const { board } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result).toEqual(
+				expect.objectContaining({
+					version: 1,
+					source,
+					title: board.name,
+					description: board.description,
+				})
+			);
+		});
+	});
+
+	describe('when cards of a world map have no coordinates or the same longitude', () => {
+		const setup = () => {
+			const position = (lat: unknown, lng: unknown): JsonObject => {
+				return { lat, lng };
+			};
+			const board = {
+				type: 3,
+				name: 'Map',
+				lists: [{ id: 'list', name: 'List', position: 0 }],
+				cards: [
+					{ title: 'No position', worldMapPosition: null },
+					{ title: 'East', worldMapPosition: position(1, 20), kanbanPosition: { listId: 'list', position: 0 } },
+					{ title: 'On a repeated world', worldMapPosition: position(1, 370.5) },
+					{ title: 'Middle 1', worldMapPosition: position(50, 0) },
+					{ title: 'Latitude of a wrong type', worldMapPosition: position('1', 2) },
+					{ title: 'Middle 2', worldMapPosition: position(-50, 0) },
+					{ title: 'Longitude that is not finite', worldMapPosition: position(1, Number.POSITIVE_INFINITY) },
+					{ title: 'West', worldMapPosition: position(1, -170) },
+					{ title: 'Latitude outside of the world', worldMapPosition: position(-95, 10) },
+					{ title: 'Position of a wrong type', worldMapPosition: '1,2' },
+				],
+			};
+			const expectedTitles = [
+				'West',
+				'Middle 1',
+				'Middle 2',
+				'On a repeated world',
+				'East',
+				'No position',
+				'Latitude of a wrong type',
+				'Longitude that is not finite',
+				'Latitude outside of the world',
+				'Position of a wrong type',
+			];
+			const expectedLongitudes = [-170, 0, 0, 10.5, 20];
+
+			return { board, expectedTitles, expectedLongitudes };
+		};
+
+		it('should put the cards without coordinates last and keep the order of the answer for the others', () => {
+			const { board, expectedTitles } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result.sections).toHaveLength(1);
+			expect(result.sections[0].cards.map((card) => card.title)).toEqual(expectedTitles);
+		});
+
+		it('should give coordinates only to the cards that have them, with a longitude on one world', () => {
+			const { board, expectedLongitudes } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			const longitudes = result.sections[0].cards.flatMap((card) => card.coordinates?.longitude ?? []);
+			expect(longitudes).toEqual(expectedLongitudes);
+		});
+	});
+
+	describe('when a world map has no title and no cards', () => {
+		const setup = () => {
+			const board = { type: 3 };
+			const expectedSections: IntermediateSection[] = [{ title: '', cards: [] }];
+
+			return { board, expectedSections };
+		};
+
+		it('should return one empty section with an empty title', () => {
+			const { board, expectedSections } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result.sections).toEqual(expectedSections);
+		});
+	});
+
+	describe('when a card of a pinboard has a position on the world map', () => {
+		const setup = () => {
+			const board = {
+				type: 0,
+				lists: [{ id: 'list', name: 'List', position: 0 }],
+				cards: [
+					{
+						title: 'Card',
+						kanbanPosition: { listId: 'list', position: 0 },
+						worldMapPosition: { lat: 1, lng: 2 },
+					},
+				],
+			};
+			const expectedCardTitles = ['Card'];
+
+			return { board, expectedCardTitles };
+		};
+
+		it('should return the card without coordinates', () => {
+			const { board, expectedCardTitles } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			const cards = result.sections.flatMap((section) => section.cards);
+			expect(cards.map((card) => card.title)).toEqual(expectedCardTitles);
+			expect(cards[0].coordinates).toBeUndefined();
+		});
+	});
+
+	describe.each([1, 2, 4, 5, null, undefined, '0', '3'])('when the board has the type %p', (type) => {
 		const setup = () => {
 			const board = { type };
 

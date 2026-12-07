@@ -21,6 +21,7 @@ export {
 	IntermediateBackground,
 	IntermediateBoard,
 	IntermediateCard,
+	IntermediateCoordinates,
 	IntermediateElement,
 	IntermediateElementType,
 	IntermediateSection,
