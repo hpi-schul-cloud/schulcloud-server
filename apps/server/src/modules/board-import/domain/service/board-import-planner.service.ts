@@ -37,6 +37,11 @@ const MAX_LONGITUDE = 180;
 // About one metre.
 const COORDINATE_DECIMALS = 5;
 
+const H5P_EXTENSION = /\.h5p$/i;
+// The FWU gave this wording. The text is content of the card, so it has one language for all readers.
+export const H5P_NOTICE_HTML =
+	'<p>Dieser interaktive Inhalt konnte nicht migriert werden. Die Originaldatei steht als Anhang zur Verfügung.</p>';
+
 interface NotePlace {
 	sectionTitle: string;
 	cardTitle: string;
@@ -177,6 +182,7 @@ export class BoardImportPlannerService {
 			const name = this.toSingleLine(element.name);
 			const caption = this.toOptionalSingleLine(element.caption);
 			const alternativeText = this.toOptionalSingleLine(element.alternativeText);
+			const isH5p = this.isH5pFile(name, url);
 			const file: PlannedElement = {
 				type: PlannedElementType.FILE,
 				url,
@@ -185,9 +191,15 @@ export class BoardImportPlannerService {
 				...(sizeInBytes !== undefined && { sizeInBytes }),
 				...(caption !== undefined && { caption }),
 				...(alternativeText !== undefined && { alternativeText }),
+				...(isH5p && { isH5p }),
 			};
+			// The board gets no H5P element that can run. The exporter writes the import note, because it knows if the
+			// board has the file.
+			const elements: PlannedElement[] = isH5p
+				? [{ type: PlannedElementType.TEXT, html: H5P_NOTICE_HTML, isAboutNextElement: true }, file]
+				: [file];
 
-			return [file];
+			return elements;
 		}
 
 		// The board has no element for a place. The name of the place stays as text, with a link to a search for it
@@ -285,6 +297,14 @@ export class BoardImportPlannerService {
 		const rounded = String(Number(value.toFixed(COORDINATE_DECIMALS)));
 
 		return rounded;
+	}
+
+	// The name can be a caption of the source without the extension of the file.
+	private isH5pFile(name: string, url: string): boolean {
+		const path = URL.canParse(url) ? new URL(url).pathname : '';
+		const isH5pFile = H5P_EXTENSION.test(name) || H5P_EXTENSION.test(path);
+
+		return isH5pFile;
 	}
 
 	private planText(sourceHtml: string, notes: BoardImportNote[]): PlannedElement[] {

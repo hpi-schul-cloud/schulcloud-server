@@ -56,7 +56,8 @@ import {
 	PlannedElementType,
 } from '../../domain';
 import { BoardImportSourceReaderRegistryService } from '../../domain/service/board-import-source-reader-registry.service';
-import { PlannedCardColor } from '../../domain/type';
+import { H5P_ELEMENT_KIND, PlannedCardColor } from '../../domain/type';
+import { H5P_NOTICE_HTML } from '../../domain/service/board-import-planner.service';
 import { BoardImportRunnerService } from '../../domain/service/board-import-runner.service';
 import { BoardImportSourceHttpClientService } from '../../domain/service/board-import-source-http-client.service';
 import { BoardImportJobEntity } from '../../repo/entity';
@@ -1470,7 +1471,7 @@ describe('Board Import Worker (import as the user)', () => {
 			const expectedTarget = { parentId: entity.targetId.toHexString(), parentType: entity.targetType };
 			const expectedColumnTitles = ['💡 Basics', '🎬 More colors and files', '✍️ More things', 'Unsupported stuff'];
 			const expectedCardCount = 17;
-			const expectedElementCount = 29;
+			const expectedElementCount = 30;
 			const expectedText = '<p>Comments, likes and evaluations</p>';
 			const expectedFormattedText = [
 				'<p><strong>Die </strong>3 <span style="color:#af1b1b">stärksten</span> Ideen <i>markieren</i> <u>😋</u> ',
@@ -1510,6 +1511,23 @@ describe('Board Import Worker (import as the user)', () => {
 					name: 'Sound collage: Types of noise.mp3',
 				},
 			];
+			const h5pCardTitle = 'True or false questions: Modes of vaccine action';
+			const expectedH5pElements = [
+				{ type: PlannedElementType.TEXT, html: H5P_NOTICE_HTML, isAboutNextElement: true },
+				{
+					type: PlannedElementType.FILE,
+					url: 'https://playout.edumaps.de/h5p/de.siemensstiftung.114444.h5p',
+					name: `${h5pCardTitle}.h5p`,
+					isH5p: true,
+				},
+			];
+			const expectedH5pNote = {
+				type: BoardImportNoteType.ELEMENT_SIMPLIFIED,
+				sectionTitle: '🎬 More colors and files',
+				cardTitle: h5pCardTitle,
+				elementType: PlannedElementType.FILE,
+				elementKind: H5P_ELEMENT_KIND,
+			};
 			const expectedLeftOutElements = [
 				{ cardTitle: 'Testbox', elementType: IntermediateElementType.FILE },
 				{ cardTitle: 'Countdown', elementType: IntermediateElementType.NOT_SUPPORTED, elementKind: 'countdown' },
@@ -1535,6 +1553,8 @@ describe('Board Import Worker (import as the user)', () => {
 				expectedCardWithFile,
 				expectedFiles,
 				expectedPlayerLinks,
+				expectedH5pElements,
+				expectedH5pNote,
 				expectedLeftOutElements,
 				expectedSimplifiedElements,
 				expectedCardColor,
@@ -1643,6 +1663,16 @@ describe('Board Import Worker (import as the user)', () => {
 
 			return elements;
 		};
+
+		it('should plan the text about the file before the H5P file and store a note that the content is only a file', async () => {
+			const { id, expectedH5pElements, expectedH5pNote } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			const finishedJob = await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			expect(finishedJob.plan?.columns[1].cards[3].elements.slice(0, 2)).toEqual(expectedH5pElements);
+			expect(finishedJob.checkpoints?.[1].notes).toEqual([expectedH5pNote]);
+		});
 
 		it('should leave out the file without a player and the countdown with an import note', async () => {
 			const { id, expectedLeftOutElements } = await setup();

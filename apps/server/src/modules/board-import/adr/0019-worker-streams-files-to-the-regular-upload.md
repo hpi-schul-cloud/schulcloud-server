@@ -8,6 +8,8 @@ Accepted (2026-11-30)
 
 [0022](0022-limits-for-the-files-of-a-job.md) replaces the decisions about the size limit, the time limit and the errors of a file (2026-12-02). It also replaces these consequences: the board can hold the URL of a file, an expired link does not fail the job, a file that the source does not give does not fail the job, and a refused file can become a link in the board.
 
+[0023](0023-worker-reads-the-title-of-an-h5p-file-from-the-stream.md) lets the worker read the title of an H5P file from the data that goes through the stream (2026-12-07). The worker still keeps no copy of a file.
+
 ## Context
 
 A card of a source board can have files. The import must put each file into a file element of the board. The file must belong to the user, and it must go through the permission check and the virus scan of the file storage.
