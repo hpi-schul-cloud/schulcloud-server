@@ -31,6 +31,8 @@ const REQUEST_ERROR_CODES = new Set(['GRAPHQL_PARSE_FAILED', 'GRAPHQL_VALIDATION
 // The source builds a download link for each attachment. When it fails for one attachment, the board is complete
 // without that link.
 const ATTACHMENT_LINK_FIELD = 'downloadLink';
+// The mapping reads a card without a map position as a card without coordinates.
+const MAP_POSITION_FIELD = 'worldMapPosition';
 const STATUS_OK: number = HttpStatus.OK;
 const FIRST_REDIRECT_STATUS: number = HttpStatus.AMBIGUOUS;
 // The source answers with a conflict when the visitor has the access already.
@@ -108,7 +110,7 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 
 		const board = this.findBoard(answer);
 		if (board) {
-			if (!this.hasOnlyAttachmentLinkErrors(answer)) {
+			if (!this.hasOnlyOptionalFieldErrors(answer)) {
 				throw hasNotSupportedTaskcardsBoardType(board) ? this.notSupportedBoardType() : this.temporaryError();
 			}
 
@@ -138,13 +140,28 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 		return board;
 	}
 
-	private hasOnlyAttachmentLinkErrors(answer: JsonObject): boolean {
+	private hasOnlyOptionalFieldErrors(answer: JsonObject): boolean {
 		const errors: unknown[] = Array.isArray(answer.errors) ? answer.errors : [];
-		const hasOnlyAttachmentLinkErrors = errors.every(
-			(error) => isJsonObject(error) && Array.isArray(error.path) && this.isAttachmentLinkPath(error.path)
+		const hasOnlyOptionalFieldErrors = errors.every(
+			(error) =>
+				isJsonObject(error) &&
+				Array.isArray(error.path) &&
+				(this.isAttachmentLinkPath(error.path) || this.isMapPositionPath(error.path))
 		);
 
-		return hasOnlyAttachmentLinkErrors;
+		return hasOnlyOptionalFieldErrors;
+	}
+
+	private isMapPositionPath(path: unknown[]): boolean {
+		const [board, cards, cardIndex, field] = path;
+		const isMapPositionPath =
+			path.length >= 4 &&
+			board === 'board' &&
+			cards === 'cards' &&
+			typeof cardIndex === 'number' &&
+			field === MAP_POSITION_FIELD;
+
+		return isMapPositionPath;
 	}
 
 	private isAttachmentLinkPath(path: unknown[]): boolean {

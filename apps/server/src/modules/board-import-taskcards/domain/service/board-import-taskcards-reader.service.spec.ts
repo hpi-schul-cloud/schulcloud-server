@@ -408,11 +408,15 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 			});
 		});
 
-		describe('when the board query gives the board and an error of an attachment link', () => {
+		describe.each([
+			['an attachment link', ['board', 'cards', 0, 'attachments', 0, 'downloadLink']],
+			['the map position of a card', ['board', 'cards', 0, 'worldMapPosition']],
+			['a field of the map position of a card', ['board', 'cards', 0, 'worldMapPosition', 'lat']],
+		])('when the board query gives the board and an error of %s', (_, path) => {
 			const setup = () => {
 				const { job, signal } = setupJobWithoutToken();
 				const body = JSON.stringify({
-					errors: [{ message: 'Link failed', path: ['board', 'cards', 0, 'attachments', 0, 'downloadLink'] }],
+					errors: [{ message: 'Field failed', path }],
 					data: { board: { id: boardId, name: boardTitle, type: 0, cards: [] } },
 				});
 				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });

@@ -539,6 +539,7 @@ describe('mapTaskcardsBoard', () => {
 					{ title: 'Middle 2', worldMapPosition: position(-50, 0) },
 					{ title: 'Longitude that is not finite', worldMapPosition: position(1, Number.POSITIVE_INFINITY) },
 					{ title: 'West', worldMapPosition: position(1, -170) },
+					{ title: 'Latitude outside of the world', worldMapPosition: position(-95, 10) },
 					{ title: 'Position of a wrong type', worldMapPosition: '1,2' },
 				],
 			};
@@ -551,6 +552,7 @@ describe('mapTaskcardsBoard', () => {
 				'No position',
 				'Latitude of a wrong type',
 				'Longitude that is not finite',
+				'Latitude outside of the world',
 				'Position of a wrong type',
 			];
 			const expectedLongitudes = [-170, 0, 0, 10.5, 20];

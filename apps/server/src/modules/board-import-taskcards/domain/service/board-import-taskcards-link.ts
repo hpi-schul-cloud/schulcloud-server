@@ -7,7 +7,7 @@ export interface TaskcardsLink {
 const BOARD_ID_PATTERN = /\/board\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?=[/?#]|$)/i;
 const TOKEN_PARAM = 'token';
 // Some share links have the token as the last segment: /board/<id>/view/<token>
-const TOKEN_SEGMENT_PATTERN = /\/view\/([^/]+)\/?$/;
+const TOKEN_SEGMENT_PATTERN = /\/board\/[^/]+\/view\/([^/]+)\/?$/;
 // The token is a segment of a request path, so a token like ".." must not change the path.
 const TOKEN_PATTERN = /^[\w-]+$/;
 // These hosts answer each request with a redirect to the API host. A POST would become a GET.

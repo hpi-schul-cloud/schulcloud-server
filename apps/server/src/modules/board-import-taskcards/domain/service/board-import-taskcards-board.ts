@@ -14,6 +14,7 @@ import { isJsonObject, type JsonObject } from './taskcards-json';
 const PINBOARD_TYPE = 0;
 const WORLD_MAP_TYPE = 3;
 const HALF_TURN = 180;
+const MAX_LATITUDE = 90;
 const TURN = 360;
 const NO_VIDEO_CONFERENCE = 'None';
 const SIZE_PATTERN = /^\d+$/;
@@ -151,7 +152,7 @@ const toCoordinates = (value: unknown): IntermediateCoordinates | undefined => {
 	const position = isJsonObject(value) ? value : {};
 	const { lat, lng } = position;
 	const coordinates =
-		typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)
+		typeof lat === 'number' && typeof lng === 'number' && Math.abs(lat) <= MAX_LATITUDE && Number.isFinite(lng)
 			? { latitude: lat, longitude: toLongitudeOfOneWorld(lng) }
 			: undefined;
 
