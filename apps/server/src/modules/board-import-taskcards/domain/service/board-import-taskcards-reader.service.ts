@@ -10,19 +10,26 @@ import {
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { setTimeout as wait } from 'node:timers/promises';
 import { BOARD_IMPORT_TASKCARDS_SOURCE_TYPE } from '../../board-import-taskcards.constants';
-import { hasNotSupportedTaskcardsBoardType, mapTaskcardsBoard } from './board-import-taskcards-board';
+import {
+	hasNotSupportedTaskcardsBoardType,
+	isTaskcardsCardFieldNotNeeded,
+	mapTaskcardsBoard,
+} from './board-import-taskcards-board';
 import { parseTaskcardsLink, type TaskcardsLink } from './board-import-taskcards-link';
 import { isJsonObject, type JsonObject } from './taskcards-json';
 
 const VISITOR_QUERY = 'mutation { createVisitor { id noActive } }';
-// The query asks only for the fields that the mapping reads, because an error in any field fails the read. The
-// comments are left out also, because they contain names of other persons.
+// The query asks only for the fields that the mapping reads, because an error in most fields fails the read. It asks
+// for the positions of all board types, because the type is not known before. The comments are left out also,
+// because they contain names of other persons.
 const BOARD_QUERY =
 	'query ($id: String!) { board(id: $id) { id name description type ' +
 	'lists { id name position color } ' +
 	'cards { id title description link videoConference color enableContract ' +
 	'attachments { id filename length mimetype downloadLink } ' +
-	'kanbanPosition { listId position } } } }';
+	'kanbanPosition { listId position } worldMapPosition { lat lng } ' +
+	'timeLinePosition { position } storyPosition { position } ' +
+	'chalkBoardPosition { top left width height connections { fromId toId label } } } } }';
 const VISITOR_HEADER = 'x-token';
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const BOARD_ERROR_CODE = 'BOARD_ERROR';
@@ -31,6 +38,8 @@ const REQUEST_ERROR_CODES = new Set(['GRAPHQL_PARSE_FAILED', 'GRAPHQL_VALIDATION
 // The source builds a download link for each attachment. When it fails for one attachment, the board is complete
 // without that link.
 const ATTACHMENT_LINK_FIELD = 'downloadLink';
+// The mapping reads a card without a map position as a card without coordinates.
+const MAP_POSITION_FIELD = 'worldMapPosition';
 const STATUS_OK: number = HttpStatus.OK;
 const FIRST_REDIRECT_STATUS: number = HttpStatus.AMBIGUOUS;
 // The source answers with a conflict when the visitor has the access already.
@@ -108,7 +117,7 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 
 		const board = this.findBoard(answer);
 		if (board) {
-			if (!this.hasOnlyAttachmentLinkErrors(answer)) {
+			if (!this.hasOnlyAcceptedErrors(answer, board)) {
 				throw hasNotSupportedTaskcardsBoardType(board) ? this.notSupportedBoardType() : this.temporaryError();
 			}
 
@@ -138,22 +147,31 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 		return board;
 	}
 
-	private hasOnlyAttachmentLinkErrors(answer: JsonObject): boolean {
+	private hasOnlyAcceptedErrors(answer: JsonObject, board: JsonObject): boolean {
 		const errors: unknown[] = Array.isArray(answer.errors) ? answer.errors : [];
-		const hasOnlyAttachmentLinkErrors = errors.every(
-			(error) => isJsonObject(error) && Array.isArray(error.path) && this.isAttachmentLinkPath(error.path)
+		const hasOnlyAcceptedErrors = errors.every(
+			(error) => isJsonObject(error) && Array.isArray(error.path) && this.isAcceptedErrorPath(error.path, board)
 		);
 
-		return hasOnlyAttachmentLinkErrors;
+		return hasOnlyAcceptedErrors;
 	}
 
-	private isAttachmentLinkPath(path: unknown[]): boolean {
-		const [board, cards, cardIndex, attachments, attachmentIndex, field] = path;
+	private isAcceptedErrorPath(path: unknown[], board: JsonObject): boolean {
+		const [boardField, cards, cardIndex, ...pathInCard] = path;
+		const isCardPath = boardField === 'board' && cards === 'cards' && typeof cardIndex === 'number';
+		const isAcceptedErrorPath =
+			isCardPath &&
+			(this.isAttachmentLinkPath(pathInCard) ||
+				pathInCard[0] === MAP_POSITION_FIELD ||
+				isTaskcardsCardFieldNotNeeded(board, pathInCard));
+
+		return isAcceptedErrorPath;
+	}
+
+	private isAttachmentLinkPath(pathInCard: unknown[]): boolean {
+		const [attachments, attachmentIndex, field] = pathInCard;
 		const isAttachmentLinkPath =
-			path.length === 6 &&
-			board === 'board' &&
-			cards === 'cards' &&
-			typeof cardIndex === 'number' &&
+			pathInCard.length === 3 &&
 			attachments === 'attachments' &&
 			typeof attachmentIndex === 'number' &&
 			field === ATTACHMENT_LINK_FIELD;

@@ -25,6 +25,7 @@ import {
 	type BoardImportNote,
 	BoardImportNoteType,
 	BoardImportTargetType,
+	PlannedBoardLayout,
 	PlannedCardColor,
 	type PlannedElement,
 	PlannedElementType,
@@ -109,9 +110,11 @@ describe(BoardImportExporterService.name, () => {
 		};
 	};
 
-	const captionParams = (file: PlannedFileElement) => {
-		return { data: { type: ContentElementType.FILE, content: { caption: file.name, alternativeText: '' } } };
+	const fileParams = (caption: string, alternativeText: string) => {
+		return { data: { type: ContentElementType.FILE, content: { caption, alternativeText } } };
 	};
+
+	const captionParams = (file: PlannedFileElement) => fileParams(file.name, '');
 
 	const text1 = '<p>Text 1</p>';
 	const text2 = '<p>Text 2</p>';
@@ -343,6 +346,54 @@ describe(BoardImportExporterService.name, () => {
 			});
 		});
 
+		describe('when the plan has the layout of a single-column board', () => {
+			const setup = () => {
+				const { token, session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const listPlan = boardPlanFactory.build({
+					layout: PlannedBoardLayout.LIST,
+					columns: [
+						{ title: 'First', cards: [] },
+						{ title: 'Second', cards: [] },
+					],
+				});
+
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn()).mockResolvedValueOnce(buildColumn());
+
+				return { token, session, job, listPlan };
+			};
+
+			it('should create a single-column board', async () => {
+				const { token, session, job, listPlan } = setup();
+
+				await service.export(job, session, listPlan);
+
+				expect(boardsClient.createBoard).toHaveBeenCalledWith(token, expect.objectContaining({ layout: 'list' }));
+			});
+		});
+
+		describe('when a stored plan has one column and no layout', () => {
+			const setup = () => {
+				const { token, session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const planWithoutLayout = boardPlanFactory.build({ columns: [{ title: 'Section', cards: [] }] });
+
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
+
+				return { token, session, job, planWithoutLayout };
+			};
+
+			it('should create a multi-column board', async () => {
+				const { token, session, job, planWithoutLayout } = setup();
+
+				await service.export(job, session, planWithoutLayout);
+
+				expect(boardsClient.createBoard).toHaveBeenCalledWith(token, expect.objectContaining({ layout: 'columns' }));
+			});
+		});
+
 		describe('when the colour of a card cannot be set', () => {
 			const setup = (error: unknown) => {
 				const { session } = setupSession();
@@ -568,6 +619,41 @@ describe(BoardImportExporterService.name, () => {
 
 				expect(cardClient.createCardElement.mock.calls).toEqual([[token, card.id, { type: ContentElementType.LINK }]]);
 				expect(linkPreviewService.buildLinkContent).toHaveBeenCalledWith(newElementId, linkUrl, session);
+			});
+		});
+
+		describe('when files of the plan have a caption or an alternative text', () => {
+			const setup = () => {
+				const { token, session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const type = PlannedElementType.FILE;
+				const url = 'https://files.example/1';
+				const caption = 'A photo';
+				const alternativeText = 'A bat';
+				const fileWithBoth: PlannedFileElement = { type, url, name: 'photo.jpg', caption, alternativeText };
+				const fileWithAlternativeText: PlannedFileElement = { type, url, name: '', alternativeText };
+				const planWithFiles = boardPlanFactory.build({
+					columns: [{ title: 'Column', cards: [{ title: 'Card', elements: [fileWithBoth, fileWithAlternativeText] }] }],
+				});
+				const card = buildCard(undefined, [newId(), newId()]);
+				const expectedUpdates = [
+					[token, card.elements[0].id, fileParams(caption, alternativeText)],
+					[token, card.elements[1].id, fileParams('', alternativeText)],
+				];
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
+				columnClient.createCard.mockResolvedValueOnce(card);
+				fileTransferService.transfer.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined);
+
+				return { session, job, planWithFiles, expectedUpdates };
+			};
+
+			it('should set the caption and the alternative text of the plan and not the file name', async () => {
+				const { session, job, planWithFiles, expectedUpdates } = setup();
+
+				await service.export(job, session, planWithFiles);
+
+				expect(cardClient.updateCardElement.mock.calls).toEqual(expectedUpdates);
 			});
 		});
 
@@ -850,6 +936,46 @@ describe(BoardImportExporterService.name, () => {
 			});
 		});
 
+		describe('when a file with a caption is not transferred', () => {
+			const setup = () => {
+				const { token, session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const file: PlannedFileElement = {
+					type: PlannedElementType.FILE,
+					url: 'https://files.example/1',
+					name: 'large.mp4',
+					caption: 'A video',
+				};
+				const planWithFile = boardPlanFactory.build({
+					columns: [{ title: 'Column', cards: [{ title: 'Card', elements: [file] }] }],
+				});
+				const card = buildCard(undefined, [newId()]);
+				const linkElementId = newId();
+				const content = { url: file.url, title: file.caption, description: '', imageUrl: '', originalImageUrl: '' };
+
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
+				columnClient.createCard.mockResolvedValueOnce(card);
+				fileTransferService.transfer.mockResolvedValueOnce(BoardImportFileTransferFailure.TOO_LARGE);
+				cardClient.getAllBoardCardsByIds.mockResolvedValueOnce({ data: [card] });
+				cardClient.createCardElement.mockResolvedValueOnce(
+					createMock<CardControllerCreateElement201Response>({ id: linkElementId })
+				);
+
+				return { token, session, job, planWithFile, linkElementId, content };
+			};
+
+			it('should set the caption as the title of the link', async () => {
+				const { token, session, job, planWithFile, linkElementId, content } = setup();
+
+				await service.export(job, session, planWithFile);
+
+				expect(cardClient.updateCardElement).toHaveBeenCalledWith(token, linkElementId, {
+					data: { type: ContentElementType.LINK, content },
+				});
+			});
+		});
+
 		describe('when the source does not give a file', () => {
 			const setup = () => {
 				const { token, session } = setupSession();
@@ -1010,6 +1136,60 @@ describe(BoardImportExporterService.name, () => {
 				await expect(service.export(job, session, planWithLink)).rejects.toBe(error);
 
 				expect(repo.closeOpenCard).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when a card of the plan has a collaborative text editor', () => {
+			const setup = () => {
+				const { token, session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const planWithEditor = boardPlanFactory.build({
+					columns: [
+						{
+							title: 'Column',
+							cards: [
+								{
+									title: '',
+									elements: [
+										{ type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR },
+										{ type: PlannedElementType.TEXT, html: text1 },
+									],
+								},
+							],
+						},
+					],
+				});
+				const column = buildColumn();
+				const card = buildCard(undefined, [newId(), newId()]);
+				const [, textElement] = card.elements;
+
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(column);
+				columnClient.createCard.mockResolvedValueOnce(card);
+
+				return { token, session, job, planWithEditor, column, textElement };
+			};
+
+			it('should create the card with an empty collaborative text editor element', async () => {
+				const { token, session, job, planWithEditor, column } = setup();
+
+				await service.export(job, session, planWithEditor);
+
+				expect(columnClient.createCard.mock.calls).toEqual([
+					[
+						token,
+						column.id,
+						{ requiredEmptyElements: [ContentElementType.COLLABORATIVE_TEXT_EDITOR, ContentElementType.RICH_TEXT] },
+					],
+				]);
+			});
+
+			it('should write no content into the collaborative text editor element', async () => {
+				const { token, session, job, planWithEditor, textElement } = setup();
+
+				await service.export(job, session, planWithEditor);
+
+				expect(cardClient.updateCardElement.mock.calls).toEqual([[token, textElement.id, textParams(text1)]]);
 			});
 		});
 

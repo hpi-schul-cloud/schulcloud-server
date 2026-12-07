@@ -8,6 +8,8 @@ The worker gets its own secret, see [0011](0011-worker-creates-a-short-lived-jwt
 
 The code of each source is in a separate module, see [0014](0014-one-module-for-each-source.md) (2026-11-26).
 
+The two apps also serve metrics on port 9090, see [0025](0025-metrics-of-the-import-apps.md) (2026-12-07).
+
 ## Context
 
 The board import is a temporary function: the licenses of the source tools end in 2027. It calls external tools and accepts links from users. It must be possible to deploy, scale, limit and switch off the import without an effect on the other parts of the SchulCloud.

@@ -26,6 +26,7 @@ import {
 	BoardImportNoteType,
 	type BoardImportOpenCard,
 	type BoardPlan,
+	PlannedBoardLayout,
 	type PlannedCard,
 	PlannedCardColor,
 	type PlannedColumn,
@@ -43,6 +44,7 @@ const CONTENT_ELEMENT_TYPES: Record<PlannedElementType, ContentElementType> = {
 	[PlannedElementType.LINK]: ContentElementType.LINK,
 	[PlannedElementType.VIDEO_CONFERENCE]: ContentElementType.VIDEO_CONFERENCE,
 	[PlannedElementType.FILE]: ContentElementType.FILE,
+	[PlannedElementType.COLLABORATIVE_TEXT_EDITOR]: ContentElementType.COLLABORATIVE_TEXT_EDITOR,
 };
 
 type ElementData =
@@ -200,7 +202,8 @@ export class BoardImportExporterService {
 	}
 
 	// A card that an attempt before left open continues after its last stored element. Title, colour, text and
-	// video conference can be written two times without harm, so only the other elements are stored. See ADR 0021.
+	// video conference can be written two times without harm, and a collaborative text editor is not written. So only
+	// the other elements are stored. See ADR 0021.
 	private async writeCard(
 		job: BoardImportJob,
 		columnIndex: number,
@@ -361,7 +364,7 @@ export class BoardImportExporterService {
 		const linkElementId = linkFromBefore ?? (await this.createLinkBefore(cardId, fileElementId, session));
 
 		// No preview: its request would go to a source that can be slow, for each file that is not transferred.
-		const content = { url, title: file.name, description: '', imageUrl: '', originalImageUrl: '' };
+		const content = { url, title: file.caption ?? file.name, description: '', imageUrl: '', originalImageUrl: '' };
 		const data: LinkElementContentBody = { type: ContentElementType.LINK, content };
 		await session.call((token) => this.cardClient.updateCardElement(token, linkElementId, { data }));
 
@@ -422,12 +425,14 @@ export class BoardImportExporterService {
 		session: BoardImportUserSession
 	): Promise<ElementData | undefined> {
 		if (plannedElement.type === PlannedElementType.FILE) {
-			// A new file element has an empty caption, so an empty caption needs no request.
-			if (plannedElement.name === '') {
+			const caption = plannedElement.caption ?? plannedElement.name;
+			const alternativeText = plannedElement.alternativeText ?? '';
+			// A new file element has an empty caption and an empty alternative text, so empty values need no request.
+			if (caption === '' && alternativeText === '') {
 				return undefined;
 			}
 
-			return { type: ContentElementType.FILE, content: { caption: plannedElement.name, alternativeText: '' } };
+			return { type: ContentElementType.FILE, content: { caption, alternativeText } };
 		}
 
 		if (plannedElement.type === PlannedElementType.VIDEO_CONFERENCE) {
@@ -437,6 +442,11 @@ export class BoardImportExporterService {
 			}
 
 			return { type: ContentElementType.VIDEO_CONFERENCE, content: { title: plannedElement.title } };
+		}
+
+		// A collaborative text editor has no content that the board API can set.
+		if (plannedElement.type === PlannedElementType.COLLABORATIVE_TEXT_EDITOR) {
+			return undefined;
 		}
 
 		if (plannedElement.type === PlannedElementType.LINK) {
@@ -493,12 +503,13 @@ export class BoardImportExporterService {
 	}
 
 	private async createBoard(job: BoardImportJob, session: BoardImportUserSession, plan: BoardPlan): Promise<EntityId> {
+		const layout = plan.layout === PlannedBoardLayout.LIST ? BoardLayout.LIST : BoardLayout.COLUMNS;
 		const board = await session.call((token) =>
 			this.boardsClient.createBoard(token, {
 				title: plan.title,
 				parentId: job.target.id,
 				parentType: job.target.type,
-				layout: BoardLayout.COLUMNS,
+				layout,
 			})
 		);
 
