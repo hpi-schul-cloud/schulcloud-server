@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { sanitizeRichText } from '@shared/controller/transformer';
+import { escape } from 'lodash';
 import {
 	BOARD_PLAN_VERSION,
 	type BoardImportNote,
@@ -174,15 +175,31 @@ export class BoardImportPlannerService {
 		if (element.type === IntermediateElementType.FILE && element.url !== undefined) {
 			const { url, mimeType, sizeInBytes } = element;
 			const name = this.toSingleLine(element.name);
+			const caption = this.toOptionalSingleLine(element.caption);
+			const alternativeText = this.toOptionalSingleLine(element.alternativeText);
 			const file: PlannedElement = {
 				type: PlannedElementType.FILE,
 				url,
 				name,
 				...(mimeType !== undefined && { mimeType }),
 				...(sizeInBytes !== undefined && { sizeInBytes }),
+				...(caption !== undefined && { caption }),
+				...(alternativeText !== undefined && { alternativeText }),
 			};
 
 			return [file];
+		}
+
+		// The board has no element for a place. The name of the place stays as text, with a link to a search for it
+		// on OpenStreetMap.
+		if (element.type === IntermediateElementType.LOCATION && this.hasText(element.name)) {
+			const name = this.toSingleLine(element.name);
+			const url = `${MAP_URL}search?query=${encodeURIComponent(name)}`;
+			const { html } = convertBoardImportText(`<p>📍 <a href="${url}">${escape(name)}</a></p>`);
+			const text: PlannedElement = { type: PlannedElementType.TEXT, html };
+			notes.push({ type: BoardImportNoteType.ELEMENT_SIMPLIFIED, ...place, elementType: element.type });
+
+			return [text];
 		}
 
 		// The switches of the instance for the link element and for the collaborative text editor are not checked. The
@@ -295,6 +312,13 @@ export class BoardImportPlannerService {
 		const hasText = text !== undefined && text.trim() !== '';
 
 		return hasText;
+	}
+
+	private toOptionalSingleLine(text: string | undefined): string | undefined {
+		const singleLine = text === undefined ? '' : this.toSingleLine(text);
+		const optionalSingleLine = singleLine === '' ? undefined : singleLine;
+
+		return optionalSingleLine;
 	}
 
 	private toSingleLine(text: string): string {

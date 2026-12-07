@@ -364,7 +364,7 @@ export class BoardImportExporterService {
 		const linkElementId = linkFromBefore ?? (await this.createLinkBefore(cardId, fileElementId, session));
 
 		// No preview: its request would go to a source that can be slow, for each file that is not transferred.
-		const content = { url, title: file.name, description: '', imageUrl: '', originalImageUrl: '' };
+		const content = { url, title: file.caption ?? file.name, description: '', imageUrl: '', originalImageUrl: '' };
 		const data: LinkElementContentBody = { type: ContentElementType.LINK, content };
 		await session.call((token) => this.cardClient.updateCardElement(token, linkElementId, { data }));
 
@@ -425,12 +425,14 @@ export class BoardImportExporterService {
 		session: BoardImportUserSession
 	): Promise<ElementData | undefined> {
 		if (plannedElement.type === PlannedElementType.FILE) {
-			// A new file element has an empty caption, so an empty caption needs no request.
-			if (plannedElement.name === '') {
+			const caption = plannedElement.caption ?? plannedElement.name;
+			const alternativeText = plannedElement.alternativeText ?? '';
+			// A new file element has an empty caption and an empty alternative text, so empty values need no request.
+			if (caption === '' && alternativeText === '') {
 				return undefined;
 			}
 
-			return { type: ContentElementType.FILE, content: { caption: plannedElement.name, alternativeText: '' } };
+			return { type: ContentElementType.FILE, content: { caption, alternativeText } };
 		}
 
 		if (plannedElement.type === PlannedElementType.VIDEO_CONFERENCE) {

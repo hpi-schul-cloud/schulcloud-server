@@ -35,8 +35,10 @@ interface PlannedVideoConferenceElement {
 export interface PlannedFileElement {
 	type: PlannedElementType.FILE;
 	url: string;
-	// The file name of the source. It is the caption of the element also.
 	name: string;
+	// Without a caption, the name is the caption of the element.
+	caption?: string;
+	alternativeText?: string;
 	mimeType?: string;
 	// The size that the source names. The file can have another size.
 	sizeInBytes?: number;
