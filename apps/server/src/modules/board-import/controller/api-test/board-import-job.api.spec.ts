@@ -1470,7 +1470,7 @@ describe('Board Import Worker (import as the user)', () => {
 			const expectedTarget = { parentId: entity.targetId.toHexString(), parentType: entity.targetType };
 			const expectedColumnTitles = ['💡 Basics', '🎬 More colors and files', '✍️ More things', 'Unsupported stuff'];
 			const expectedCardCount = 17;
-			const expectedElementCount = 28;
+			const expectedElementCount = 29;
 			const expectedText = '<p>Comments, likes and evaluations</p>';
 			const expectedFormattedText = [
 				'<p><strong>Die </strong>3 <span style="color:#af1b1b">stärksten</span> Ideen <i>markieren</i> <u>😋</u> ',
@@ -1671,7 +1671,11 @@ describe('Board Import Worker (import as the user)', () => {
 
 			await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
 			expect(columnClient.createCard).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
-				requiredEmptyElements: [ContentElementType.COLLABORATIVE_TEXT_EDITOR, ContentElementType.LINK],
+				requiredEmptyElements: [
+					ContentElementType.COLLABORATIVE_TEXT_EDITOR,
+					ContentElementType.LINK,
+					ContentElementType.RICH_TEXT,
+				],
 			});
 		});
 
