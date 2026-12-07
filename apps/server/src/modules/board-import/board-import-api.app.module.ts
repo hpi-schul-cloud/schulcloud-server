@@ -2,6 +2,7 @@ import { CoreModule } from '@core/core.module';
 import { AuthGuardModule, AuthGuardOptions, JWT_AUTH_GUARD_CONFIG_TOKEN, JwtAuthGuardConfig } from '@infra/auth-guard';
 import { DATABASE_CONFIG_TOKEN, DatabaseConfig, DatabaseModule } from '@infra/database';
 import { BoardImportEdumapsModule } from '@modules/board-import-edumaps/board-import-edumaps.module';
+import { BoardImportPadletModule } from '@modules/board-import-padlet/board-import-padlet.module';
 import { BoardImportTaskcardsModule } from '@modules/board-import-taskcards/board-import-taskcards.module';
 import { User } from '@modules/user';
 import { Module } from '@nestjs/common';
@@ -32,6 +33,7 @@ const imports = [
 	BoardImportApiModule,
 	BoardImportTaskcardsModule,
 	BoardImportEdumapsModule,
+	BoardImportPadletModule,
 ];
 
 @Module({

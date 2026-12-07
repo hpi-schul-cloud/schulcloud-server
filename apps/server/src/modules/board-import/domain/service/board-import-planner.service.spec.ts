@@ -1,3 +1,5 @@
+import { sanitizeRichText } from '@shared/controller/transformer';
+import { InputFormat } from '@shared/domain/types';
 import { intermediateBoardFactory } from '../../testing';
 import {
 	BOARD_PLAN_VERSION,
@@ -8,6 +10,7 @@ import {
 	type IntermediateElement,
 	IntermediateElementType,
 	IntermediateSectionWidth,
+	PlannedBoardLayout,
 	type PlannedCard,
 	PlannedCardColor,
 	PlannedElementType,
@@ -41,6 +44,7 @@ describe(BoardImportPlannerService.name, () => {
 				const expectedPlan: BoardPlan = {
 					version: BOARD_PLAN_VERSION,
 					title: 'Board',
+					layout: PlannedBoardLayout.COLUMNS,
 					columns: [
 						{
 							title: 'First',
@@ -217,6 +221,7 @@ describe(BoardImportPlannerService.name, () => {
 				const expectedPlan: BoardPlan = {
 					version: BOARD_PLAN_VERSION,
 					title: 'Board title',
+					layout: PlannedBoardLayout.LIST,
 					columns: [{ title: 'Section title', cards: [{ title: 'Card title', elements: [] }] }],
 					notes: [],
 				};
@@ -329,6 +334,7 @@ describe(BoardImportPlannerService.name, () => {
 				const expectedPlan: BoardPlan = {
 					version: BOARD_PLAN_VERSION,
 					title: 'Board',
+					layout: PlannedBoardLayout.LIST,
 					columns: [{ title: 'Section', cards: [{ title: 'Card', elements: [] }] }],
 					notes: [],
 				};
@@ -637,6 +643,102 @@ describe(BoardImportPlannerService.name, () => {
 			});
 		});
 
+		describe('when a card has a collaborative text', () => {
+			const setup = (url?: string) => {
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{
+									title: 'Card',
+									elements: [{ type: IntermediateElementType.COLLABORATIVE_TEXT, ...(url !== undefined && { url }) }],
+								},
+							],
+						},
+					],
+				});
+				const expectedEditor = { type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR };
+				const expectedNotes: BoardImportNote[] = [
+					{
+						type: BoardImportNoteType.ELEMENT_SIMPLIFIED,
+						sectionTitle: 'Section',
+						cardTitle: 'Card',
+						elementType: IntermediateElementType.COLLABORATIVE_TEXT,
+					},
+				];
+
+				return { board, expectedEditor, expectedNotes };
+			};
+
+			it('should plan an editor and a link to the text in the source', () => {
+				const url = 'https://team.example.com/p/pad';
+				const { board, expectedEditor } = setup(url);
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards[0].elements).toEqual([expectedEditor, { type: PlannedElementType.LINK, url }]);
+			});
+
+			it.each([undefined, 'javascript:alert(1)'])('should plan only the editor for the address %s', (url) => {
+				const { board, expectedEditor } = setup(url);
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards[0].elements).toEqual([expectedEditor]);
+			});
+
+			it('should write a note that the element is simplified', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+		});
+
+		describe('when a card has an element without a type in the model that has a text', () => {
+			const setup = (html: string) => {
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{ title: 'Card', elements: [{ type: IntermediateElementType.NOT_SUPPORTED, kind: 'poll', html }] },
+							],
+						},
+					],
+				});
+				const note = {
+					sectionTitle: 'Section',
+					cardTitle: 'Card',
+					elementType: IntermediateElementType.NOT_SUPPORTED,
+					elementKind: 'poll',
+				};
+
+				return { board, note };
+			};
+
+			it('should plan the text and write a note that the element is simplified', () => {
+				const html = '<ul><li>A</li><li>B</li></ul>';
+				const { board, note } = setup(html);
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards[0].elements).toEqual([{ type: PlannedElementType.TEXT, html }]);
+				expect(result.notes).toEqual([{ type: BoardImportNoteType.ELEMENT_SIMPLIFIED, ...note }]);
+			});
+
+			it('should leave out the element when the text has no content after the conversion', () => {
+				const { board, note } = setup('<script>alert(1)</script>');
+
+				const result = service.plan(board);
+
+				expect(result.columns).toEqual([{ title: 'Section', cards: [{ title: 'Card', elements: [] }] }]);
+				expect(result.notes).toEqual([{ type: BoardImportNoteType.ELEMENT_LEFT_OUT, ...note }]);
+			});
+		});
+
 		describe('when cards have files', () => {
 			const setup = () => {
 				const url = 'https://files.source.example/attachments/1';
@@ -656,6 +758,14 @@ describe(BoardImportPlannerService.name, () => {
 											sizeInBytes: 1,
 										},
 										{ type: IntermediateElementType.FILE, name: ' two\nlines.pdf ', url },
+										{
+											type: IntermediateElementType.FILE,
+											name: 'bat.png',
+											url,
+											caption: ' A bat\nat night ',
+											alternativeText: ' Bat ',
+										},
+										{ type: IntermediateElementType.FILE, name: 'empty.png', url, caption: ' ', alternativeText: '' },
 										{ type: IntermediateElementType.FILE, name: 'no-address.pdf' },
 									],
 								},
@@ -665,8 +775,10 @@ describe(BoardImportPlannerService.name, () => {
 				});
 				const type = PlannedElementType.FILE;
 				const expectedElements = [
-					{ type, url, name: 'photo.jpg', mimeType: 'image/jpeg' },
+					{ type, url, name: 'photo.jpg', mimeType: 'image/jpeg', sizeInBytes: 1 },
 					{ type, url, name: 'two lines.pdf' },
+					{ type, url, name: 'bat.png', caption: 'A bat at night', alternativeText: 'Bat' },
+					{ type, url, name: 'empty.png' },
 				];
 				const expectedNotes: BoardImportNote[] = [
 					{
@@ -680,7 +792,7 @@ describe(BoardImportPlannerService.name, () => {
 				return { board, expectedElements, expectedNotes };
 			};
 
-			it('should plan a file element with the address, the name and the type for each file that has an address', () => {
+			it('should plan a file element with the values of the source for each file that has an address', () => {
 				const { board, expectedElements } = setup();
 
 				const result = service.plan(board);
@@ -689,6 +801,56 @@ describe(BoardImportPlannerService.name, () => {
 			});
 
 			it('should write a note only for the file that has no address', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+		});
+
+		describe('when cards have places', () => {
+			const setup = () => {
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{
+									title: 'Card',
+									elements: [
+										{ type: IntermediateElementType.LOCATION, name: ' Tom & Jerry\n<b>Park</b> ' },
+										{ type: IntermediateElementType.LOCATION, name: ' ' },
+									],
+								},
+							],
+						},
+					],
+				});
+				const expectedElements = [
+					{
+						type: PlannedElementType.TEXT,
+						html: '<p>📍 <a href="https://www.openstreetmap.org/search?query=Tom%20%26%20Jerry%20%3Cb%3EPark%3C%2Fb%3E" target="_blank" rel="noopener noreferrer">Tom &amp; Jerry &lt;b&gt;Park&lt;/b&gt;</a></p>',
+					},
+				];
+				const place = { sectionTitle: 'Section', cardTitle: 'Card', elementType: IntermediateElementType.LOCATION };
+				const expectedNotes: BoardImportNote[] = [
+					{ type: BoardImportNoteType.ELEMENT_SIMPLIFIED, ...place },
+					{ type: BoardImportNoteType.ELEMENT_LEFT_OUT, ...place },
+				];
+
+				return { board, expectedElements, expectedNotes };
+			};
+
+			it('should plan a text element with a map search link for each place that has a name', () => {
+				const { board, expectedElements } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards[0].elements).toStrictEqual(expectedElements);
+			});
+
+			it('should write a note for the place that became text and for the place that it leaves out', () => {
 				const { board, expectedNotes } = setup();
 
 				const result = service.plan(board);
@@ -912,6 +1074,265 @@ describe(BoardImportPlannerService.name, () => {
 				const result = service.plan(board);
 
 				expect(result.columns[0].cards[0].color).toBe(expectedColor);
+			});
+		});
+
+		describe('when the board has one, more or no sections', () => {
+			const setup = () => {
+				const section = { title: 'Section', cards: [] };
+				const boardWithOneSection = intermediateBoardFactory.build({ sections: [section] });
+				const boardWithTwoSections = intermediateBoardFactory.build({ sections: [section, section] });
+				const boardWithoutSections = intermediateBoardFactory.build({ sections: [] });
+
+				return { boardWithOneSection, boardWithTwoSections, boardWithoutSections };
+			};
+
+			it('should plan a single-column board for one section', () => {
+				const { boardWithOneSection } = setup();
+
+				const result = service.plan(boardWithOneSection);
+
+				expect(result.layout).toBe(PlannedBoardLayout.LIST);
+			});
+
+			it('should plan a multi-column board for more sections', () => {
+				const { boardWithTwoSections } = setup();
+
+				const result = service.plan(boardWithTwoSections);
+
+				expect(result.layout).toBe(PlannedBoardLayout.COLUMNS);
+			});
+
+			it('should plan a multi-column board for no sections', () => {
+				const { boardWithoutSections } = setup();
+
+				const result = service.plan(boardWithoutSections);
+
+				expect(result.layout).toBe(PlannedBoardLayout.COLUMNS);
+			});
+		});
+
+		describe('when cards have a free position and connections', () => {
+			const setup = () => {
+				const html = '<p>Text</p>';
+				const board = intermediateBoardFactory.build({
+					connections: [
+						{ from: { sectionIndex: 0, cardIndex: 0 }, to: { sectionIndex: 0, cardIndex: 1 }, label: 'Label' },
+						{ from: { sectionIndex: 0, cardIndex: 1 }, to: { sectionIndex: 0, cardIndex: 0 } },
+					],
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{
+									title: 'First',
+									position: { top: 10, left: 20, width: 250, height: 70 },
+									elements: [{ type: IntermediateElementType.TEXT, html }],
+								},
+								{ title: 'Second', position: { top: 300, left: 0 }, elements: [] },
+							],
+						},
+					],
+				});
+				const expectedCards: PlannedCard[] = [
+					{ title: 'First', elements: [{ type: PlannedElementType.TEXT, html }] },
+					{ title: 'Second', elements: [] },
+				];
+				const expectedNotes: BoardImportNote[] = [
+					{ type: BoardImportNoteType.FREE_ARRANGEMENT_LEFT_OUT },
+					{ type: BoardImportNoteType.CONNECTIONS_LEFT_OUT },
+				];
+
+				return { board, expectedCards, expectedNotes };
+			};
+
+			it('should plan the cards without the position and the connections', () => {
+				const { board, expectedCards } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards).toEqual(expectedCards);
+			});
+
+			it('should write one note for the arrangement and one note for the connections', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+		});
+
+		describe('when cards have a free position and the board has no connections', () => {
+			const setup = () => {
+				const board = intermediateBoardFactory.build({
+					connections: [],
+					sections: [{ title: 'Section', cards: [{ title: 'Card', position: { top: 0, left: 0 }, elements: [] }] }],
+				});
+				const expectedNotes: BoardImportNote[] = [{ type: BoardImportNoteType.FREE_ARRANGEMENT_LEFT_OUT }];
+
+				return { board, expectedNotes };
+			};
+
+			it('should write only the note for the arrangement', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+		});
+
+		describe('when cards have coordinates', () => {
+			const toVisibleText = (card: PlannedCard): string => {
+				const html = card.elements.map((element) => (element.type === PlannedElementType.TEXT ? element.html : ''));
+				const visibleText = sanitizeRichText(html.join(''));
+
+				return visibleText;
+			};
+
+			describe('when the coordinates are places on the world', () => {
+				const setup = () => {
+					const html = '<p>Text</p>';
+					const board = intermediateBoardFactory.build({
+						sections: [
+							{
+								title: 'Map',
+								cards: [
+									{
+										title: 'Card with coordinates',
+										coordinates: { latitude: 51.5007, longitude: -0.1246 },
+										elements: [{ type: IntermediateElementType.TEXT, html }],
+									},
+									{ title: '', coordinates: { latitude: -33.856784, longitude: 151.215297 }, elements: [] },
+									{ title: 'Card without coordinates', elements: [{ type: IntermediateElementType.TEXT, html }] },
+								],
+							},
+						],
+					});
+					const toCoordinatesHtml = (latitude: string, longitude: string): string => {
+						const url = `https://www.openstreetmap.org/?mlat=${latitude}&amp;mlon=${longitude}#map=16/${latitude}/${longitude}`;
+
+						return `<p>📍 <a href="${url}" target="_blank" rel="noopener noreferrer">${latitude}, ${longitude}</a></p>`;
+					};
+					const firstCoordinatesHtml = toCoordinatesHtml('51.5007', '-0.1246');
+					const expectedCards: PlannedCard[] = [
+						{
+							title: 'Card with coordinates',
+							elements: [
+								{ type: PlannedElementType.TEXT, html: firstCoordinatesHtml },
+								{ type: PlannedElementType.TEXT, html },
+							],
+						},
+						{
+							title: '',
+							elements: [{ type: PlannedElementType.TEXT, html: toCoordinatesHtml('-33.85678', '151.2153') }],
+						},
+						{ title: 'Card without coordinates', elements: [{ type: PlannedElementType.TEXT, html }] },
+					];
+					const expectedNotes: BoardImportNote[] = [{ type: BoardImportNoteType.MAP_VIEW_LEFT_OUT }];
+					const expectedVisibleText = '📍 -33.85678, 151.2153';
+
+					return { board, expectedCards, expectedNotes, firstCoordinatesHtml, expectedVisibleText };
+				};
+
+				it('should plan the coordinates as the first text element of a card that has them', () => {
+					const { board, expectedCards } = setup();
+
+					const result = service.plan(board);
+
+					expect(result.columns[0].cards).toEqual(expectedCards);
+				});
+
+				it('should write one note for the board', () => {
+					const { board, expectedNotes } = setup();
+
+					const result = service.plan(board);
+
+					expect(result.notes).toEqual(expectedNotes);
+				});
+
+				it('should show only the pin and the coordinates', () => {
+					const { board, expectedVisibleText } = setup();
+
+					const result = service.plan(board);
+
+					expect(toVisibleText(result.columns[0].cards[1])).toBe(expectedVisibleText);
+				});
+
+				it('should write a text that the board API keeps as it is', () => {
+					const { firstCoordinatesHtml } = setup();
+
+					const result = sanitizeRichText(firstCoordinatesHtml, InputFormat.RICH_TEXT_CK5);
+
+					expect(result).toBe(firstCoordinatesHtml);
+				});
+			});
+
+			describe('when a coordinate rounds to zero', () => {
+				const setup = () => {
+					const board = intermediateBoardFactory.build({
+						sections: [
+							{
+								title: 'Section',
+								cards: [{ title: 'Card', coordinates: { latitude: 0, longitude: -0.00000001 }, elements: [] }],
+							},
+						],
+					});
+					const expectedVisibleText = '📍 0, 0';
+
+					return { board, expectedVisibleText };
+				};
+
+				it('should plan the coordinate as 0', () => {
+					const { board, expectedVisibleText } = setup();
+
+					const result = service.plan(board);
+
+					expect(toVisibleText(result.columns[0].cards[0])).toBe(expectedVisibleText);
+				});
+			});
+
+			describe('when the coordinates are not a place on the world', () => {
+				const setup = () => {
+					const toCard = (title: string, latitude: number, longitude: number): IntermediateCard => {
+						return { title, coordinates: { latitude, longitude }, elements: [] };
+					};
+					const board = intermediateBoardFactory.build({
+						sections: [
+							{
+								title: 'Section',
+								cards: [
+									toCard('Latitude that is too high', 90.1, 0),
+									toCard('Longitude that is too low', 0, -180.1),
+									toCard('Latitude that is no number', Number.NaN, 0),
+									toCard('Longitude that is not finite', 0, Number.NEGATIVE_INFINITY),
+								],
+							},
+						],
+					});
+					const expectedCards: PlannedCard[] = board.sections[0].cards.map(({ title }) => {
+						return { title, elements: [] };
+					});
+
+					return { board, expectedCards };
+				};
+
+				it('should plan the cards without the coordinates', () => {
+					const { board, expectedCards } = setup();
+
+					const result = service.plan(board);
+
+					expect(result.columns[0].cards).toEqual(expectedCards);
+				});
+
+				it('should write no note', () => {
+					const { board } = setup();
+
+					const result = service.plan(board);
+
+					expect(result.notes).toEqual([]);
+				});
 			});
 		});
 

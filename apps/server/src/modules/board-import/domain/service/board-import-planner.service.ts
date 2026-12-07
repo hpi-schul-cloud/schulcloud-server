@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { sanitizeRichText } from '@shared/controller/transformer';
+import { escape } from 'lodash';
 import {
 	BOARD_PLAN_VERSION,
 	type BoardImportNote,
@@ -7,9 +8,11 @@ import {
 	type BoardPlan,
 	type IntermediateBoard,
 	type IntermediateCard,
+	type IntermediateCoordinates,
 	type IntermediateElement,
 	IntermediateElementType,
 	type IntermediateSection,
+	PlannedBoardLayout,
 	type PlannedCard,
 	type PlannedCardColor,
 	type PlannedColumn,
@@ -27,6 +30,13 @@ export const BOARD_TITLE_FALLBACK = 'Import';
 
 const LINE_BREAKS = /\s*[\r\n]+\s*/g;
 
+const MAP_URL = 'https://www.openstreetmap.org/';
+const MAP_ZOOM = 16;
+const MAX_LATITUDE = 90;
+const MAX_LONGITUDE = 180;
+// About one metre.
+const COORDINATE_DECIMALS = 5;
+
 interface NotePlace {
 	sectionTitle: string;
 	cardTitle: string;
@@ -41,8 +51,18 @@ export class BoardImportPlannerService {
 		if (this.hasText(board.description)) {
 			notes.push({ type: BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT });
 		}
+		if (this.hasCardOnMap(board)) {
+			notes.push({ type: BoardImportNoteType.MAP_VIEW_LEFT_OUT });
+		}
+		if (this.hasCardWithPosition(board)) {
+			notes.push({ type: BoardImportNoteType.FREE_ARRANGEMENT_LEFT_OUT });
+		}
+		if (board.connections !== undefined && board.connections.length > 0) {
+			notes.push({ type: BoardImportNoteType.CONNECTIONS_LEFT_OUT });
+		}
+		const layout = this.planLayout(board);
 		const columns = board.sections.map((section) => this.planColumn(section, notes));
-		const plan: BoardPlan = { version: BOARD_PLAN_VERSION, title, columns, notes };
+		const plan: BoardPlan = { version: BOARD_PLAN_VERSION, title, layout, columns, notes };
 
 		return plan;
 	}
@@ -69,6 +89,13 @@ export class BoardImportPlannerService {
 		}
 
 		return shortTitle;
+	}
+
+	// A board with one section needs no columns.
+	private planLayout(board: IntermediateBoard): PlannedBoardLayout {
+		const layout = board.sections.length === 1 ? PlannedBoardLayout.LIST : PlannedBoardLayout.COLUMNS;
+
+		return layout;
 	}
 
 	private planColumn(section: IntermediateSection, notes: BoardImportNote[]): PlannedColumn {
@@ -101,7 +128,10 @@ export class BoardImportPlannerService {
 		if (this.hasAccessRestriction(card) || card.contentHidden === true || card.passwordProtected === true) {
 			notes.push({ type: BoardImportNoteType.ACCESS_RESTRICTION_LEFT_OUT, ...place });
 		}
-		const elements = card.elements.flatMap((element) => this.planElement(element, place, notes));
+		const elements = [
+			...this.planCoordinates(card.coordinates),
+			...card.elements.flatMap((element) => this.planElement(element, place, notes)),
+		];
 		const plannedCard: PlannedCard = { title, elements };
 		const color = this.planCardColor(card.color, sectionColor);
 		if (color !== undefined) {
@@ -143,25 +173,118 @@ export class BoardImportPlannerService {
 		}
 
 		if (element.type === IntermediateElementType.FILE && element.url !== undefined) {
-			const { url, mimeType } = element;
+			const { url, mimeType, sizeInBytes } = element;
 			const name = this.toSingleLine(element.name);
+			const caption = this.toOptionalSingleLine(element.caption);
+			const alternativeText = this.toOptionalSingleLine(element.alternativeText);
+			const file: PlannedElement = {
+				type: PlannedElementType.FILE,
+				url,
+				name,
+				...(mimeType !== undefined && { mimeType }),
+				...(sizeInBytes !== undefined && { sizeInBytes }),
+				...(caption !== undefined && { caption }),
+				...(alternativeText !== undefined && { alternativeText }),
+			};
 
-			return [{ type: PlannedElementType.FILE, url, name, ...(mimeType !== undefined && { mimeType }) }];
+			return [file];
 		}
 
-		// The switch of the instance for the link element is not checked. The client shows no link element when it is off.
-		const url = element.type === IntermediateElementType.LINK ? toSafeLinkUrl(element.url) : undefined;
-		if (url !== undefined) {
-			return [{ type: PlannedElementType.LINK, url }];
+		// The board has no element for a place. The name of the place stays as text, with a link to a search for it
+		// on OpenStreetMap.
+		if (element.type === IntermediateElementType.LOCATION && this.hasText(element.name)) {
+			const name = this.toSingleLine(element.name);
+			const url = `${MAP_URL}search?query=${encodeURIComponent(name)}`;
+			const { html } = convertBoardImportText(`<p>📍 <a href="${url}">${escape(name)}</a></p>`);
+			const text: PlannedElement = { type: PlannedElementType.TEXT, html };
+			notes.push({ type: BoardImportNoteType.ELEMENT_SIMPLIFIED, ...place, elementType: element.type });
+
+			return [text];
 		}
 
-		const note: BoardImportNote = { type: BoardImportNoteType.ELEMENT_LEFT_OUT, ...place, elementType: element.type };
-		if (element.type === IntermediateElementType.NOT_SUPPORTED) {
-			note.elementKind = element.kind;
-		}
-		notes.push(note);
+		// The switches of the instance for the link element and for the collaborative text editor are not checked. The
+		// client shows no element of a type that is off.
+		if (element.type === IntermediateElementType.COLLABORATIVE_TEXT) {
+			// The editor of the board starts empty, because the board API cannot set its text. A link to the text in
+			// the source comes after it, so the user can copy the text.
+			notes.push({ type: BoardImportNoteType.ELEMENT_SIMPLIFIED, ...place, elementType: element.type });
 
-		return [];
+			return [{ type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR }, ...this.planLink(element.url)];
+		}
+
+		const link = element.type === IntermediateElementType.LINK ? this.planLink(element.url) : [];
+		if (link.length > 0) {
+			return link;
+		}
+
+		const isNotSupported = element.type === IntermediateElementType.NOT_SUPPORTED;
+		const text = isNotSupported && element.html !== undefined ? this.planText(element.html, notes) : [];
+		notes.push({
+			type: text.length > 0 ? BoardImportNoteType.ELEMENT_SIMPLIFIED : BoardImportNoteType.ELEMENT_LEFT_OUT,
+			...place,
+			elementType: element.type,
+			...(isNotSupported && { elementKind: element.kind }),
+		});
+
+		return text;
+	}
+
+	private planLink(sourceUrl: string | undefined): PlannedElement[] {
+		const url = sourceUrl === undefined ? undefined : toSafeLinkUrl(sourceUrl);
+		const elements: PlannedElement[] = url === undefined ? [] : [{ type: PlannedElementType.LINK, url }];
+
+		return elements;
+	}
+
+	// The board has no map. The text shows where the card was on the map of the source, as a link to that place on
+	// OpenStreetMap. It has no word, so it needs no translation.
+	private planCoordinates(coordinates: IntermediateCoordinates | undefined): PlannedElement[] {
+		if (!this.isOnMap(coordinates)) {
+			return [];
+		}
+
+		const latitude = this.roundCoordinate(coordinates.latitude);
+		const longitude = this.roundCoordinate(coordinates.longitude);
+		const url = `${MAP_URL}?mlat=${latitude}&amp;mlon=${longitude}#map=${MAP_ZOOM}/${latitude}/${longitude}`;
+		const { html } = convertBoardImportText(`<p>📍 <a href="${url}">${latitude}, ${longitude}</a></p>`);
+
+		return [{ type: PlannedElementType.TEXT, html }];
+	}
+
+	private hasCardOnMap(board: IntermediateBoard): boolean {
+		const hasCardOnMap = board.sections.some((section) => section.cards.some((card) => this.isOnMap(card.coordinates)));
+
+		return hasCardOnMap;
+	}
+
+	private hasCardWithPosition(board: IntermediateBoard): boolean {
+		const hasCardWithPosition = board.sections.some((section) =>
+			section.cards.some((card) => card.position !== undefined)
+		);
+
+		return hasCardWithPosition;
+	}
+
+	private isOnMap(coordinates: IntermediateCoordinates | undefined): coordinates is IntermediateCoordinates {
+		const isOnMap =
+			coordinates !== undefined &&
+			this.isCoordinateInRange(coordinates.latitude, MAX_LATITUDE) &&
+			this.isCoordinateInRange(coordinates.longitude, MAX_LONGITUDE);
+
+		return isOnMap;
+	}
+
+	private isCoordinateInRange(value: number, maxValue: number): boolean {
+		const isInRange = Number.isFinite(value) && Math.abs(value) <= maxValue;
+
+		return isInRange;
+	}
+
+	// The text of the number has no exponent, and -0 becomes 0.
+	private roundCoordinate(value: number): string {
+		const rounded = String(Number(value.toFixed(COORDINATE_DECIMALS)));
+
+		return rounded;
 	}
 
 	private planText(sourceHtml: string, notes: BoardImportNote[]): PlannedElement[] {
@@ -189,6 +312,13 @@ export class BoardImportPlannerService {
 		const hasText = text !== undefined && text.trim() !== '';
 
 		return hasText;
+	}
+
+	private toOptionalSingleLine(text: string | undefined): string | undefined {
+		const singleLine = text === undefined ? '' : this.toSingleLine(text);
+		const optionalSingleLine = singleLine === '' ? undefined : singleLine;
+
+		return optionalSingleLine;
 	}
 
 	private toSingleLine(text: string): string {

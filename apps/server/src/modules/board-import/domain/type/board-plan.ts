@@ -9,6 +9,7 @@ export enum PlannedElementType {
 	LINK = 'link',
 	VIDEO_CONFERENCE = 'video-conference',
 	FILE = 'file',
+	COLLABORATIVE_TEXT_EDITOR = 'collaborative-text-editor',
 }
 
 interface PlannedTextElement {
@@ -34,13 +35,26 @@ interface PlannedVideoConferenceElement {
 export interface PlannedFileElement {
 	type: PlannedElementType.FILE;
 	url: string;
-	// The file name of the source. It is the caption of the element also.
 	name: string;
+	// Without a caption, the name is the caption of the element.
+	caption?: string;
+	alternativeText?: string;
 	mimeType?: string;
+	// The size that the source names. The file can have another size.
+	sizeInBytes?: number;
+}
+
+// The editor is empty. The board creates its text when a user opens the element.
+interface PlannedCollaborativeTextEditorElement {
+	type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR;
 }
 
 export type PlannedElement =
-	PlannedTextElement | PlannedLinkElement | PlannedVideoConferenceElement | PlannedFileElement;
+	| PlannedTextElement
+	| PlannedLinkElement
+	| PlannedVideoConferenceElement
+	| PlannedFileElement
+	| PlannedCollaborativeTextEditorElement;
 
 // The colours that the colour picker of the client offers for a card. The board API accepts more colours, but the
 // client shows a card with one of the other colours without colour.
@@ -69,10 +83,17 @@ export interface PlannedColumn {
 	cards: PlannedCard[];
 }
 
+export enum PlannedBoardLayout {
+	COLUMNS = 'columns',
+	LIST = 'list',
+}
+
 // The board that the import creates. It contains only content that the API of the board accepts.
 export interface BoardPlan {
 	version: number;
 	title: string;
+	// A plan without layout is a multi-column board.
+	layout?: PlannedBoardLayout;
 	columns: PlannedColumn[];
 	// The notes of the planner. The exporter does not use them.
 	notes: BoardImportNote[];

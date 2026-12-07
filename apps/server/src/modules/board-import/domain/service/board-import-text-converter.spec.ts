@@ -122,6 +122,11 @@ describe(convertBoardImportText.name, () => {
 			],
 			['a style with a priority', '<span style="font-weight:bold !important">a</span>', '<p><strong>a</strong></p>'],
 			['an empty heading', '<h1><br></h1><h2>a</h2>', '<p><br /></p><h4>a</h4>'],
+			[
+				'a formula',
+				'<p>a <span class="math-tex other">\\( x^2 &lt; y \\)</span></p><span class="other">b</span>',
+				'<p>a <span class="math-tex">\\( x^2 &lt; y \\)</span></p><p>b</p>',
+			],
 		])('should keep %s', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
 
@@ -204,6 +209,7 @@ describe(convertBoardImportText.name, () => {
 			['a font size as a style', '<span style="font-size:20px">a</span>', '<p>a</p>'],
 			['a font as a shorthand style', '<span style="font: bold 14px Arial">a</span>', '<p>a</p>'],
 			['a quotation', '<p><q>a</q></p>', '<p>a</p>'],
+			['a text that is hidden until a click', '<details><p>a</p></details><p>b</p>', '<p>a</p><p>b</p>'],
 			['the start of a numbered list', '<ol start="3"><li>a</li></ol>', '<ol><li>a</li></ol>'],
 			['a reversed numbered list', '<ol reversed><li>a</li></ol>', '<ol><li>a</li></ol>'],
 			[
@@ -228,6 +234,11 @@ describe(convertBoardImportText.name, () => {
 				'<p>if (a) {<br />\u00a0\u00a0\u00a0\u00a0b();<br />}<br />c</p><p>d</p>',
 			],
 			['a code block with a line break at the end', '<pre>a\nb\n</pre>', '<p>a<br />b</p>'],
+			[
+				'a style of a formula',
+				'<span class="math-tex" style="font-size:20px">\\( x \\)</span>',
+				'<p><span class="math-tex">\\( x \\)</span></p>',
+			],
 			['more than two heading levels', '<h1>a</h1><h2>b</h2><h4>c</h4>', '<h4>a</h4><h5>b</h5><h5>c</h5>'],
 		])('should keep the text of %s and report lost formatting', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
