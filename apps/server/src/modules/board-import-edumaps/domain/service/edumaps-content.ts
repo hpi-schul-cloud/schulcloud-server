@@ -74,7 +74,7 @@ interface Widget {
 }
 
 // The end of a widget can have another suffix than its start, for example <test1-en> and </test1>. The end of a
-// checklist can also be the same line as its start.
+// checklist can also repeat its start tag, for example <check-yesno> and <check-yesno>.
 const WIDGETS = new Map<string, Widget>([
 	['poll', { kind: EdumapsNotSupportedKind.POLL, end: /^<\/poll[\w-]*>$/, toHtml: toEntryList }],
 	['check', { kind: EdumapsNotSupportedKind.CHECKLIST, end: /^<\/?check[\w-]*>$/, toHtml: toEntryList }],
