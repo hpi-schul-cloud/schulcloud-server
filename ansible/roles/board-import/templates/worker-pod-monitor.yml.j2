@@ -1,7 +1,7 @@
 apiVersion: monitoring.coreos.com/v1
-kind: ServiceMonitor
+kind: PodMonitor
 metadata:
-  name: board-import-worker-svc-monitor
+  name: board-import-worker-pod-monitor
   namespace: {{ NAMESPACE }}
   labels:
     app: board-import-worker
@@ -9,6 +9,6 @@ spec:
   selector:
     matchLabels:
       app: board-import-worker
-  endpoints:
+  podMetricsEndpoints:
     - path: /metrics
       port: api-metrics

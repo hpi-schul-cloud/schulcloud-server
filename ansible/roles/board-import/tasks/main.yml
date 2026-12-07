@@ -114,20 +114,11 @@
   tags:
     - prometheus
 
-- name: Board import worker service
+- name: Board import worker pod monitor
   kubernetes.core.k8s:
     kubeconfig: ~/.kube/config
     namespace: "{{ NAMESPACE }}"
-    template: worker-svc.yml.j2
-    state: "{{ 'present' if WITH_BOARD_IMPORT | bool else 'absent' }}"
-  tags:
-    - service
-
-- name: Board import worker service monitor
-  kubernetes.core.k8s:
-    kubeconfig: ~/.kube/config
-    namespace: "{{ NAMESPACE }}"
-    template: worker-svc-monitor.yml.j2
+    template: worker-pod-monitor.yml.j2
     state: "{{ 'present' if WITH_BOARD_IMPORT | bool else 'absent' }}"
   tags:
     - prometheus
