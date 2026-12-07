@@ -41,7 +41,7 @@ export class BoardImportJobMetricsService {
 		name: 'sc_board_import_job_duration_seconds',
 		help: 'Time from the first start of an import job to its end status',
 		labelNames: ['source', 'status'],
-		buckets: [5, 15, 30, 60, 120, 180, 300, 600, 900, 1200, 1500, 1800],
+		buckets: [0.5, 1, 2.5, 5, 10, 20, 30, 60, 120, 300, 600, 1500],
 	});
 
 	public countCreatedJob(job: BoardImportJob): void {
