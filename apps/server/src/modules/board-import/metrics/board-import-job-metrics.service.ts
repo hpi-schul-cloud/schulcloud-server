@@ -42,8 +42,7 @@ const FAILURE_CAUSES: Record<FailureReason, BoardImportFailureCause> = {
 	[BOARD_IMPORT_JOB_NOT_PUBLISHED_REASON]: BoardImportFailureCause.SYSTEM,
 };
 
-// The labels are the source type, the status, the reason and its cause only. A value from a board, a link or a user must never
-// be a label.
+// A value from a board, a link or a user must never be a label.
 @Injectable()
 export class BoardImportJobMetricsService {
 	public static readonly createdJobsCounter = new Counter({
@@ -97,7 +96,10 @@ export class BoardImportJobMetricsService {
 		if (job.attempts !== 1 || !job.startedAt || !job.createdAt) {
 			return;
 		}
-		const waitInSeconds = (job.startedAt.getTime() - job.createdAt.getTime()) / MILLISECONDS_PER_SECOND;
+		// The API sets the creation date and the worker sets the start, so a clock difference between them can make the
+		// difference negative.
+		const waitInMs = Math.max(0, job.startedAt.getTime() - job.createdAt.getTime());
+		const waitInSeconds = waitInMs / MILLISECONDS_PER_SECOND;
 
 		BoardImportJobMetricsService.jobWaitHistogram.observe({ source: job.source.type }, waitInSeconds);
 	}

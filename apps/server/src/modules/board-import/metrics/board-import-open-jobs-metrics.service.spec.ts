@@ -72,7 +72,8 @@ describe(BoardImportOpenJobsMetricsService.name, () => {
 		const sourceType = 'first-source';
 		const otherSourceType = 'second-source';
 		const definitions = [sourceType, otherSourceType].map((type) => createMock<BoardImportSourceDefinition>({ type }));
-		registry.getAll.mockReturnValue(definitions);
+		// A scrape collects the two gauges, and each gauge reads the sources.
+		registry.getAll.mockReturnValueOnce(definitions).mockReturnValueOnce(definitions);
 
 		return { sourceType, otherSourceType };
 	};
@@ -82,12 +83,13 @@ describe(BoardImportOpenJobsMetricsService.name, () => {
 		open?: BoardImportJobCount[] | Error;
 		overdue?: BoardImportJobCount[] | Error;
 	}): void => {
-		repo.countJobs.mockImplementation((_statuses, startedBefore) => {
+		const countJobs: BoardImportJobRepo['countJobs'] = (_statuses, startedBefore) => {
 			const result = (startedBefore ? results.overdue : results.open) ?? [];
 			const promise = result instanceof Error ? Promise.reject(result) : Promise.resolve(result);
 
 			return promise;
-		});
+		};
+		repo.countJobs.mockImplementationOnce(countJobs).mockImplementationOnce(countJobs);
 	};
 
 	describe('the gauge of the open jobs', () => {
