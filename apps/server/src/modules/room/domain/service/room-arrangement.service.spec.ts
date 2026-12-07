@@ -8,8 +8,12 @@ import {
 	roomGroupPropsFactory,
 } from '../../testing/room-arrangement.factory';
 import { RoomArrangementConflictError, RoomArrangementInvalidPositionError, RoomGroupNotFoundError } from '../error';
-import { RoomArrangementConflictReason } from '../type';
-import { MAX_ROOM_ARRANGEMENT_WRITE_ATTEMPTS, RoomArrangementService } from './room-arrangement.service';
+import { RoomArrangementConflictReason, type RoomArrangementRoomInfo } from '../type';
+import {
+	MAX_ROOM_ARRANGEMENT_WRITE_ATTEMPTS,
+	type RoomArrangementRoomAccess,
+	RoomArrangementService,
+} from './room-arrangement.service';
 
 describe(RoomArrangementService.name, () => {
 	let module: TestingModule;
@@ -40,23 +44,42 @@ describe(RoomArrangementService.name, () => {
 		expect.objectContaining({ code: 409, details: { reason } }) as unknown;
 
 	describe('getReconciledArrangement', () => {
+		const roomAccessLoader = (...roomLists: RoomArrangementRoomInfo[][]) => {
+			const loadRoomAccess = jest.fn<Promise<RoomArrangementRoomAccess>, []>();
+			roomLists.forEach((accessibleRooms) => loadRoomAccess.mockResolvedValueOnce({ accessibleRooms }));
+
+			return loadRoomAccess;
+		};
+
 		describe('when the arrangement is already reconciled', () => {
 			const setup = () => {
 				const rooms = roomArrangementRoomInfoFactory.buildList(2);
 				const arrangement = roomArrangementFactory.build({ ungroupedRoomIds: rooms.map((room) => room.id) });
 				repo.findOrCreateByUserId.mockResolvedValueOnce(arrangement);
+				const loadRoomAccess = roomAccessLoader(rooms);
 
-				return { rooms, arrangement };
+				return { rooms, arrangement, loadRoomAccess };
 			};
 
-			it('should return it without writing', async () => {
-				const { rooms, arrangement } = setup();
+			it('should return it with the loaded rooms without writing', async () => {
+				const { rooms, arrangement, loadRoomAccess } = setup();
 
-				const result = await service.getReconciledArrangement(arrangement.userId, rooms);
+				const result = await service.getReconciledArrangement(arrangement.userId, loadRoomAccess);
 
-				expect(result).toBe(arrangement);
+				expect(result).toEqual({ arrangement, roomAccess: { accessibleRooms: rooms } });
+				expect(result.arrangement).toBe(arrangement);
 				expect(repo.updateReconciledIfRevisionMatches).not.toHaveBeenCalled();
 				expect(repo.updateIfRevisionMatches).not.toHaveBeenCalled();
+			});
+
+			it('should load the rooms after the arrangement', async () => {
+				const { arrangement, loadRoomAccess } = setup();
+
+				await service.getReconciledArrangement(arrangement.userId, loadRoomAccess);
+
+				expect(loadRoomAccess.mock.invocationCallOrder[0]).toBeGreaterThan(
+					repo.findOrCreateByUserId.mock.invocationCallOrder[0]
+				);
 			});
 		});
 
@@ -66,14 +89,15 @@ describe(RoomArrangementService.name, () => {
 				const arrangement = roomArrangementFactory.build({ ungroupedRoomIds: [rooms[0].id] });
 				repo.findOrCreateByUserId.mockResolvedValueOnce(arrangement);
 				repo.updateReconciledIfRevisionMatches.mockResolvedValueOnce(true);
+				const loadRoomAccess = roomAccessLoader(rooms);
 
-				return { rooms, arrangement };
+				return { rooms, arrangement, loadRoomAccess };
 			};
 
 			it('should write it once without increasing the revision', async () => {
-				const { rooms, arrangement } = setup();
+				const { rooms, arrangement, loadRoomAccess } = setup();
 
-				const result = await service.getReconciledArrangement(arrangement.userId, rooms);
+				const { arrangement: result } = await service.getReconciledArrangement(arrangement.userId, loadRoomAccess);
 
 				expect(repo.updateReconciledIfRevisionMatches).toHaveBeenCalledTimes(1);
 				expect(repo.updateIfRevisionMatches).not.toHaveBeenCalled();
@@ -89,18 +113,53 @@ describe(RoomArrangementService.name, () => {
 				const current = roomArrangementFactory.build({ id: stale.id, revision: 1, ungroupedRoomIds: [rooms[1].id] });
 				repo.findOrCreateByUserId.mockResolvedValueOnce(stale).mockResolvedValueOnce(current);
 				repo.updateReconciledIfRevisionMatches.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+				const loadRoomAccess = roomAccessLoader(rooms, rooms);
 
-				return { rooms, stale, current };
+				return { rooms, stale, current, loadRoomAccess };
 			};
 
 			it('should reload and reconcile the current state', async () => {
-				const { rooms, stale, current } = setup();
+				const { rooms, stale, current, loadRoomAccess } = setup();
 
-				const result = await service.getReconciledArrangement(stale.userId, rooms);
+				const { arrangement: result } = await service.getReconciledArrangement(stale.userId, loadRoomAccess);
 
 				expect(result).toBe(current);
 				expect(result.ungroupedRoomIds).toEqual([rooms[1].id, rooms[0].id]);
 				expect(repo.findOrCreateByUserId).toHaveBeenCalledTimes(2);
+			});
+		});
+
+		describe('when the concurrent write assigned a newly joined room to a group', () => {
+			const setup = () => {
+				const [oldRoom, joinedRoom] = roomArrangementRoomInfoFactory.buildList(2);
+				const group = roomGroupPropsFactory.build({ roomIds: [joinedRoom.id] });
+				const stale = roomArrangementFactory.build({ ungroupedRoomIds: [] });
+				const current = roomArrangementFactory.build({
+					id: stale.id,
+					revision: 1,
+					ungroupedRoomIds: [oldRoom.id],
+					groups: [group],
+				});
+				repo.findOrCreateByUserId.mockResolvedValueOnce(stale).mockResolvedValueOnce(current);
+				repo.updateReconciledIfRevisionMatches.mockResolvedValueOnce(false);
+				const loadRoomAccess = roomAccessLoader([oldRoom], [oldRoom, joinedRoom]);
+
+				return { joinedRoom, group, stale, current, loadRoomAccess };
+			};
+
+			it('should reload the rooms for the retry and keep the room in its group', async () => {
+				const { joinedRoom, group, stale, current, loadRoomAccess } = setup();
+
+				const { arrangement: result, roomAccess } = await service.getReconciledArrangement(
+					stale.userId,
+					loadRoomAccess
+				);
+
+				expect(loadRoomAccess).toHaveBeenCalledTimes(2);
+				expect(result).toBe(current);
+				expect(result.groups).toEqual([{ ...group, roomIds: [joinedRoom.id] }]);
+				expect(roomAccess.accessibleRooms).toContain(joinedRoom);
+				expect(repo.updateReconciledIfRevisionMatches).toHaveBeenCalledTimes(1);
 			});
 		});
 
@@ -112,16 +171,18 @@ describe(RoomArrangementService.name, () => {
 					repo.findOrCreateByUserId.mockResolvedValueOnce(arrangement);
 					repo.updateReconciledIfRevisionMatches.mockResolvedValueOnce(false);
 				});
+				const loadRoomAccess = roomAccessLoader(...arrangements.map(() => rooms));
 
-				return { rooms, arrangements };
+				return { rooms, arrangements, loadRoomAccess };
 			};
 
 			it('should stop after the maximum number of attempts and return the reconciled state', async () => {
-				const { rooms, arrangements } = setup();
+				const { rooms, arrangements, loadRoomAccess } = setup();
 
-				const result = await service.getReconciledArrangement(arrangements[0].userId, rooms);
+				const { arrangement: result } = await service.getReconciledArrangement(arrangements[0].userId, loadRoomAccess);
 
 				expect(repo.updateReconciledIfRevisionMatches).toHaveBeenCalledTimes(MAX_ROOM_ARRANGEMENT_WRITE_ATTEMPTS);
+				expect(loadRoomAccess).toHaveBeenCalledTimes(MAX_ROOM_ARRANGEMENT_WRITE_ATTEMPTS);
 				expect(result).toBe(arrangements[MAX_ROOM_ARRANGEMENT_WRITE_ATTEMPTS - 1]);
 				expect(result.ungroupedRoomIds).toEqual([rooms[0].id]);
 			});

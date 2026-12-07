@@ -263,6 +263,10 @@ export class RoomArrangement extends DomainObject<RoomArrangementProps> {
 			throw new RoomArrangementInvalidPositionError();
 		}
 
+		if (sourceGroupId === targetGroupId && this.isFollowedBy(sourceRoomIds, roomId, beforeRoomId, visibleRoomIds)) {
+			return false;
+		}
+
 		const previousSourceRoomIds = [...sourceRoomIds];
 		const previousTargetRoomIds = [...targetRoomIds];
 
@@ -299,6 +303,11 @@ export class RoomArrangement extends DomainObject<RoomArrangementProps> {
 
 		const remainingRoomIds = visibleUngroupedRoomIds.filter((id) => id !== roomId);
 		const beforeRoomId = remainingRoomIds[Math.trunc(toPosition)] ?? null;
+
+		if (this.isFollowedBy(this.props.ungroupedRoomIds, roomId, beforeRoomId, visibleRoomIds)) {
+			return false;
+		}
+
 		const previousRoomIds = [...this.props.ungroupedRoomIds];
 
 		this.moveRoomBefore(this.props.ungroupedRoomIds, this.props.ungroupedRoomIds, roomId, beforeRoomId);
@@ -401,6 +410,22 @@ export class RoomArrangement extends DomainObject<RoomArrangementProps> {
 		const snapshot = [[...this.props.ungroupedRoomIds], ...this.props.groups.map((group) => [...group.roomIds])];
 
 		return snapshot;
+	}
+
+	/**
+	 * Whether the next visible room after the room is the anchor (null: no visible room follows), so that moving the
+	 * room would not change the visible order. Such a move must not touch the stored order, because it would only move
+	 * the room across hidden rooms and change their position once they become visible again.
+	 */
+	private isFollowedBy(
+		roomIds: EntityId[],
+		roomId: EntityId,
+		beforeRoomId: EntityId | null,
+		visibleRoomIds: Set<EntityId>
+	): boolean {
+		const nextVisibleRoomId = roomIds.slice(roomIds.indexOf(roomId) + 1).find((id) => visibleRoomIds.has(id)) ?? null;
+
+		return nextVisibleRoomId === beforeRoomId;
 	}
 
 	private moveRoomBefore(

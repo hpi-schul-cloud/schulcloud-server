@@ -532,6 +532,34 @@ describe('RoomArrangement', () => {
 			});
 		});
 
+		describe('when a room is moved to the same visible position across a hidden room', () => {
+			it('should return false and keep the hidden room in place', () => {
+				const { arrangement, rooms, group, g1, g2, g3, hiddenGrouped } = setup();
+
+				const result = arrangement.moveRoom(
+					{ roomId: g1.id, sourceGroupId: group.id, targetGroupId: group.id, beforeRoomId: g2.id },
+					rooms
+				);
+
+				expect(result).toBe(false);
+				expect(arrangement.groups[0].roomIds).toEqual([g1.id, hiddenGrouped.id, g2.id, g3.id]);
+			});
+		});
+
+		describe('when the last visible room is moved to the end of its own section', () => {
+			it('should return false', () => {
+				const { arrangement, rooms, u1, u2, u3, hiddenUngrouped } = setup();
+
+				const result = arrangement.moveRoom(
+					{ roomId: u3.id, sourceGroupId: null, targetGroupId: null, beforeRoomId: null },
+					rooms
+				);
+
+				expect(result).toBe(false);
+				expect(arrangement.ungroupedRoomIds).toEqual([u1.id, hiddenUngrouped.id, u2.id, u3.id]);
+			});
+		});
+
 		describe('when a room is assigned to a group', () => {
 			it('should remove it from the ungrouped rooms and insert it into the group', () => {
 				const { arrangement, rooms, group, u1, u2, u3, g1, g2, g3, hiddenUngrouped, hiddenGrouped } = setup();
@@ -709,6 +737,17 @@ describe('RoomArrangement', () => {
 				const result = arrangement.moveUngroupedRoomToVisiblePosition(r2.id, 1, rooms);
 
 				expect(result).toBe(false);
+			});
+		});
+
+		describe('when the visible position is unchanged but a hidden room follows the room', () => {
+			it('should return false and keep the hidden room in place', () => {
+				const { arrangement, rooms, r1, r2, r3, hidden } = setup();
+
+				const result = arrangement.moveUngroupedRoomToVisiblePosition(r1.id, 0, rooms);
+
+				expect(result).toBe(false);
+				expect(arrangement.ungroupedRoomIds).toEqual([r1.id, hidden.id, r2.id, r3.id]);
 			});
 		});
 

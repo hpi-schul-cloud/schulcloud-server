@@ -16,6 +16,10 @@ export const MAX_ROOM_ARRANGEMENT_WRITE_ATTEMPTS = 3;
 
 type RoomArrangementCommand = (arrangement: RoomArrangement) => boolean;
 
+export interface RoomArrangementRoomAccess {
+	accessibleRooms: RoomArrangementRoomInfo[];
+}
+
 @Injectable()
 export class RoomArrangementService {
 	constructor(private readonly roomArrangementRepo: RoomArrangementRepo) {}
@@ -24,28 +28,27 @@ export class RoomArrangementService {
 	 * Loads (and lazily creates) the arrangement and reconciles it with the authoritative list of rooms the user is
 	 * a member of. The arrangement is only written when reconciliation changed it. The revision is kept, so that a read
 	 * does not invalidate the revision another client is about to send.
+	 * The rooms are loaded after the arrangement on every attempt. Rooms loaded before could miss a room that another
+	 * request has meanwhile reconciled and assigned to a group, and the write would remove it from that group again.
 	 */
-	public async getReconciledArrangement(
+	public async getReconciledArrangement<T extends RoomArrangementRoomAccess>(
 		userId: EntityId,
-		accessibleRooms: RoomArrangementRoomInfo[]
-	): Promise<RoomArrangement> {
-		let arrangement = await this.roomArrangementRepo.findOrCreateByUserId(userId);
+		loadRoomAccess: () => Promise<T>
+	): Promise<{ arrangement: RoomArrangement; roomAccess: T }> {
+		for (let attempt = 1; ; attempt += 1) {
+			const arrangement = await this.roomArrangementRepo.findOrCreateByUserId(userId);
+			const roomAccess = await loadRoomAccess();
 
-		for (let attempt = 1; attempt <= MAX_ROOM_ARRANGEMENT_WRITE_ATTEMPTS; attempt += 1) {
-			const changed = arrangement.reconcile(accessibleRooms);
+			const changed = arrangement.reconcile(roomAccess.accessibleRooms);
 			if (!changed) {
-				return arrangement;
+				return { arrangement, roomAccess };
 			}
 
 			const saved = await this.roomArrangementRepo.updateReconciledIfRevisionMatches(arrangement);
 			if (saved || attempt === MAX_ROOM_ARRANGEMENT_WRITE_ATTEMPTS) {
-				return arrangement;
+				return { arrangement, roomAccess };
 			}
-
-			arrangement = await this.roomArrangementRepo.findOrCreateByUserId(userId);
 		}
-
-		return arrangement;
 	}
 
 	public async createGroup(

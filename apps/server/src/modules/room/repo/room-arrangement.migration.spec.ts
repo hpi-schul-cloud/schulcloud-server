@@ -15,6 +15,7 @@ interface StoredRoomArrangement {
 	ungroupedRoomIds?: string[];
 	groups?: { id: string; name: string; collapsed: boolean; roomIds: string[] }[];
 	confirmGroupDeletion?: boolean;
+	ungroupedIndex?: number;
 	items?: { id: string }[];
 	updatedAt?: Date;
 }
@@ -297,6 +298,47 @@ describe(Migration20261124120000.name, () => {
 						],
 					}),
 				]);
+			});
+		});
+
+		describe('when the grouped duplicate arrangement places the ungrouped rooms after a group', () => {
+			const setup = async () => {
+				const [r1, r2, r3, r4] = roomArrangementRoomInfoFactory.buildList(4);
+				const user = new ObjectId();
+				const firstGroup = roomGroupPropsFactory.build({ roomIds: [r2.id] });
+				const secondGroup = roomGroupPropsFactory.build({ roomIds: [r4.id] });
+				const grouped = {
+					_id: new ObjectId(),
+					user,
+					schemaVersion: 2,
+					revision: 1,
+					ungroupedRoomIds: [r1.id],
+					groups: [firstGroup, secondGroup],
+					ungroupedIndex: 1,
+					confirmGroupDeletion: true,
+					items: [{ id: r2.id }, { id: r1.id }, { id: r4.id }],
+					updatedAt: new Date('2026-01-01T00:00:00Z'),
+				};
+				const legacy = { _id: new ObjectId(), user, items: [{ id: r3.id }], updatedAt: new Date() };
+				await collection().insertMany([grouped, legacy]);
+
+				return { user, r1, r2, r3, r4 };
+			};
+
+			it('should write the items in section order with the ungrouped rooms at their position', async () => {
+				const { user, r1, r2, r3, r4 } = await setup();
+				const migration = createMigration();
+
+				await migration.up();
+
+				const stored = await collection().findOne({ user });
+				expect(stored).toEqual(
+					expect.objectContaining({
+						ungroupedRoomIds: [r1.id, r3.id],
+						ungroupedIndex: 1,
+						items: [{ id: r2.id }, { id: r1.id }, { id: r3.id }, { id: r4.id }],
+					})
+				);
 			});
 		});
 

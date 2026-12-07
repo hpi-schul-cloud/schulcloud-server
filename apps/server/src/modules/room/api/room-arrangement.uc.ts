@@ -10,6 +10,7 @@ import { EntityId } from '@shared/domain/types';
 import {
 	Room,
 	RoomArrangementPreferencesUpdate,
+	RoomArrangementRoomAccess,
 	RoomArrangementRoomInfo,
 	RoomArrangementService,
 	RoomGroupUpdate,
@@ -21,10 +22,9 @@ import {
 import { ROOM_PUBLIC_API_CONFIG_TOKEN, RoomPublicApiConfig } from '../room.config';
 import { RoomWithAllowedOperationsAndLockedStatus } from './type/room-with-locked-status';
 
-interface UserRoomAccess {
+interface UserRoomAccess extends RoomArrangementRoomAccess {
 	roomAuthorizables: RoomAuthorizable[];
 	rooms: Room[];
-	accessibleRooms: RoomArrangementRoomInfo[];
 }
 
 @Injectable()
@@ -39,10 +39,12 @@ export class RoomArrangementUc {
 	) {}
 
 	public async getRoomsByUserArrangement(userId: EntityId): Promise<RoomWithAllowedOperationsAndLockedStatus[]> {
-		const { roomAuthorizables, rooms, accessibleRooms } = await this.getUserRoomAccess(userId);
 		const user = await this.authorizationService.getUserWithPermissions(userId);
 
-		const arrangement = await this.roomArrangementService.getReconciledArrangement(userId, accessibleRooms);
+		const { arrangement, roomAccess } = await this.roomArrangementService.getReconciledArrangement(userId, () =>
+			this.getUserRoomAccess(userId)
+		);
+		const { roomAuthorizables, rooms, accessibleRooms } = roomAccess;
 		const orderedRoomIds = arrangement.getVisibleRoomIdsInOrder(accessibleRooms);
 
 		const roomsWithAllowedOperationsAndLockedStatus = orderedRoomIds
@@ -83,10 +85,11 @@ export class RoomArrangementUc {
 	public async getArrangement(userId: EntityId): Promise<VisibleRoomArrangement> {
 		this.checkFeatureRoomGroupingEnabled();
 
-		const { accessibleRooms } = await this.getUserRoomAccess(userId);
-		const arrangement = await this.roomArrangementService.getReconciledArrangement(userId, accessibleRooms);
+		const { arrangement, roomAccess } = await this.roomArrangementService.getReconciledArrangement(userId, () =>
+			this.getUserRoomAccess(userId)
+		);
 
-		return arrangement.getVisibleArrangement(accessibleRooms);
+		return arrangement.getVisibleArrangement(roomAccess.accessibleRooms);
 	}
 
 	public async createGroup(

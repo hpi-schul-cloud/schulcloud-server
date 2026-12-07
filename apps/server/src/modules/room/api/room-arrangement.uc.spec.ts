@@ -9,7 +9,7 @@ import { userFactory } from '@modules/user/testing';
 import { ForbiddenException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { FeatureDisabledLoggableException } from '@shared/common/loggable-exception';
-import { type Room, RoomArrangementService, RoomService } from '../domain';
+import { type Room, type RoomArrangement, RoomArrangementService, RoomService } from '../domain';
 import { ROOM_PUBLIC_API_CONFIG_TOKEN, RoomPublicApiConfig } from '../room.config';
 import { roomFactory } from '../testing';
 import { roomArrangementFactory, roomGroupPropsFactory } from '../testing/room-arrangement.factory';
@@ -74,6 +74,14 @@ describe(RoomArrangementUc.name, () => {
 		return roomAuthorizables;
 	};
 
+	const mockReconciledArrangement = (arrangement: RoomArrangement): void => {
+		roomArrangementService.getReconciledArrangement.mockImplementationOnce(async (_userId, loadRoomAccess) => {
+			const roomAccess = await loadRoomAccess();
+
+			return { arrangement, roomAccess };
+		});
+	};
+
 	describe('getRoomsByUserArrangement', () => {
 		const setup = () => {
 			const user = userFactory.buildWithId();
@@ -87,7 +95,7 @@ describe(RoomArrangementUc.name, () => {
 				groups: [group],
 			});
 			authorizationService.getUserWithPermissions.mockResolvedValueOnce(user);
-			roomArrangementService.getReconciledArrangement.mockResolvedValueOnce(arrangement);
+			mockReconciledArrangement(arrangement);
 			const allowedOperations = Object.fromEntries(RoomOperationValues.map((operation) => [operation, true])) as Record<
 				RoomOperation,
 				boolean
@@ -115,13 +123,14 @@ describe(RoomArrangementUc.name, () => {
 
 				await uc.getRoomsByUserArrangement(user.id);
 
-				expect(roomArrangementService.getReconciledArrangement).toHaveBeenCalledWith(
-					user.id,
-					expect.arrayContaining([
-						{ id: first.id, createdAt: first.createdAt, isVisible: true },
-						{ id: archived.id, createdAt: archived.createdAt, isVisible: false },
-					])
-				);
+				expect(roomArrangementService.getReconciledArrangement).toHaveBeenCalledWith(user.id, expect.any(Function));
+				const loadRoomAccess = roomArrangementService.getReconciledArrangement.mock.calls[0][1];
+				setupRoomAccess([first, archived], user.id);
+				const { accessibleRooms } = await loadRoomAccess();
+				expect(accessibleRooms).toEqual([
+					{ id: first.id, createdAt: first.createdAt, isVisible: true },
+					{ id: archived.id, createdAt: archived.createdAt, isVisible: false },
+				]);
 			});
 		});
 
@@ -142,9 +151,7 @@ describe(RoomArrangementUc.name, () => {
 				const room = roomFactory.build();
 				setupRoomAccess([room], user.id, RoleName.ROOMADMIN);
 				authorizationService.getUserWithPermissions.mockResolvedValueOnce(user);
-				roomArrangementService.getReconciledArrangement.mockResolvedValueOnce(
-					roomArrangementFactory.build({ ungroupedRoomIds: [room.id] })
-				);
+				mockReconciledArrangement(roomArrangementFactory.build({ ungroupedRoomIds: [room.id] }));
 
 				const result = await uc.getRoomsByUserArrangement(user.id);
 
@@ -241,7 +248,7 @@ describe(RoomArrangementUc.name, () => {
 				revision: 4,
 				ungroupedRoomIds: [archived.id, room.id],
 			});
-			roomArrangementService.getReconciledArrangement.mockResolvedValueOnce(arrangement);
+			mockReconciledArrangement(arrangement);
 
 			return { user, room, arrangement };
 		};

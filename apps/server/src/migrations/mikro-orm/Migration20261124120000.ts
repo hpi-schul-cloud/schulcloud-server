@@ -22,6 +22,7 @@ interface RoomArrangementDocument {
 	ungroupedRoomIds?: string[];
 	groups?: RoomGroupDocument[];
 	confirmGroupDeletion?: boolean;
+	ungroupedIndex?: number;
 	items?: { id: string }[];
 	createdAt?: Date;
 	updatedAt?: Date;
@@ -38,10 +39,15 @@ const isNamespaceNotFoundError = (error: unknown): boolean =>
 
 const isGrouped = (document: RoomArrangementDocument): boolean => (document.groups ?? []).length > 0;
 
-const getAllRoomIds = (document: RoomArrangementDocument): string[] => [
-	...(document.ungroupedRoomIds ?? []),
-	...(document.groups ?? []).flatMap((group) => group.roomIds),
-];
+/** All room ids in section order, like the `items` projection written by the repo. */
+const getAllRoomIds = (document: RoomArrangementDocument): string[] => {
+	const sections = (document.groups ?? []).map((group) => group.roomIds);
+	const ungroupedIndex = Math.min(document.ungroupedIndex ?? 0, sections.length);
+	sections.splice(ungroupedIndex, 0, document.ungroupedRoomIds ?? []);
+	const roomIds = sections.flat();
+
+	return roomIds;
+};
 
 const compareNewestFirst = (a: RoomArrangementDocument, b: RoomArrangementDocument): number => {
 	const byUpdatedAt = (b.updatedAt?.getTime() ?? 0) - (a.updatedAt?.getTime() ?? 0);
