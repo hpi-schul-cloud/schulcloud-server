@@ -1470,7 +1470,7 @@ describe('Board Import Worker (import as the user)', () => {
 			const expectedTarget = { parentId: entity.targetId.toHexString(), parentType: entity.targetType };
 			const expectedColumnTitles = ['💡 Basics', '🎬 More colors and files', '✍️ More things', 'Unsupported stuff'];
 			const expectedCardCount = 17;
-			const expectedElementCount = 24;
+			const expectedElementCount = 29;
 			const expectedText = '<p>Comments, likes and evaluations</p>';
 			const expectedFormattedText = [
 				'<p><strong>Die </strong>3 <span style="color:#af1b1b">stärksten</span> Ideen <i>markieren</i> <u>😋</u> ',
@@ -1511,12 +1511,13 @@ describe('Board Import Worker (import as the user)', () => {
 				},
 			];
 			const expectedLeftOutElements = [
-				{ cardTitle: 'Testbox', elementType: IntermediateElementType.NOT_SUPPORTED, elementKind: 'qr-code' },
 				{ cardTitle: 'Testbox', elementType: IntermediateElementType.FILE },
-				{ cardTitle: 'Collaboration', elementType: IntermediateElementType.NOT_SUPPORTED, elementKind: 'team-text' },
+				{ cardTitle: 'Countdown', elementType: IntermediateElementType.NOT_SUPPORTED, elementKind: 'countdown' },
+			];
+			const expectedSimplifiedElements = [
+				{ cardTitle: 'Collaboration', elementType: IntermediateElementType.COLLABORATIVE_TEXT },
 				{ cardTitle: 'Questions', elementType: IntermediateElementType.NOT_SUPPORTED, elementKind: 'poll' },
 				{ cardTitle: 'Checkboxes', elementType: IntermediateElementType.NOT_SUPPORTED, elementKind: 'checklist' },
-				{ cardTitle: 'Countdown', elementType: IntermediateElementType.NOT_SUPPORTED, elementKind: 'countdown' },
 			];
 			const expectedCardColor = PlannedCardColor.GREEN;
 			const expectedColumnColor = PlannedCardColor.DEEP_ORANGE;
@@ -1535,6 +1536,7 @@ describe('Board Import Worker (import as the user)', () => {
 				expectedFiles,
 				expectedPlayerLinks,
 				expectedLeftOutElements,
+				expectedSimplifiedElements,
 				expectedCardColor,
 				expectedColumnColor,
 			};
@@ -1632,18 +1634,49 @@ describe('Board Import Worker (import as the user)', () => {
 			expect(result).toEqual(expectedFiles.map(() => true));
 		});
 
-		it('should leave out the file without a player, the team text and the widgets with an import note', async () => {
+		const findNotedElements = (job: BoardImportJobEntity, type: BoardImportNoteType) => {
+			const elements = (job.plan?.notes ?? [])
+				.filter((note) => note.type === type)
+				.map(({ cardTitle, elementType, elementKind }) => {
+					return { cardTitle, elementType, ...(elementKind !== undefined && { elementKind }) };
+				});
+
+			return elements;
+		};
+
+		it('should leave out the file without a player and the countdown with an import note', async () => {
 			const { id, expectedLeftOutElements } = await setup();
 
 			await publishJob(amqpConnection, id);
 
 			const finishedJob = await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
-			const leftOutElements = (finishedJob.plan?.notes ?? [])
-				.filter((note) => note.type === BoardImportNoteType.ELEMENT_LEFT_OUT)
-				.map(({ cardTitle, elementType, elementKind }) => {
-					return { cardTitle, elementType, ...(elementKind !== undefined && { elementKind }) };
-				});
+			const leftOutElements = findNotedElements(finishedJob, BoardImportNoteType.ELEMENT_LEFT_OUT);
 			expect(leftOutElements).toEqual(expectedLeftOutElements);
+		});
+
+		it('should simplify the team text, the poll and the checklist with an import note', async () => {
+			const { id, expectedSimplifiedElements } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			const finishedJob = await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			const simplifiedElements = findNotedElements(finishedJob, BoardImportNoteType.ELEMENT_SIMPLIFIED);
+			expect(simplifiedElements).toEqual(expectedSimplifiedElements);
+		});
+
+		it('should create a collaborative text editor for the team text', async () => {
+			const { id } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			expect(columnClient.createCard).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+				requiredEmptyElements: [
+					ContentElementType.COLLABORATIVE_TEXT_EDITOR,
+					ContentElementType.LINK,
+					ContentElementType.RICH_TEXT,
+				],
+			});
 		});
 
 		it('should not store the content in the plan of the job', async () => {
