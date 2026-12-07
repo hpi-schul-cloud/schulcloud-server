@@ -4,6 +4,8 @@ import {
 	BoardImportJobRejectedError,
 	BoardImportSourceHttpClientService,
 	BoardImportSourceReaderRegistryService,
+	BoardImportSourceService,
+	IntermediateElementType,
 } from '@modules/board-import';
 import { boardImportJobFactory } from '@modules/board-import/testing';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -15,6 +17,7 @@ describe(BoardImportPadletReaderService.name, () => {
 	let module: TestingModule;
 	let service: BoardImportPadletReaderService;
 	let httpClient: DeepMocked<BoardImportSourceHttpClientService>;
+	let sourceService: DeepMocked<BoardImportSourceService>;
 
 	const link = 'https://padlet.com/owner/board-s025kpuw3zlaz14xz0s1';
 	const startingStateUrl = 'https://padlet.com/api/11/padlet_starting_state?token=recorded-token';
@@ -37,11 +40,13 @@ describe(BoardImportPadletReaderService.name, () => {
 				BoardImportPadletReaderService,
 				BoardImportSourceReaderRegistryService,
 				{ provide: BoardImportSourceHttpClientService, useValue: createMock<BoardImportSourceHttpClientService>() },
+				{ provide: BoardImportSourceService, useValue: createMock<BoardImportSourceService>() },
 			],
 		}).compile();
 
 		service = module.get(BoardImportPadletReaderService);
 		httpClient = module.get(BoardImportSourceHttpClientService);
+		sourceService = module.get(BoardImportSourceService);
 	});
 
 	afterAll(async () => {
@@ -158,6 +163,20 @@ describe(BoardImportPadletReaderService.name, () => {
 
 				const cardTitles = result.sections.map((section) => section.cards.map((card) => card.title));
 				expect(cardTitles).toEqual(shelfCardTitles);
+			});
+
+			it('should map an attachment to a file only when the import can load it from the source', async () => {
+				const { job, signal } = setup();
+				sourceService.isFileLinkOfSource.mockReturnValueOnce(true).mockReturnValueOnce(false);
+
+				const result = await service.readBoard(job, signal);
+
+				const attachmentTypes = result.sections[0].cards.map((card) => card.elements.at(-1)?.type);
+				expect(attachmentTypes).toEqual([IntermediateElementType.FILE, IntermediateElementType.LINK]);
+				expect(sourceService.isFileLinkOfSource).toHaveBeenCalledWith(
+					expect.any(String),
+					BOARD_IMPORT_PADLET_SOURCE_TYPE
+				);
 			});
 
 			it('should read the page, the starting state, the posts and the sections', async () => {

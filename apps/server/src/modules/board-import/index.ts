@@ -19,6 +19,7 @@ export {
 	BoardImportSourceDefinition,
 	BoardImportSourceReader,
 	BoardImportSourceRegistryService,
+	BoardImportSourceService,
 	IntermediateBackground,
 	IntermediateBoard,
 	IntermediateCard,

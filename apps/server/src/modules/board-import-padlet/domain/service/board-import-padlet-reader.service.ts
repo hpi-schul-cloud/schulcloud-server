@@ -6,6 +6,7 @@ import {
 	type BoardImportSourceReader,
 	BoardImportSourceReaderRegistryService,
 	type BoardImportSourceResponse,
+	BoardImportSourceService,
 	type IntermediateBoard,
 } from '@modules/board-import';
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -32,6 +33,7 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 
 	constructor(
 		private readonly httpClient: BoardImportSourceHttpClientService,
+		private readonly boardImportSourceService: BoardImportSourceService,
 		boardImportSourceReaderRegistryService: BoardImportSourceReaderRegistryService
 	) {
 		boardImportSourceReaderRegistryService.registerReader(this);
@@ -55,7 +57,9 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 		const sections = hasPadletSections(wall)
 			? await this.readSections(wall, preloadLinks.postsUrl, page.url, signal)
 			: [];
-		const intermediateBoard = mapPadletBoard({ wall, sections, posts }, job.source);
+		// The file transfer loads a file only from these hosts.
+		const isFileLink = (url: string): boolean => this.boardImportSourceService.isFileLinkOfSource(url, this.type);
+		const intermediateBoard = mapPadletBoard({ wall, sections, posts }, job.source, isFileLink);
 
 		return intermediateBoard;
 	}

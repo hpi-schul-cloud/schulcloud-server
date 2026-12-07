@@ -10,6 +10,7 @@ import {
 import { isJsonObject, type JsonObject, toJsonObjects } from './padlet-json';
 
 describe('mapPadletBoard', () => {
+	const isFileLink = (): boolean => true;
 	const source: BoardImportSource = {
 		type: BOARD_IMPORT_PADLET_SOURCE_TYPE,
 		link: 'https://padlet.com/owner/test-wall-s025kppyrqcsvl7gu4on',
@@ -91,7 +92,7 @@ describe('mapPadletBoard', () => {
 		it('should map one section for each section of the Padlet, with one card for each post', () => {
 			const { data, expectedBoard } = setup();
 
-			const result = mapPadletBoard(data, source);
+			const result = mapPadletBoard(data, source, isFileLink);
 
 			expect(result).toEqual(expectedBoard);
 		});
@@ -99,7 +100,7 @@ describe('mapPadletBoard', () => {
 		it('should copy the source', () => {
 			const { data } = setup();
 
-			const result = mapPadletBoard(data, source);
+			const result = mapPadletBoard(data, source, isFileLink);
 
 			expect(result.source).not.toBe(source);
 		});
@@ -141,7 +142,7 @@ describe('mapPadletBoard', () => {
 		it('should map one section without a title that has the cards of all posts', () => {
 			const { data, expectedSections } = setup();
 
-			const result = mapPadletBoard(data, source);
+			const result = mapPadletBoard(data, source, isFileLink);
 
 			expect(result.sections).toEqual(expectedSections);
 		});
@@ -158,7 +159,7 @@ describe('mapPadletBoard', () => {
 		it('should map the description', () => {
 			const { data, description } = setup();
 
-			const result = mapPadletBoard(data, source);
+			const result = mapPadletBoard(data, source, isFileLink);
 
 			expect(result.description).toEqual(description);
 		});
@@ -187,7 +188,7 @@ describe('mapPadletBoard', () => {
 		it('should sort the sections by the rising sort index, also when it is negative', () => {
 			const { data, titles } = setup();
 
-			const result = mapPadletBoard(data, source);
+			const result = mapPadletBoard(data, source, isFileLink);
 
 			expect(result.sections.map((section) => section.title)).toEqual(titles);
 		});
@@ -195,7 +196,7 @@ describe('mapPadletBoard', () => {
 		it('should sort the posts by the falling sort index, also when it is negative', () => {
 			const { data, titles } = setup();
 
-			const result = mapPadletBoard(data, source);
+			const result = mapPadletBoard(data, source, isFileLink);
 
 			expect(titlesOfCards(result.sections[0].cards)).toEqual(titles);
 		});
@@ -220,7 +221,7 @@ describe('mapPadletBoard', () => {
 		it('should put the pinned posts first, each group by the falling sort index', () => {
 			const { data, titles } = setup();
 
-			const result = mapPadletBoard(data, source);
+			const result = mapPadletBoard(data, source, isFileLink);
 
 			expect(titlesOfCards(result.sections[0].cards)).toEqual(titles);
 		});
@@ -244,7 +245,7 @@ describe('mapPadletBoard', () => {
 		it('should map the text first, then the attachment', () => {
 			const { data, expectedElements } = setup();
 
-			const result = mapPadletBoard(data, source);
+			const result = mapPadletBoard(data, source, isFileLink);
 
 			expect(result.sections[0].cards[0].elements).toEqual(expectedElements);
 		});
@@ -261,7 +262,7 @@ describe('mapPadletBoard', () => {
 		it('should map no element for the custom fields', () => {
 			const { data, expectedCard } = setup();
 
-			const result = mapPadletBoard(data, source);
+			const result = mapPadletBoard(data, source, isFileLink);
 
 			expect(result.sections[0].cards).toEqual([expectedCard]);
 		});
@@ -282,7 +283,7 @@ describe('mapPadletBoard', () => {
 		it('should map the colour, and no colour for a section without one', () => {
 			const { data, colors } = setup();
 
-			const result = mapPadletBoard(data, source);
+			const result = mapPadletBoard(data, source, isFileLink);
 
 			expect(result.sections.map((section) => section.color)).toEqual(colors);
 		});
@@ -316,7 +317,7 @@ describe('mapPadletBoard', () => {
 		it('should put the card into the default section of the Padlet', () => {
 			const { data, titlesBySection } = setup();
 
-			const result = mapPadletBoard(data, source);
+			const result = mapPadletBoard(data, source, isFileLink);
 
 			expect(result.sections.map((section) => titlesOfCards(section.cards))).toEqual(titlesBySection);
 		});
@@ -324,7 +325,7 @@ describe('mapPadletBoard', () => {
 		it('should put the card into the first section when the Padlet names no default section', () => {
 			const { dataWithoutDefaultSection, titlesBySectionWithoutDefault } = setup();
 
-			const result = mapPadletBoard(dataWithoutDefaultSection, source);
+			const result = mapPadletBoard(dataWithoutDefaultSection, source, isFileLink);
 
 			expect(result.sections.map((section) => titlesOfCards(section.cards))).toEqual(titlesBySectionWithoutDefault);
 		});
@@ -342,7 +343,7 @@ describe('mapPadletBoard', () => {
 		it('should map one section without a title that has the cards of all posts', () => {
 			const { data, sectionTitles, titles } = setup();
 
-			const result = mapPadletBoard(data, source);
+			const result = mapPadletBoard(data, source, isFileLink);
 
 			expect(result.sections.map((section) => section.title)).toEqual(sectionTitles);
 			expect(titlesOfCards(result.sections[0].cards)).toEqual(titles);
@@ -362,7 +363,7 @@ describe('mapPadletBoard', () => {
 		it('should map a filled colour and the hidden content', () => {
 			const { data, expectedCard } = setup();
 
-			const result = mapPadletBoard(data, source);
+			const result = mapPadletBoard(data, source, isFileLink);
 
 			expect(result.sections[0].cards).toEqual([expectedCard]);
 		});
@@ -379,7 +380,7 @@ describe('mapPadletBoard', () => {
 		it('should map a card without a title and without elements', () => {
 			const { data, expectedCard } = setup();
 
-			const result = mapPadletBoard(data, source);
+			const result = mapPadletBoard(data, source, isFileLink);
 
 			expect(result.sections[0].cards).toEqual([expectedCard]);
 		});
@@ -395,7 +396,7 @@ describe('mapPadletBoard', () => {
 		it('should map no background and no font', () => {
 			const { data } = setup();
 
-			const result = mapPadletBoard(data, source);
+			const result = mapPadletBoard(data, source, isFileLink);
 
 			expect(result.background).toBeUndefined();
 			expect(result.fontFamily).toBeUndefined();
@@ -419,7 +420,7 @@ describe('mapPadletBoard', () => {
 		it('should use an empty text and the sort index 0', () => {
 			const { data, titles, emptyText } = setup();
 
-			const result = mapPadletBoard(data, source);
+			const result = mapPadletBoard(data, source, isFileLink);
 
 			expect(result.title).toEqual(emptyText);
 			expect(result.description).toEqual(emptyText);
@@ -446,7 +447,7 @@ describe('mapPadletBoard', () => {
 		it('should map the sections and posts in the same way', () => {
 			const { data, sectionTitles, cardTitles } = setup();
 
-			const result = mapPadletBoard(data, source);
+			const result = mapPadletBoard(data, source, isFileLink);
 
 			expect(result.sections.map((section) => section.title)).toEqual(sectionTitles);
 			expect(titlesOfCards(result.sections[0].cards)).toEqual(cardTitles);
