@@ -75,7 +75,7 @@ const CARD_COLORS: Record<PlannedCardColor, Colors> = {
 };
 
 // Creates the board of a board plan through the API of the board, and continues it from the checkpoints of the job.
-// See ADR 0015, ADR 0016, ADR 0018, ADR 0019, ADR 0021, ADR 0022 and ADR 0023.
+// See ADR 0015, ADR 0016, ADR 0018, ADR 0019, ADR 0021, ADR 0022 and ADR 0026.
 @Injectable()
 export class BoardImportExporterService {
 	constructor(
@@ -236,7 +236,7 @@ export class BoardImportExporterService {
 				continue;
 			}
 
-			// An H5P file that the board has is only a file there, see ADR 0023.
+			// An H5P file that the board has is only a file there, see ADR 0026.
 			const isH5p = isH5pFile(plannedElement);
 			const noteType = failureNoteType ?? (isH5p ? BoardImportNoteType.ELEMENT_SIMPLIFIED : undefined);
 			const notes: BoardImportNote[] = noteType

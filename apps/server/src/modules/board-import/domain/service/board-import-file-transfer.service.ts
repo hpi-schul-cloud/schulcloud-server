@@ -249,7 +249,7 @@ export class BoardImportFileTransferService {
 	}
 
 	// Gives a stream with the same data. The reader sees each part of the data before the file storage gets it, so
-	// the worker keeps no copy of the file. See ADR 0023.
+	// the worker keeps no copy of the file. See ADR 0026.
 	private readOnTheWay(data: Readable, titleReader: BoardImportH5pTitleReader): Readable {
 		const upload = new Transform({
 			transform(chunk: Buffer, _encoding, callback): void {

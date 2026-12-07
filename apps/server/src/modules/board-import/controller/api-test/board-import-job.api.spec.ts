@@ -1466,12 +1466,13 @@ describe('Board Import Worker (import as the user)', () => {
 
 				return Promise.resolve(answer);
 			});
-			const expectedPlayerLinks = Object.keys(playerPages);
+			const uploadedH5pLink = 'https://www.edumaps.de/file/11379516270189492021.h5p/lv8e443';
+			const expectedPlayerLinks = [...Object.keys(playerPages), uploadedH5pLink];
 			const expectedBoardTitle = 'Testboard';
 			const expectedTarget = { parentId: entity.targetId.toHexString(), parentType: entity.targetType };
 			const expectedColumnTitles = ['💡 Basics', '🎬 More colors and files', '✍️ More things', 'Unsupported stuff'];
-			const expectedCardCount = 17;
-			const expectedElementCount = 30;
+			const expectedCardCount = 18;
+			const expectedElementCount = 32;
 			const expectedText = '<p>Comments, likes and evaluations</p>';
 			const expectedFormattedText = [
 				'<p><strong>Die </strong>3 <span style="color:#af1b1b">stärksten</span> Ideen <i>markieren</i> <u>😋</u> ',
@@ -1501,6 +1502,7 @@ describe('Board Import Worker (import as the user)', () => {
 					name: 'True or false questions: Modes of vaccine action.h5p',
 				},
 				{ url: 'https://playout.edumaps.de/mp3/sodix-0001094029.mp3', name: 'Nur wohin? (Einfache Sprache-mp3).mp3' },
+				{ url: uploadedH5pLink, name: '11379516270189492021.h5p' },
 				{ url: 'https://www.edumaps.de/file/2573465209542401875.png/81yofct', name: 'SVS.png' },
 				{
 					url: 'https://playout.edumaps.de/odt/sodix-0001004518.odt',
@@ -1521,13 +1523,16 @@ describe('Board Import Worker (import as the user)', () => {
 					isH5p: true,
 				},
 			];
-			const expectedH5pNote = {
+			const h5pNote = {
 				type: BoardImportNoteType.ELEMENT_SIMPLIFIED,
 				sectionTitle: '🎬 More colors and files',
-				cardTitle: h5pCardTitle,
 				elementType: PlannedElementType.FILE,
 				elementKind: H5P_ELEMENT_KIND,
 			};
+			const expectedH5pNotes = [
+				{ ...h5pNote, cardTitle: h5pCardTitle },
+				{ ...h5pNote, cardTitle: '' },
+			];
 			const expectedLeftOutElements = [
 				{ cardTitle: 'Testbox', elementType: IntermediateElementType.FILE },
 				{ cardTitle: 'Countdown', elementType: IntermediateElementType.NOT_SUPPORTED, elementKind: 'countdown' },
@@ -1554,7 +1559,7 @@ describe('Board Import Worker (import as the user)', () => {
 				expectedFiles,
 				expectedPlayerLinks,
 				expectedH5pElements,
-				expectedH5pNote,
+				expectedH5pNotes,
 				expectedLeftOutElements,
 				expectedSimplifiedElements,
 				expectedCardColor,
@@ -1664,14 +1669,14 @@ describe('Board Import Worker (import as the user)', () => {
 			return elements;
 		};
 
-		it('should plan the text about the file before the H5P file and store a note that the content is only a file', async () => {
-			const { id, expectedH5pElements, expectedH5pNote } = await setup();
+		it('should plan the text about the file before an H5P file and store a note for each H5P file', async () => {
+			const { id, expectedH5pElements, expectedH5pNotes } = await setup();
 
 			await publishJob(amqpConnection, id);
 
 			const finishedJob = await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
 			expect(finishedJob.plan?.columns[1].cards[3].elements.slice(0, 2)).toEqual(expectedH5pElements);
-			expect(finishedJob.checkpoints?.[1].notes).toEqual([expectedH5pNote]);
+			expect(finishedJob.checkpoints?.[1].notes).toEqual(expectedH5pNotes);
 		});
 
 		it('should leave out the file without a player and the countdown with an import note', async () => {

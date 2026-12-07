@@ -45,8 +45,8 @@ export interface PlannedFileElement {
 	mimeType?: string;
 	// The size that the source names. The file can have another size.
 	sizeInBytes?: number;
-	// An H5P package, which the board keeps only as a file. The caption is the title that the file names, if it
-	// names one. See ADR 0023.
+	// An H5P package, which the board keeps only as a file. Without a caption, the title that the file names is the
+	// caption, if it names one. See ADR 0026.
 	isH5p?: boolean;
 }
 

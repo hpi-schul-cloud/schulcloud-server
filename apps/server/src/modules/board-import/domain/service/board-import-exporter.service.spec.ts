@@ -644,7 +644,7 @@ describe(BoardImportExporterService.name, () => {
 				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
 				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
 				columnClient.createCard.mockResolvedValueOnce(card);
-				fileTransferService.transfer.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined);
+				fileTransferService.transfer.mockResolvedValueOnce({}).mockResolvedValueOnce({});
 
 				return { session, job, planWithFiles, expectedUpdates };
 			};
@@ -957,7 +957,7 @@ describe(BoardImportExporterService.name, () => {
 				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
 				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
 				columnClient.createCard.mockResolvedValueOnce(card);
-				fileTransferService.transfer.mockResolvedValueOnce(BoardImportFileTransferFailure.TOO_LARGE);
+				fileTransferService.transfer.mockResolvedValueOnce({ failure: BoardImportFileTransferFailure.TOO_LARGE });
 				cardClient.getAllBoardCardsByIds.mockResolvedValueOnce({ data: [card] });
 				cardClient.createCardElement.mockResolvedValueOnce(
 					createMock<CardControllerCreateElement201Response>({ id: linkElementId })
@@ -1073,7 +1073,7 @@ describe(BoardImportExporterService.name, () => {
 		});
 
 		describe('when a card of the plan has an H5P file', () => {
-			const setup = (title?: string) => {
+			const setup = (title?: string, caption?: string) => {
 				const { token, session } = setupSession();
 				const job = boardImportJobFactory.build();
 				const notice = '<p>Notice</p>';
@@ -1082,6 +1082,7 @@ describe(BoardImportExporterService.name, () => {
 					url: 'https://files.example/1',
 					name: 'exercise.h5p',
 					isH5p: true,
+					...(caption !== undefined && { caption }),
 				};
 				const planWithFile = boardPlanFactory.build({
 					columns: [
@@ -1119,6 +1120,15 @@ describe(BoardImportExporterService.name, () => {
 					[token, noticeElement.id, textParams(notice)],
 					[token, fileElement.id, captionParams({ name: title })],
 				]);
+			});
+
+			it('should set the caption of the source and not the title when the source has a caption', async () => {
+				const caption = 'Caption of the source';
+				const { token, session, job, planWithFile, fileElement } = setup('Title of the exercise', caption);
+
+				await service.export(job, session, planWithFile);
+
+				expect(cardClient.updateCardElement).toHaveBeenLastCalledWith(token, fileElement.id, fileParams(caption, ''));
 			});
 
 			it('should set the file name as the caption when the file names no title', async () => {
