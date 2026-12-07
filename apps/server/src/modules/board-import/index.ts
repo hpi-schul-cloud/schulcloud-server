@@ -22,9 +22,12 @@ export {
 	IntermediateBackground,
 	IntermediateBoard,
 	IntermediateCard,
+	IntermediateCardReference,
+	IntermediateConnection,
 	IntermediateCoordinates,
 	IntermediateElement,
 	IntermediateElementType,
+	IntermediatePosition,
 	IntermediateSection,
 	IntermediateSectionWidth,
 } from './domain';
