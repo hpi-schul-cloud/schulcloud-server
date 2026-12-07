@@ -55,6 +55,7 @@ describe(RoomArrangementService.name, () => {
 				const result = await service.getReconciledArrangement(arrangement.userId, rooms);
 
 				expect(result).toBe(arrangement);
+				expect(repo.updateReconciledIfRevisionMatches).not.toHaveBeenCalled();
 				expect(repo.updateIfRevisionMatches).not.toHaveBeenCalled();
 			});
 		});
@@ -64,18 +65,20 @@ describe(RoomArrangementService.name, () => {
 				const rooms = roomArrangementRoomInfoFactory.buildList(2);
 				const arrangement = roomArrangementFactory.build({ ungroupedRoomIds: [rooms[0].id] });
 				repo.findOrCreateByUserId.mockResolvedValueOnce(arrangement);
-				repo.updateIfRevisionMatches.mockResolvedValueOnce(true);
+				repo.updateReconciledIfRevisionMatches.mockResolvedValueOnce(true);
 
 				return { rooms, arrangement };
 			};
 
-			it('should write it once', async () => {
+			it('should write it once without increasing the revision', async () => {
 				const { rooms, arrangement } = setup();
 
 				const result = await service.getReconciledArrangement(arrangement.userId, rooms);
 
-				expect(repo.updateIfRevisionMatches).toHaveBeenCalledTimes(1);
+				expect(repo.updateReconciledIfRevisionMatches).toHaveBeenCalledTimes(1);
+				expect(repo.updateIfRevisionMatches).not.toHaveBeenCalled();
 				expect(result.ungroupedRoomIds).toEqual(rooms.map((room) => room.id));
+				expect(result.revision).toBe(0);
 			});
 		});
 
@@ -85,7 +88,7 @@ describe(RoomArrangementService.name, () => {
 				const stale = roomArrangementFactory.build({ ungroupedRoomIds: [] });
 				const current = roomArrangementFactory.build({ id: stale.id, revision: 1, ungroupedRoomIds: [rooms[1].id] });
 				repo.findOrCreateByUserId.mockResolvedValueOnce(stale).mockResolvedValueOnce(current);
-				repo.updateIfRevisionMatches.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+				repo.updateReconciledIfRevisionMatches.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
 
 				return { rooms, stale, current };
 			};
@@ -107,7 +110,7 @@ describe(RoomArrangementService.name, () => {
 				const arrangements = roomArrangementFactory.buildList(MAX_ROOM_ARRANGEMENT_WRITE_ATTEMPTS);
 				arrangements.forEach((arrangement) => {
 					repo.findOrCreateByUserId.mockResolvedValueOnce(arrangement);
-					repo.updateIfRevisionMatches.mockResolvedValueOnce(false);
+					repo.updateReconciledIfRevisionMatches.mockResolvedValueOnce(false);
 				});
 
 				return { rooms, arrangements };
@@ -118,7 +121,7 @@ describe(RoomArrangementService.name, () => {
 
 				const result = await service.getReconciledArrangement(arrangements[0].userId, rooms);
 
-				expect(repo.updateIfRevisionMatches).toHaveBeenCalledTimes(MAX_ROOM_ARRANGEMENT_WRITE_ATTEMPTS);
+				expect(repo.updateReconciledIfRevisionMatches).toHaveBeenCalledTimes(MAX_ROOM_ARRANGEMENT_WRITE_ATTEMPTS);
 				expect(result).toBe(arrangements[MAX_ROOM_ARRANGEMENT_WRITE_ATTEMPTS - 1]);
 				expect(result.ungroupedRoomIds).toEqual([rooms[0].id]);
 			});

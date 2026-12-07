@@ -13,6 +13,8 @@ export const roomArrangementFactory = BaseFactory.define<RoomArrangement, RoomAr
 		groups: [],
 		confirmGroupDeletion: true,
 		groupingHintDismissed: false,
+		ungroupedCollapsed: false,
+		ungroupedIndex: 0,
 	};
 
 	return props;

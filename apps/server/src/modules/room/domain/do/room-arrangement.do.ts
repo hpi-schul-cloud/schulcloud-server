@@ -5,6 +5,7 @@ import { isEqual } from 'lodash';
 import { RoomArrangementConflictError } from '../error/room-arrangement-conflict.error';
 import { RoomArrangementInvalidGroupOrderError } from '../error/room-arrangement-invalid-group-order.error';
 import { RoomArrangementInvalidPositionError } from '../error/room-arrangement-invalid-position.error';
+import { RoomGroupLimitReachedError } from '../error/room-group-limit-reached.error';
 import { RoomGroupNameDuplicateError } from '../error/room-group-name-duplicate.error';
 import { RoomGroupNotFoundError } from '../error/room-group-not-found.error';
 import {
@@ -18,6 +19,8 @@ import {
 import { type VisibleRoomArrangement } from '../type/visible-room-arrangement';
 import { isSameRoomGroupName, normalizeRoomGroupName } from './room-group-name';
 
+export const MAX_ROOM_GROUPS = 100;
+
 export interface RoomArrangementProps extends AuthorizableObject {
 	id: EntityId;
 	userId: EntityId;
@@ -26,8 +29,8 @@ export interface RoomArrangementProps extends AuthorizableObject {
 	groups: RoomGroupProps[];
 	confirmGroupDeletion: boolean;
 	groupingHintDismissed: boolean;
-	ungroupedCollapsed?: boolean;
-	ungroupedIndex?: number;
+	ungroupedCollapsed: boolean;
+	ungroupedIndex: number;
 }
 
 const compareByCreatedAtAndId = (a: RoomArrangementRoomInfo, b: RoomArrangementRoomInfo): number => {
@@ -80,10 +83,11 @@ export class RoomArrangement extends DomainObject<RoomArrangementProps> {
 	}
 
 	get ungroupedCollapsed(): boolean {
-		return this.props.ungroupedCollapsed ?? false;
+		return this.props.ungroupedCollapsed;
 	}
+
 	get ungroupedIndex(): number {
-		return Math.min(this.props.ungroupedIndex ?? 0, this.props.groups.length);
+		return Math.min(this.props.ungroupedIndex, this.props.groups.length);
 	}
 
 	public hasGroups(): boolean {
@@ -177,6 +181,10 @@ export class RoomArrangement extends DomainObject<RoomArrangementProps> {
 	}
 
 	public createGroup(groupId: EntityId, rawName: string): void {
+		if (this.props.groups.length >= MAX_ROOM_GROUPS) {
+			throw new RoomGroupLimitReachedError(MAX_ROOM_GROUPS);
+		}
+
 		const name = normalizeRoomGroupName(rawName);
 		this.checkNameIsUnique(name);
 

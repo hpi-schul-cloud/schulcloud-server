@@ -188,7 +188,6 @@ export class RoomArrangementUc {
 		return arrangement.getVisibleArrangement(accessibleRooms);
 	}
 
-	// Contract stubs for the round-3 additions, implemented by the backend step.
 	public async updateGroupsCollapsed(
 		userId: EntityId,
 		expectedRevision: number,

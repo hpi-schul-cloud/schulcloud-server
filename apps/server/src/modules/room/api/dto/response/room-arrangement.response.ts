@@ -22,10 +22,6 @@ export class RoomGroupResponse {
 }
 
 export class RoomArrangementResponse {
-	@ApiProperty()
-	ungroupedCollapsed?: boolean;
-	@ApiProperty({ minimum: 0 })
-	ungroupedIndex?: number;
 	@ApiProperty({ description: 'Revision to send as expectedRevision with the next change.', minimum: 0 })
 	revision: number;
 
@@ -41,14 +37,23 @@ export class RoomArrangementResponse {
 	@ApiProperty({ description: 'Whether the user dismissed the first-run hint about room groups.' })
 	groupingHintDismissed: boolean;
 
+	@ApiProperty({ description: 'Whether the section of the ungrouped rooms is collapsed.' })
+	ungroupedCollapsed: boolean;
+
+	@ApiProperty({
+		description: 'Position of the section of the ungrouped rooms among the groups (0 = before the first group).',
+		minimum: 0,
+	})
+	ungroupedIndex: number;
+
 	constructor(props: RoomArrangementResponse) {
 		this.revision = props.revision;
-		this.ungroupedCollapsed = props.ungroupedCollapsed ?? false;
-		this.ungroupedIndex = props.ungroupedIndex ?? 0;
 		this.ungroupedRoomIds = props.ungroupedRoomIds;
 		this.groups = props.groups;
 		this.confirmGroupDeletion = props.confirmGroupDeletion;
 		this.groupingHintDismissed = props.groupingHintDismissed;
+		this.ungroupedCollapsed = props.ungroupedCollapsed;
+		this.ungroupedIndex = props.ungroupedIndex;
 	}
 }
 

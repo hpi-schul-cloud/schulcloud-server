@@ -13,8 +13,8 @@ export interface VisibleRoomArrangement {
 	groups: VisibleRoomGroup[];
 	confirmGroupDeletion: boolean;
 	groupingHintDismissed: boolean;
-	ungroupedCollapsed?: boolean;
-	ungroupedIndex?: number;
+	ungroupedCollapsed: boolean;
+	ungroupedIndex: number;
 }
 
 export interface VisibleRoomArrangementWithCreatedGroup extends VisibleRoomArrangement {

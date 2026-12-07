@@ -9,7 +9,7 @@ import {
 	roomGroupPropsFactory,
 } from '../testing/room-arrangement.factory';
 import { RoomArrangementEntity } from './entity';
-import { RoomArrangementRepo } from './room-arrangement.repo';
+import { ROOM_ARRANGEMENT_DUPLICATES_BACKUP_COLLECTION, RoomArrangementRepo } from './room-arrangement.repo';
 
 interface StoredRoomArrangement {
 	_id: ObjectId;
@@ -19,6 +19,8 @@ interface StoredRoomArrangement {
 	ungroupedRoomIds?: string[];
 	groups?: { id: string; name: string; collapsed: boolean; roomIds: string[] }[];
 	confirmGroupDeletion?: boolean;
+	ungroupedCollapsed?: boolean;
+	ungroupedIndex?: number;
 	items?: { id: string }[];
 	updatedAt?: Date;
 }
@@ -78,6 +80,8 @@ describe(RoomArrangementRepo.name, () => {
 					groups: [],
 					confirmGroupDeletion: true,
 					groupingHintDismissed: false,
+					ungroupedCollapsed: false,
+					ungroupedIndex: 0,
 				});
 				const stored = await findStoredArrangements(userId);
 				expect(stored).toEqual([
@@ -157,6 +161,8 @@ describe(RoomArrangementRepo.name, () => {
 					groups: [group],
 					confirmGroupDeletion: false,
 					groupingHintDismissed: false,
+					ungroupedCollapsed: false,
+					ungroupedIndex: 0,
 				});
 				const [after] = await findStoredArrangements(entity.userId);
 				expect(after).toEqual(before);
@@ -188,6 +194,8 @@ describe(RoomArrangementRepo.name, () => {
 					groups: [],
 					confirmGroupDeletion: true,
 					groupingHintDismissed: false,
+					ungroupedCollapsed: false,
+					ungroupedIndex: 0,
 				});
 				const stored = await findStoredArrangements(entity.userId);
 				expect(stored).toEqual([
@@ -227,6 +235,36 @@ describe(RoomArrangementRepo.name, () => {
 
 				expect(result.ungroupedRoomIds).toEqual([]);
 				expect(result.revision).toBe(0);
+			});
+		});
+
+		describe('when the stored document has no ungrouped section state', () => {
+			const setup = async () => {
+				const groups = roomGroupPropsFactory.buildList(2);
+				const entity = roomArrangementEntityFactory.build({
+					schemaVersion: 2,
+					revision: 4,
+					ungroupedRoomIds: [],
+					groups,
+					confirmGroupDeletion: true,
+					items: [],
+				});
+				await em.persist(entity).flush();
+				em.clear();
+
+				return { entity };
+			};
+
+			it('should default to an expanded section before the first group', async () => {
+				const { entity } = await setup();
+
+				const result = await repo.findOrCreateByUserId(entity.userId);
+
+				expect(result.ungroupedCollapsed).toBe(false);
+				expect(result.ungroupedIndex).toBe(0);
+				const [stored] = await findStoredArrangements(entity.userId);
+				expect(stored.ungroupedCollapsed).toBeUndefined();
+				expect(stored.ungroupedIndex).toBeUndefined();
 			});
 		});
 	});
@@ -279,6 +317,25 @@ describe(RoomArrangementRepo.name, () => {
 
 				expect(reloaded.getProps()).toEqual(arrangement.getProps());
 			});
+
+			it('should persist the ungrouped section state and return it after a reload', async () => {
+				const { userId } = await setup();
+				const arrangement = await repo.findOrCreateByUserId(userId);
+				const groupIds = [new ObjectId().toHexString(), new ObjectId().toHexString()];
+				arrangement.createGroup(groupIds[0], 'Deutsch');
+				arrangement.createGroup(groupIds[1], 'Mathe');
+				arrangement.reorderGroups(groupIds, 2);
+				arrangement.updatePreferences({ ungroupedCollapsed: true });
+
+				await repo.updateIfRevisionMatches(arrangement);
+
+				const [stored] = await findStoredArrangements(userId);
+				expect(stored).toEqual(expect.objectContaining({ ungroupedCollapsed: true, ungroupedIndex: 2 }));
+				const reloaded = await repo.findOrCreateByUserId(userId);
+				expect(reloaded.ungroupedCollapsed).toBe(true);
+				expect(reloaded.ungroupedIndex).toBe(2);
+				expect(reloaded.getProps()).toEqual(arrangement.getProps());
+			});
 		});
 
 		describe('when the stored revision differs', () => {
@@ -328,6 +385,91 @@ describe(RoomArrangementRepo.name, () => {
 		});
 	});
 
+	describe('updateReconciledIfRevisionMatches', () => {
+		const setup = async () => {
+			const [r1, r2, r3] = roomArrangementRoomInfoFactory.buildList(3);
+			const userId = new ObjectId().toHexString();
+			const initial = await repo.findOrCreateByUserId(userId);
+			initial.reconcile([r1, r2]);
+			initial.createGroup(new ObjectId().toHexString(), 'Informatik');
+			await repo.updateIfRevisionMatches(initial);
+
+			return { userId, r1, r2, r3 };
+		};
+
+		describe('when the stored revision matches', () => {
+			it('should write the room lists and items without increasing the revision', async () => {
+				const { userId, r1, r3 } = await setup();
+				const arrangement = await repo.findOrCreateByUserId(userId);
+				arrangement.reconcile([r1, r3]);
+
+				const result = await repo.updateReconciledIfRevisionMatches(arrangement);
+
+				expect(result).toBe(true);
+				expect(arrangement.revision).toBe(1);
+				const [stored] = await findStoredArrangements(userId);
+				expect(stored).toEqual(
+					expect.objectContaining({
+						revision: 1,
+						ungroupedRoomIds: [r1.id, r3.id],
+						groups: [expect.objectContaining({ name: 'Informatik', roomIds: [] })],
+						items: [{ id: r1.id }, { id: r3.id }],
+					})
+				);
+			});
+		});
+
+		describe('when the stored revision differs', () => {
+			it('should not write and return false', async () => {
+				const { userId, r1, r2, r3 } = await setup();
+				const stale = await repo.findOrCreateByUserId(userId);
+				const current = await repo.findOrCreateByUserId(userId);
+				current.createGroup(new ObjectId().toHexString(), 'Deutsch');
+				await repo.updateIfRevisionMatches(current);
+				stale.reconcile([r3]);
+
+				const result = await repo.updateReconciledIfRevisionMatches(stale);
+
+				expect(result).toBe(false);
+				const [stored] = await findStoredArrangements(userId);
+				expect(stored.revision).toBe(2);
+				expect(stored.ungroupedRoomIds).toEqual([r1.id, r2.id]);
+			});
+		});
+
+		describe('when a read reconciles between the load and the write of a change', () => {
+			it('should let the change succeed with the revision it was loaded with', async () => {
+				const { userId, r1, r2, r3 } = await setup();
+				const rooms = [r1, r2, r3];
+				const mutation = await repo.findOrCreateByUserId(userId);
+				const read = await repo.findOrCreateByUserId(userId);
+				read.reconcile(rooms);
+				await repo.updateReconciledIfRevisionMatches(read);
+				const groupId = new ObjectId().toHexString();
+				mutation.reconcile(rooms);
+				mutation.createGroup(groupId, 'Deutsch');
+				mutation.moveRoom({ roomId: r3.id, sourceGroupId: null, targetGroupId: groupId, beforeRoomId: null }, rooms);
+
+				const result = await repo.updateIfRevisionMatches(mutation);
+
+				expect(result).toBe(true);
+				expect(mutation.revision).toBe(2);
+				const [stored] = await findStoredArrangements(userId);
+				expect(stored).toEqual(
+					expect.objectContaining({
+						revision: 2,
+						ungroupedRoomIds: [r1.id, r2.id],
+						groups: [
+							expect.objectContaining({ name: 'Informatik', roomIds: [] }),
+							{ id: groupId, name: 'Deutsch', collapsed: false, roomIds: [r3.id] },
+						],
+						items: [{ id: r1.id }, { id: r2.id }, { id: r3.id }],
+					})
+				);
+			});
+		});
+	});
+
 	describe('deleteArrangements', () => {
 		describe('when the user has a grouped arrangement', () => {
 			const setup = async () => {
@@ -356,6 +498,61 @@ describe(RoomArrangementRepo.name, () => {
 				expect(result).toEqual([entity.id]);
 				expect(await findStoredArrangements(entity.userId)).toEqual([]);
 				expect(await findStoredArrangements(otherEntity.userId)).toHaveLength(1);
+			});
+		});
+
+		describe('when the duplicates backup of the migration contains arrangements of the user', () => {
+			const backupCollection = () =>
+				em.getCollection<StoredRoomArrangement>(ROOM_ARRANGEMENT_DUPLICATES_BACKUP_COLLECTION);
+
+			const setup = async () => {
+				const entity = roomArrangementEntityFactory.build();
+				await em.persist(entity).flush();
+				em.clear();
+				const user = new ObjectId(entity.userId);
+				const otherUser = new ObjectId();
+				const backups = [
+					{ _id: new ObjectId(), user, items: [] },
+					{ _id: new ObjectId(), user, items: [] },
+				];
+				const otherBackup = { _id: new ObjectId(), user: otherUser, items: [] };
+				await backupCollection().insertMany([...backups, otherBackup]);
+
+				return { entity, backups, otherUser };
+			};
+
+			it('should delete them too and return their ids', async () => {
+				const { entity, backups, otherUser } = await setup();
+
+				const result = await repo.deleteArrangements(entity.userId);
+
+				expect(result).toEqual([entity.id, ...backups.map((backup) => backup._id.toHexString())]);
+				expect(
+					await backupCollection()
+						.find({ user: new ObjectId(entity.userId) })
+						.toArray()
+				).toEqual([]);
+				expect(await backupCollection().find({ user: otherUser }).toArray()).toHaveLength(1);
+			});
+		});
+
+		describe('when the duplicates backup collection does not exist', () => {
+			const setup = async () => {
+				await em.getConnection().dropCollection(ROOM_ARRANGEMENT_DUPLICATES_BACKUP_COLLECTION);
+				const entity = roomArrangementEntityFactory.build();
+				await em.persist(entity).flush();
+				em.clear();
+
+				return { entity };
+			};
+
+			it('should delete the arrangement without an error', async () => {
+				const { entity } = await setup();
+
+				const result = await repo.deleteArrangements(entity.userId);
+
+				expect(result).toEqual([entity.id]);
+				expect(await findStoredArrangements(entity.userId)).toEqual([]);
 			});
 		});
 	});

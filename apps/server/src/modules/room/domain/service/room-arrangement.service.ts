@@ -22,7 +22,8 @@ export class RoomArrangementService {
 
 	/**
 	 * Loads (and lazily creates) the arrangement and reconciles it with the authoritative list of rooms the user is
-	 * a member of. The arrangement is only written, and its revision only increased, when reconciliation changed it.
+	 * a member of. The arrangement is only written when reconciliation changed it. The revision is kept, so that a read
+	 * does not invalidate the revision another client is about to send.
 	 */
 	public async getReconciledArrangement(
 		userId: EntityId,
@@ -36,7 +37,7 @@ export class RoomArrangementService {
 				return arrangement;
 			}
 
-			const saved = await this.roomArrangementRepo.updateIfRevisionMatches(arrangement);
+			const saved = await this.roomArrangementRepo.updateReconciledIfRevisionMatches(arrangement);
 			if (saved || attempt === MAX_ROOM_ARRANGEMENT_WRITE_ATTEMPTS) {
 				return arrangement;
 			}

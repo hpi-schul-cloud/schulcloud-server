@@ -22,6 +22,9 @@ interface RoomArrangementDocument {
 	updatedAt?: Date;
 }
 
+/** Written by Migration20261124120000: merged duplicate arrangements, still personal data of the user. */
+export const ROOM_ARRANGEMENT_DUPLICATES_BACKUP_COLLECTION = 'roomarrangements_duplicates_backup';
+
 const MAX_INITIALIZATION_ATTEMPTS = 3;
 const DUPLICATE_KEY_ERROR_CODE = 11000;
 
@@ -95,13 +98,62 @@ export class RoomArrangementRepo {
 		return updated;
 	}
 
+	/**
+	 * Compare-and-swap for the read-time reconciliation: writes only the room lists and the `items` projection if the
+	 * stored revision still equals the revision of the domain object, and keeps the revision. A client that read the
+	 * arrangement before can still change it with its revision, because reconciliation is repeated on every write.
+	 * Returns false (nothing written) if the stored revision differs.
+	 */
+	public async updateReconciledIfRevisionMatches(arrangement: RoomArrangement): Promise<boolean> {
+		const collection = this.em.getCollection<RoomArrangementDocument>(RoomArrangementEntity.name);
+
+		const result = await collection.updateOne(
+			{
+				_id: new ObjectId(arrangement.id),
+				user: new ObjectId(arrangement.userId),
+				revision: arrangement.revision,
+			},
+			{
+				$set: {
+					ungroupedRoomIds: arrangement.ungroupedRoomIds,
+					groups: arrangement.groups,
+					items: arrangement.getAllRoomIds().map((id) => {
+						return { id };
+					}),
+					updatedAt: new Date(),
+				},
+			}
+		);
+
+		const updated = result.matchedCount === 1;
+
+		return updated;
+	}
+
+	/** Deletes the arrangements of the user, including the duplicates backed up by the unique-index migration. */
 	public async deleteArrangements(userId: EntityId): Promise<EntityId[]> {
 		const roomArrangements = await this.em.find(RoomArrangementEntity, { userId });
 
 		this.em.remove(roomArrangements);
 		await this.em.flush();
 
-		const deletedIds = roomArrangements.map((arrangement) => arrangement.id);
+		const deletedBackupIds = await this.deleteDuplicatesBackup(userId);
+		const deletedIds = [...roomArrangements.map((arrangement) => arrangement.id), ...deletedBackupIds];
+
+		return deletedIds;
+	}
+
+	/** A missing backup collection is treated like an empty one: MongoDB finds and deletes nothing. */
+	private async deleteDuplicatesBackup(userId: EntityId): Promise<EntityId[]> {
+		const collection = this.em.getCollection<RoomArrangementDocument>(ROOM_ARRANGEMENT_DUPLICATES_BACKUP_COLLECTION);
+		const filter = { user: new ObjectId(userId) };
+
+		const backups = await collection.find(filter, { projection: { _id: 1 } }).toArray();
+		if (backups.length > 0) {
+			await collection.deleteMany(filter);
+		}
+
+		const deletedIds = backups.map((backup) => backup._id.toHexString());
 
 		return deletedIds;
 	}

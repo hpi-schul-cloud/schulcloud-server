@@ -9,11 +9,13 @@ import {
 	RoomArrangementConflictError,
 	RoomArrangementInvalidGroupOrderError,
 	RoomArrangementInvalidPositionError,
+	RoomGroupLimitReachedError,
 	RoomGroupNameDuplicateError,
 	RoomGroupNameInvalidError,
 	RoomGroupNotFoundError,
 } from '../error';
 import { RoomArrangementConflictReason, RoomGroupNameInvalidReason } from '../type';
+import { MAX_ROOM_GROUPS } from './room-arrangement.do';
 
 const catchError = (act: () => unknown): unknown => {
 	try {
@@ -245,6 +247,43 @@ describe('RoomArrangement', () => {
 
 				expect(act).toThrow(RoomGroupNameDuplicateError);
 				expect(arrangement.groups).toEqual([existing]);
+			});
+		});
+
+		describe('when the user has one group less than the maximum', () => {
+			it('should create the last allowed group', () => {
+				const arrangement = roomArrangementFactory.build({
+					groups: roomGroupPropsFactory.buildList(MAX_ROOM_GROUPS - 1),
+				});
+
+				arrangement.createGroup(new ObjectId().toHexString(), 'Informatik');
+
+				expect(arrangement.groups).toHaveLength(MAX_ROOM_GROUPS);
+			});
+		});
+
+		describe('when the user already has the maximum number of groups', () => {
+			const setup = () => {
+				const groups = roomGroupPropsFactory.buildList(MAX_ROOM_GROUPS);
+				const arrangement = roomArrangementFactory.build({ groups });
+
+				return { arrangement, groups };
+			};
+
+			it('should throw a limit reached error and not add the group', () => {
+				const { arrangement, groups } = setup();
+
+				const error = catchError(() => arrangement.createGroup(new ObjectId().toHexString(), 'Informatik'));
+
+				expect(error).toBeInstanceOf(RoomGroupLimitReachedError);
+				expect(error).toEqual(
+					expect.objectContaining({
+						code: 400,
+						type: 'ROOM_GROUP_LIMIT_REACHED',
+						details: { maxGroups: MAX_ROOM_GROUPS },
+					})
+				);
+				expect(arrangement.groups).toEqual(groups);
 			});
 		});
 	});

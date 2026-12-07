@@ -12,7 +12,8 @@ import { cleanupCollections } from '@testing/cleanup-collections';
 import { UserAndAccountTestFactory } from '@testing/factory/user-and-account.test.factory';
 import { TestApiClient } from '@testing/test-api-client';
 import { RoomArrangementEntity, RoomEntity } from '../../repo';
-import { roomArrangementEntityFactory } from '../../testing';
+import { MAX_ROOM_GROUPS } from '../../domain';
+import { roomArrangementEntityFactory, roomGroupPropsFactory } from '../../testing';
 import { roomEntityFactory } from '../../testing/room-entity.factory';
 import { type RoomArrangementResponse, type RoomGroupCreatedResponse } from '../dto/response/room-arrangement.response';
 import { type RoomListResponse } from '../dto/response/room-list.response';
@@ -176,11 +177,13 @@ describe('Room Arrangement Controller (API)', () => {
 
 				expect(response.status).toBe(HttpStatus.OK);
 				expect(response.body).toEqual({
-					revision: 1,
+					revision: 0,
 					ungroupedRoomIds: rooms.map((room) => room.id),
 					groups: [],
 					confirmGroupDeletion: true,
 					groupingHintDismissed: false,
+					ungroupedCollapsed: false,
+					ungroupedIndex: 0,
 				});
 				const stored = await findStoredArrangement(user.id);
 				expect(stored.ungroupedRoomIds).toEqual(rooms.map((room) => room.id));
@@ -227,6 +230,8 @@ describe('Room Arrangement Controller (API)', () => {
 					groups: [],
 					confirmGroupDeletion: true,
 					groupingHintDismissed: false,
+					ungroupedCollapsed: false,
+					ungroupedIndex: 0,
 				});
 			});
 		});
@@ -274,9 +279,35 @@ describe('Room Arrangement Controller (API)', () => {
 				const after = await getArrangement(loggedInClient);
 
 				expect(after.groups[0].roomIds).toEqual([]);
-				expect(after.revision).toBe(before.revision + 1);
+				expect(after.revision).toBe(before.revision);
 				const stored = await findStoredArrangement(user.id);
 				expect(stored.groups?.[0].roomIds).toEqual([]);
+				expect(stored.items.map((item) => item.id)).toEqual([rooms[1].id]);
+				expect(stored.revision).toBe(before.revision);
+			});
+
+			it('should accept a change with the revision read before the reconciling read', async () => {
+				const { loggedInClient, user, rooms } = await setupUserWithRooms(2);
+				const { createdGroupId } = await createGroup(loggedInClient, 'Informatik');
+				await moveRoom(loggedInClient, rooms[0].id, createdGroupId);
+				const before = await getArrangement(loggedInClient);
+				await em.nativeDelete(RoomMembershipEntity, { roomId: rooms[0].id });
+				await getArrangement(loggedInClient);
+
+				const response = await loggedInClient.patch(`groups/${createdGroupId}`, {
+					expectedRevision: before.revision,
+					name: 'Deutsch',
+				});
+
+				expect(response.status).toBe(HttpStatus.OK);
+				expect(response.body).toEqual(
+					expect.objectContaining({
+						revision: before.revision + 1,
+						groups: [{ id: createdGroupId, name: 'Deutsch', collapsed: false, roomIds: [] }],
+					})
+				);
+				const stored = await findStoredArrangement(user.id);
+				expect(stored.revision).toBe(before.revision + 1);
 				expect(stored.items.map((item) => item.id)).toEqual([rooms[1].id]);
 			});
 		});
@@ -343,6 +374,8 @@ describe('Room Arrangement Controller (API)', () => {
 					groups: [{ id: body.createdGroupId, name: 'Informatik', collapsed: false, roomIds: [] }],
 					confirmGroupDeletion: true,
 					groupingHintDismissed: false,
+					ungroupedCollapsed: false,
+					ungroupedIndex: 0,
 					createdGroupId: expect.any(String),
 				});
 				const stored = await findStoredArrangement(user.id);
@@ -395,9 +428,50 @@ describe('Room Arrangement Controller (API)', () => {
 			});
 		});
 
+		describe('when the user already has the maximum number of groups', () => {
+			const setup = async () => {
+				const fixtures = await setupUserWithRooms(0);
+				await em
+					.persist(
+						roomArrangementEntityFactory.build({
+							userId: fixtures.user.id,
+							schemaVersion: 2,
+							revision: 3,
+							ungroupedRoomIds: [],
+							groups: roomGroupPropsFactory.buildList(MAX_ROOM_GROUPS),
+							confirmGroupDeletion: true,
+							items: [],
+						})
+					)
+					.flush();
+				em.clear();
+
+				return fixtures;
+			};
+
+			it('should return a 400 limit error and not create the group', async () => {
+				const { loggedInClient, user } = await setup();
+
+				const response = await loggedInClient.post('groups', { expectedRevision: 3, name: 'Informatik' });
+
+				expect(response.status).toBe(HttpStatus.BAD_REQUEST);
+				expect(response.body).toEqual({
+					code: 400,
+					type: 'ROOM_GROUP_LIMIT_REACHED',
+					title: 'Room group limit reached',
+					message: 'The user already has the maximum number of room groups.',
+					details: { maxGroups: MAX_ROOM_GROUPS },
+				});
+				const stored = await findStoredArrangement(user.id);
+				expect(stored.groups).toHaveLength(MAX_ROOM_GROUPS);
+				expect(stored.revision).toBe(3);
+			});
+		});
+
 		describe('when the name is invalid', () => {
 			it.each([
 				['   ', 'REQUIRED'],
+				['\u202E\u200B\u2069', 'REQUIRED'],
 				['a'.repeat(101), 'TOO_LONG'],
 				['Mathe\n6a', 'INVALID_CHARACTERS'],
 			])('should return a 400 error for %j with reason %s', async (name, reason) => {
@@ -605,12 +679,37 @@ describe('Room Arrangement Controller (API)', () => {
 					groups: [],
 					confirmGroupDeletion: true,
 					groupingHintDismissed: false,
+					ungroupedCollapsed: false,
+					ungroupedIndex: 0,
 				});
 				const storedRooms = await em.find(RoomEntity, {});
 				expect(storedRooms.map((room) => room.id).sort()).toEqual(rooms.map((room) => room.id).sort());
 				const stored = await findStoredArrangement(user.id);
 				expect(stored.groups).toEqual([]);
 				expect(stored.confirmGroupDeletion).toBe(true);
+			});
+		});
+
+		describe('when the group is positioned before the ungrouped rooms', () => {
+			it('should keep the ungrouped rooms behind the remaining groups before it', async () => {
+				const { loggedInClient, user, groupId } = await setupGroupWithRooms();
+				const second = await createGroup(loggedInClient, 'Deutsch');
+				const ordered = await loggedInClient.patch('group-order', {
+					expectedRevision: second.revision,
+					groupIds: [groupId, second.createdGroupId],
+					ungroupedIndex: 2,
+				});
+				const { revision } = ordered.body as RoomArrangementResponse;
+
+				const response = await loggedInClient.delete(`groups/${groupId}`, { expectedRevision: revision });
+
+				expect(response.status).toBe(HttpStatus.OK);
+				expect(response.body).toEqual(
+					expect.objectContaining({ revision: revision + 1, ungroupedIndex: 1, ungroupedCollapsed: false })
+				);
+				const stored = await findStoredArrangement(user.id);
+				expect(stored.ungroupedIndex).toBe(1);
+				expect(stored.groups?.map((group) => group.id)).toEqual([second.createdGroupId]);
 			});
 		});
 
@@ -730,10 +829,52 @@ describe('Room Arrangement Controller (API)', () => {
 			});
 		});
 
+		describe('when the position of the ungrouped rooms is given', () => {
+			it('should store it with the order and return it on GET', async () => {
+				const { loggedInClient, user, groupIds, revision } = await setupGroups();
+				const newOrder = [groupIds[1], groupIds[0], groupIds[2]];
+
+				const response = await loggedInClient.patch('group-order', {
+					expectedRevision: revision,
+					groupIds: newOrder,
+					ungroupedIndex: 2,
+				});
+
+				expect(response.status).toBe(HttpStatus.OK);
+				expect(response.body).toEqual(expect.objectContaining({ revision: revision + 1, ungroupedIndex: 2 }));
+				const stored = await findStoredArrangement(user.id);
+				expect(stored.ungroupedIndex).toBe(2);
+				expect(stored.groups?.map((group) => group.id)).toEqual(newOrder);
+				const arrangement = await getArrangement(loggedInClient);
+				expect(arrangement.ungroupedIndex).toBe(2);
+				expect(arrangement.groups.map((group) => group.id)).toEqual(newOrder);
+				expect(arrangement.revision).toBe(revision + 1);
+			});
+		});
+
+		describe('when the position of the ungrouped rooms is out of range', () => {
+			it('should return a 400 error and change nothing', async () => {
+				const { loggedInClient, user, groupIds, revision } = await setupGroups();
+
+				const response = await loggedInClient.patch('group-order', {
+					expectedRevision: revision,
+					groupIds,
+					ungroupedIndex: groupIds.length + 1,
+				});
+
+				expect(response.status).toBe(HttpStatus.BAD_REQUEST);
+				expect(response.body).toEqual(
+					expect.objectContaining({ code: 400, type: 'ROOM_ARRANGEMENT_INVALID_GROUP_ORDER' })
+				);
+				const stored = await findStoredArrangement(user.id);
+				expect(stored.revision).toBe(revision);
+				expect(stored.ungroupedIndex).toBe(0);
+			});
+		});
+
 		describe('when the order is not an exact permutation', () => {
 			it.each([
 				['omitted', (ids: string[]) => [ids[0], ids[1]]],
-				['duplicate', (ids: string[]) => [ids[0], ids[1], ids[1]]],
 				['unknown', (ids: string[]) => [ids[0], ids[1], new ObjectId().toHexString()]],
 			])('should return a 400 error for %s ids', async (_description, buildIds) => {
 				const { loggedInClient, groupIds, revision } = await setupGroups();
@@ -757,6 +898,26 @@ describe('Room Arrangement Controller (API)', () => {
 				const response = await loggedInClient.patch('group-order', { expectedRevision: revision, groupIds: ['x'] });
 
 				expect(response.body).toEqual(expect.objectContaining({ type: 'API_VALIDATION_ERROR' }));
+			});
+		});
+
+		describe('when the ids are not unique or exceed the maximum number of groups', () => {
+			it.each([
+				['duplicate ids', (ids: string[]) => [ids[0], ids[1], ids[1]]],
+				['too many ids', () => Array.from({ length: MAX_ROOM_GROUPS + 1 }, () => new ObjectId().toHexString())],
+			])('should return a 400 validation error for %s and change nothing', async (_description, buildIds) => {
+				const { loggedInClient, user, groupIds, revision } = await setupGroups();
+
+				const response = await loggedInClient.patch('group-order', {
+					expectedRevision: revision,
+					groupIds: buildIds(groupIds),
+				});
+
+				expect(response.status).toBe(HttpStatus.BAD_REQUEST);
+				expect(response.body).toEqual(expect.objectContaining({ type: 'API_VALIDATION_ERROR' }));
+				const stored = await findStoredArrangement(user.id);
+				expect(stored.revision).toBe(revision);
+				expect(stored.groups?.map((group) => group.id)).toEqual(groupIds);
 			});
 		});
 	});
@@ -1005,6 +1166,8 @@ describe('Room Arrangement Controller (API)', () => {
 					],
 					confirmGroupDeletion: true,
 					groupingHintDismissed: false,
+					ungroupedCollapsed: false,
+					ungroupedIndex: 0,
 				});
 				const stored = await findStoredArrangement(user.id);
 				expect(stored.revision).toBe(revision + 1);
@@ -1221,6 +1384,29 @@ describe('Room Arrangement Controller (API)', () => {
 				expect(stored.revision).toBe(revision + 1);
 				const arrangement = await getArrangement(loggedInClient);
 				expect(arrangement.groupingHintDismissed).toBe(true);
+				expect(arrangement.revision).toBe(revision + 1);
+			});
+		});
+
+		describe('when the ungrouped rooms are collapsed', () => {
+			it('should store it, increase the revision and return it on GET', async () => {
+				const { loggedInClient, user } = await setupUserWithRooms(1);
+				const { revision } = await getArrangement(loggedInClient);
+
+				const response = await loggedInClient.patch('preferences', {
+					expectedRevision: revision,
+					ungroupedCollapsed: true,
+				});
+
+				expect(response.status).toBe(HttpStatus.OK);
+				expect(response.body).toEqual(
+					expect.objectContaining({ revision: revision + 1, ungroupedCollapsed: true, confirmGroupDeletion: true })
+				);
+				const stored = await findStoredArrangement(user.id);
+				expect(stored.ungroupedCollapsed).toBe(true);
+				expect(stored.revision).toBe(revision + 1);
+				const arrangement = await getArrangement(loggedInClient);
+				expect(arrangement.ungroupedCollapsed).toBe(true);
 				expect(arrangement.revision).toBe(revision + 1);
 			});
 		});
