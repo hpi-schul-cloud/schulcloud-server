@@ -65,6 +65,10 @@ const readTitle = (chunks: Buffer[]): string | undefined => {
 };
 
 describe(BoardImportH5pTitleReader.name, () => {
+	afterEach(() => {
+		jest.restoreAllMocks();
+	});
+
 	describe('title', () => {
 		describe('when the archive comes from a ZIP library', () => {
 			const setup = () => {

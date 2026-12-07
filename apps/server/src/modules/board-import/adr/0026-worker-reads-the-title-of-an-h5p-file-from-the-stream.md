@@ -19,4 +19,4 @@ While the worker sends an H5P file to the file storage, it reads the data that g
 ## Consequences
 
 - An H5P file needs no more requests than another file.
-- When the worker finds no title, the caption is the file name. This is also the case when a new attempt finds the complete file in the element ([0021](0021-checkpoints-for-the-elements-of-a-card.md)).
+- When the source gives no caption and the worker finds no title, the caption is the file name. This is also the case when a new attempt finds the complete file in the element ([0021](0021-checkpoints-for-the-elements-of-a-card.md)).

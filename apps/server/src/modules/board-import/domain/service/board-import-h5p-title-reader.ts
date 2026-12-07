@@ -9,7 +9,7 @@ export const H5P_TITLE_MAX_LENGTH = 255;
 
 const METHOD_STORED = 0;
 const METHOD_DEFLATED = 8;
-const BYTE_ORDER_MARK = /^﻿/;
+const BYTE_ORDER_MARK = /^\uFEFF/;
 const WHITESPACE = /\s+/g;
 
 // Gives the data of a compressed entry as the archive stores it. Thus the data of an entry that is not h5p.json
@@ -85,9 +85,10 @@ export class BoardImportH5pTitleReader {
 			const singleLine = typeof sourceTitle === 'string' ? sourceTitle.replace(WHITESPACE, ' ').trim() : '';
 			// The cut counts code points, so it does not split an emoji. A code point has at most two code units.
 			const start = singleLine.slice(0, H5P_TITLE_MAX_LENGTH * 2);
-			const title = Array.from(start).slice(0, H5P_TITLE_MAX_LENGTH).join('').trimEnd();
+			const shortTitle = Array.from(start).slice(0, H5P_TITLE_MAX_LENGTH).join('').trimEnd();
+			const title = shortTitle === '' ? undefined : shortTitle;
 
-			return title === '' ? undefined : title;
+			return title;
 		} catch {
 			return undefined;
 		}

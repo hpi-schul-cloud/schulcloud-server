@@ -245,7 +245,9 @@ export class BoardImportFileTransferService {
 			data.destroy();
 		}
 
-		return titleReader?.title;
+		const title = titleReader?.title;
+
+		return title;
 	}
 
 	// Gives a stream with the same data. The reader sees each part of the data before the file storage gets it, so
