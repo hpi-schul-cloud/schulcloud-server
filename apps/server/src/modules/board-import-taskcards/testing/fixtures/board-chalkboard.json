@@ -1,0 +1,161 @@
+{
+	"data": {
+		"board": {
+			"id": "1ebe9520-f719-4ed0-8a9a-ca6b1ee4754e",
+			"name": "Test Chalkboard",
+			"description": "Some chalkboard",
+			"type": 2,
+			"lists": [],
+			"cards": [
+				{
+					"id": "090c6a17-d826-49d8-b297-a8ad2b1a7613",
+					"title": "Central card",
+					"description": "This is a red card",
+					"link": "",
+					"videoConference": "None",
+					"color": "#981b1b",
+					"enableContract": false,
+					"attachments": [],
+					"kanbanPosition": null,
+					"worldMapPosition": null,
+					"timeLinePosition": null,
+					"storyPosition": null,
+					"chalkBoardPosition": {
+						"top": 502,
+						"left": 1352,
+						"width": 250,
+						"height": 72,
+						"connections": []
+					}
+				},
+				{
+					"id": "136de6c0-bcf7-4c31-96be-9c67eb66db76",
+					"title": "Card on the top left",
+					"description": "Contains the Katalog",
+					"link": "",
+					"videoConference": "None",
+					"color": "#ffffff",
+					"enableContract": false,
+					"attachments": [
+						{
+							"id": "804febe0-00d4-42b5-909d-5407bf3d1b75",
+							"filename": "FWU_Katalog_kurz.pdf",
+							"length": "1684478",
+							"mimetype": "application/pdf",
+							"downloadLink": "https://taskcards.s3.hidrive.strato.com/attachments/df31ea10-26e5-4900-91b2-7dab70ef2f7b"
+						}
+					],
+					"kanbanPosition": null,
+					"worldMapPosition": null,
+					"timeLinePosition": null,
+					"storyPosition": null,
+					"chalkBoardPosition": {
+						"top": 0,
+						"left": 23,
+						"width": 250,
+						"height": 223,
+						"connections": [
+							{
+								"id": "4cc271ba-1d04-4809-bfd8-06c4598fdf90",
+								"fromId": "136de6c0-bcf7-4c31-96be-9c67eb66db76",
+								"toId": "090c6a17-d826-49d8-b297-a8ad2b1a7613",
+								"label": ""
+							}
+						]
+					}
+				},
+				{
+					"id": "7af31d54-865c-457a-a2a6-2c96168a9f89",
+					"title": "",
+					"description": "Untitled, but in the bottom right",
+					"link": "",
+					"videoConference": "None",
+					"color": "#ffffff",
+					"enableContract": false,
+					"attachments": [],
+					"kanbanPosition": null,
+					"worldMapPosition": null,
+					"timeLinePosition": null,
+					"storyPosition": null,
+					"chalkBoardPosition": {
+						"top": 965,
+						"left": 1902,
+						"width": 250,
+						"height": 72,
+						"connections": []
+					}
+				},
+				{
+					"id": "8ff9e25a-5c12-4a70-8a5c-4c6799c1316e",
+					"title": "Right",
+					"description": "<blockquote>I never said that! – Confuzius</blockquote>",
+					"link": "https://en.wikipedia.org/wiki/Confucius",
+					"videoConference": "None",
+					"color": "#3c3cdd",
+					"enableContract": false,
+					"attachments": [],
+					"kanbanPosition": null,
+					"worldMapPosition": null,
+					"timeLinePosition": null,
+					"storyPosition": null,
+					"chalkBoardPosition": {
+						"top": 279,
+						"left": 2542,
+						"width": 250,
+						"height": 51,
+						"connections": []
+					}
+				},
+				{
+					"id": "db1ae889-8de4-433d-8770-e74af1e52c6c",
+					"title": "Top center",
+					"description": "",
+					"link": "",
+					"videoConference": "None",
+					"color": "#ffffff",
+					"enableContract": false,
+					"attachments": [],
+					"kanbanPosition": null,
+					"worldMapPosition": null,
+					"timeLinePosition": null,
+					"storyPosition": null,
+					"chalkBoardPosition": {
+						"top": 9,
+						"left": 1262,
+						"width": 618,
+						"height": 51,
+						"connections": []
+					}
+				},
+				{
+					"id": "fde81c46-e3d3-42b7-b5c7-a506c24850df",
+					"title": "Bottom left",
+					"description": "Both in here: Contact+Videocall",
+					"link": "",
+					"videoConference": "Public",
+					"color": "#ffffff",
+					"enableContract": true,
+					"attachments": [],
+					"kanbanPosition": null,
+					"worldMapPosition": null,
+					"timeLinePosition": null,
+					"storyPosition": null,
+					"chalkBoardPosition": {
+						"top": 841,
+						"left": 772,
+						"width": 250,
+						"height": 51,
+						"connections": [
+							{
+								"id": "b3ae1186-374c-4d80-91d8-761efa01cc0c",
+								"fromId": "fde81c46-e3d3-42b7-b5c7-a506c24850df",
+								"toId": "090c6a17-d826-49d8-b297-a8ad2b1a7613",
+								"label": "Some connection label in pink"
+							}
+						]
+					}
+				}
+			]
+		}
+	}
+}

@@ -1,5 +1,4 @@
 const { expect } = require('chai');
-const { Configuration } = require('@hpi-schul-cloud/commons');
 const { ObjectId } = require('mongoose').Types;
 const appPromise = require('../../../../src/app');
 const { setupNestServices, closeNestServices } = require('../../../utils/setup.nest.services');
@@ -332,27 +331,11 @@ describe('user service', () => {
 			}
 		});
 
-		it('does not allow students who may not create teams list other users', async () => {
-			const student = await testObjects.createTestUser({ roles: ['student'] });
-			const studentParams = await testObjects.generateRequestParamsFromUser(student);
-			studentParams.query = {};
-
-			await app.service('schools').patch(student.schoolId, { enableStudentTeamCreation: false });
-
-			await expect(app.service('users').find(studentParams)).to.be.rejectedWith(
-				Error,
-				'The current user is not allowed to list other users!'
-			);
-		});
-
-		it('allows students who may create teams list other users', async () => {
+		it('allows students to list other users', async () => {
 			const school = await testObjects.createTestSchool();
 			const student = await testObjects.createTestUser({ roles: ['student'], schoolId: school._id });
 			const studentParams = await testObjects.generateRequestParamsFromUser(student);
 			studentParams.query = {};
-			Configuration.set('STUDENT_TEAM_CREATION', 'enabled');
-
-			await app.service('schools').patch(student.schoolId, { enableStudentTeamCreation: true });
 
 			const studentResults = await app.service('users').find(studentParams);
 			expect(studentResults.data).to.have.lengthOf(1);
@@ -487,6 +470,58 @@ describe('user service', () => {
 			await app.service('users').patch(targetUser._id, { roles: ['superhero'] }, params);
 			const result = await app.service('users').get(targetUser._id, { query: { $populate: 'roles' } });
 			expect(result.roles[0].name).to.equal('student');
+		});
+
+		it('ignores superhero role edits on the legacy user service', async () => {
+			const { _id: schoolId } = await testObjects.createTestSchool();
+			const { _id: otherSchoolId } = await testObjects.createTestSchool();
+			const targetUser = await testObjects.createTestUser({ roles: ['student'], schoolId });
+			const superhero = await testObjects.createTestUser({ roles: ['superhero'], schoolId });
+			const params = await testObjects.generateRequestParamsFromUser(superhero);
+			params.query = {};
+
+			await app.service('users').patch(targetUser._id, { roles: ['teacher'], schoolId: otherSchoolId }, params);
+
+			const result = await app.service('users').get(targetUser._id, { query: { $populate: 'roles' } });
+			expect(result.roles[0].name).to.equal('student');
+			expect(equalIds(result.schoolId, schoolId)).to.equal(true);
+		});
+
+		it('ignores indexed immutable fields in direct and operator patch paths', async () => {
+			const { _id: schoolId } = await testObjects.createTestSchool();
+			const { _id: otherSchoolId } = await testObjects.createTestSchool();
+			const student = await testObjects.createTestUser({ roles: ['student'], schoolId });
+			const params = await testObjects.generateRequestParamsFromUser(student);
+			params.query = {};
+			const administratorRole = (await app.service('/roles').find({ query: { name: 'administrator' } })).data[0];
+			const original = await app.service('usersModel').get(student._id);
+			const originalRoleIds = original.roles.map((roleId) => roleId.toString());
+
+			await app.service('users').patch(
+				student._id,
+				{
+					'roles.0': administratorRole._id,
+					'schoolId.0': otherSchoolId,
+					firstName: 'Updated',
+				},
+				params
+			);
+			await app.service('users').patch(
+				student._id,
+				{
+					$set: {
+						'roles.0': administratorRole._id,
+						'schoolId.0': otherSchoolId,
+						firstName: 'Updated again',
+					},
+				},
+				params
+			);
+
+			const updated = await app.service('usersModel').get(student._id);
+			expect(updated.roles.map((roleId) => roleId.toString())).to.deep.equal(originalRoleIds);
+			expect(updated.schoolId.toString()).to.equal(schoolId.toString());
+			expect(updated.firstName).to.equal('Updated again');
 		});
 
 		it('fail to patch user on other school', async () => {

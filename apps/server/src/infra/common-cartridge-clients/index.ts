@@ -13,11 +13,20 @@ export {
 	CoursesClientAdapter,
 	FilesStorageClientAdapter,
 	LessonClientAdapter,
+	MetaTagsClientAdapter,
 } from './adapter';
-export { FileRecordParentType, FileRecordResponse, FileRecordScanStatus, StorageLocation } from './fs-generated/models';
+export {
+	FileRecordParentType,
+	FileRecordResponse,
+	FileRecordScanStatus,
+	FileUrlParams,
+	PreviewStatus,
+	StorageLocation,
+} from './fs-generated/models';
 export {
 	BoardColumnBoardResponse,
 	BoardElementResponseType,
+	BoardFeature,
 	BoardLayout,
 	BoardLessonResponse,
 	BoardResponse,
@@ -49,9 +58,12 @@ export {
 	LinkElementContent,
 	LinkElementContentBody,
 	LinkElementResponse,
+	MetaDataEntityType,
+	MetaTagExtractorResponse,
 	RichTextElementContent,
 	RichTextElementContentBody,
 	RichTextElementResponse,
 	SingleColumnBoardResponse,
 	TimestampsResponse,
+	VideoConferenceElementContentBody,
 } from './generated';
