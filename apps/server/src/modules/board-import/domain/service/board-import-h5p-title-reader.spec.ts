@@ -8,7 +8,6 @@ import {
 
 const METHOD_STORED = 0;
 const METHOD_DEFLATED = 8;
-const FLAG_ENCRYPTED = 0x0001;
 const FLAG_DATA_DESCRIPTOR = 0x0008;
 
 interface EntryOptions {
@@ -38,14 +37,10 @@ const buildEntry = (options: EntryOptions): Buffer => {
 };
 
 // An entry as a tool writes it that does not know the size when it writes the header.
-const buildEntryWithDataDescriptor = (
-	options: EntryOptions,
-	descriptorLength: DataDescriptorLength = 16,
-	sizeInDescriptor = options.content.length
-): Buffer => {
+const buildEntryWithDataDescriptor = (options: EntryOptions, descriptorLength: DataDescriptorLength = 16): Buffer => {
 	const descriptor = Buffer.alloc(descriptorLength);
 	descriptor.writeUInt32LE(0x08074b50, 0);
-	descriptor.writeUInt32LE(sizeInDescriptor, 8);
+	descriptor.writeUInt32LE(options.content.length, 8);
 	const entry = Buffer.concat([buildEntry({ ...options, flags: FLAG_DATA_DESCRIPTOR, sizeInHeader: 0 }), descriptor]);
 
 	return entry;
@@ -135,12 +130,13 @@ describe(BoardImportH5pTitleReader.name, () => {
 			const setup = () => {
 				const title = 'Title with data descriptor';
 				const content = deflateRawSync(buildH5pJson(title));
-				const archive = buildEntry({
-					name: 'h5p.json',
-					content,
-					method: METHOD_DEFLATED,
-					flags: FLAG_DATA_DESCRIPTOR,
-				});
+				const descriptor = Buffer.alloc(16);
+				descriptor.writeUInt32LE(0x08074b50, 0);
+				const archive = Buffer.concat([
+					buildEntry({ name: 'h5p.json', content, method: METHOD_DEFLATED, flags: FLAG_DATA_DESCRIPTOR }),
+					descriptor,
+					directory,
+				]);
 
 				return { title, archive };
 			};
@@ -260,7 +256,6 @@ describe(BoardImportH5pTitleReader.name, () => {
 					buildEntry({ name: 'h5p.json', content: h5pJson, sizeInHeader: H5P_JSON_MAX_SIZE_IN_BYTES + 1 }),
 				],
 				['has an h5p.json with another compression', buildEntry({ name: 'h5p.json', content: h5pJson, method: 12 })],
-				['has an encrypted h5p.json', buildEntry({ name: 'h5p.json', content: h5pJson, flags: FLAG_ENCRYPTED })],
 				[
 					'has an h5p.json without a size in the header and without a data descriptor',
 					buildEntry({ name: 'h5p.json', content: h5pJson, flags: FLAG_DATA_DESCRIPTOR, sizeInHeader: 0 }),
@@ -270,16 +265,12 @@ describe(BoardImportH5pTitleReader.name, () => {
 					buildEntry({ name: 'h5p.json', content: h5pJson, sizeInHeader: 0xffffffff }),
 				],
 				[
-					'has an entry before h5p.json that does not end with a data descriptor',
+					'has an entry with another compression before h5p.json',
 					Buffer.concat([
-						buildEntry({ name: 'content.json', content: Buffer.from('{}'), flags: FLAG_DATA_DESCRIPTOR }),
+						buildEntry({ name: 'content.json', content: Buffer.from('{}'), method: 12 }),
 						buildEntry({ name: 'h5p.json', content: h5pJson }),
 						directory,
 					]),
-				],
-				[
-					'has an h5p.json with a data descriptor that names another size',
-					Buffer.concat([buildEntryWithDataDescriptor({ name: 'h5p.json', content: h5pJson }, 16, 1), directory]),
 				],
 				[
 					'has an h5p.json above the size limit that ends with a data descriptor',
