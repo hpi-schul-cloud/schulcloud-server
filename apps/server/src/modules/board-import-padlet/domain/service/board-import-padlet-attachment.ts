@@ -46,11 +46,11 @@ const mapFile = (post: JsonObject, link: JsonObject, url: URL): IntermediateElem
 	return file;
 };
 
-// Padlet names the type of the content at the address of an attachment. Content that is not a page is a file, also
-// when it is not an upload. An address without this type is a link, and so is a file that the import cannot load.
+// Padlet names the type of the content at the address of an attachment. Content that is not a page and that is on a
+// file host of Padlet is a file of the source. Each other address is a link that the user added to the post.
 export const mapPadletAttachment = (
 	post: JsonObject,
-	isFileLink: (url: string) => boolean
+	isFileOfSource: (url: string) => boolean
 ): IntermediateElement | undefined => {
 	const address = toText(post.attachment).trim();
 	if (address === '') {
@@ -69,7 +69,12 @@ export const mapPadletAttachment = (
 
 	const link = toObject(post.attachment_link);
 	const contentType = toText(link.content_type);
-	if (url !== undefined && contentType !== '' && !PAGE_CONTENT_TYPE_PATTERN.test(contentType) && isFileLink(url.href)) {
+	if (
+		url !== undefined &&
+		contentType !== '' &&
+		!PAGE_CONTENT_TYPE_PATTERN.test(contentType) &&
+		isFileOfSource(url.href)
+	) {
 		const file = mapFile(post, link, url);
 
 		return file;

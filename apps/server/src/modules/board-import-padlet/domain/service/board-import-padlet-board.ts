@@ -50,13 +50,13 @@ const hasCustomFields = (post: JsonObject): boolean => {
 };
 
 // A post has at most one attachment. Padlet shows it after the text.
-const mapElements = (post: JsonObject, isFileLink: (url: string) => boolean): IntermediateElement[] => {
+const mapElements = (post: JsonObject, isFileOfSource: (url: string) => boolean): IntermediateElement[] => {
 	const body = toText(post.body);
 	const elements: IntermediateElement[] = [];
 	if (body.trim() !== '') {
 		elements.push({ type: IntermediateElementType.TEXT, html: body });
 	}
-	const attachment = mapPadletAttachment(post, isFileLink);
+	const attachment = mapPadletAttachment(post, isFileOfSource);
 	if (attachment !== undefined) {
 		elements.push(attachment);
 	}
@@ -68,14 +68,14 @@ const mapElements = (post: JsonObject, isFileLink: (url: string) => boolean): In
 };
 
 // Padlet gives no colour as null. A colour fills the whole post.
-const mapCard = (post: JsonObject, isFileLink: (url: string) => boolean): IntermediateCard => {
+const mapCard = (post: JsonObject, isFileOfSource: (url: string) => boolean): IntermediateCard => {
 	const color = toOptionalText(post.color);
 	const card: IntermediateCard = {
 		title: toText(post.subject),
 		color,
 		colorFilled: color === undefined ? undefined : true,
 		contentHidden: post.is_content_hidden === true ? true : undefined,
-		elements: mapElements(post, isFileLink),
+		elements: mapElements(post, isFileOfSource),
 	};
 
 	return card;
@@ -99,7 +99,7 @@ const mapSections = (
 	wall: JsonObject,
 	sections: JsonObject[],
 	posts: JsonObject[],
-	isFileLink: (url: string) => boolean
+	isFileOfSource: (url: string) => boolean
 ): IntermediateSection[] => {
 	const sectionsById = new Map<string, IntermediateSection>();
 	const mappedSections = sections
@@ -122,7 +122,7 @@ const mapSections = (
 	const defaultSection = sectionsById.get(toId(toArrangement(wall).default_section_id) ?? '') ?? mappedSections[0];
 	for (const post of posts) {
 		const section = sectionsById.get(toId(post.wall_section_id) ?? '') ?? defaultSection;
-		section.cards.push(mapCard(post, isFileLink));
+		section.cards.push(mapCard(post, isFileOfSource));
 	}
 
 	return mappedSections;
@@ -140,15 +140,15 @@ const mapBackground = (wall: JsonObject): IntermediateBackground | undefined => 
 export const mapPadletBoard = (
 	data: PadletBoardData,
 	source: BoardImportSource,
-	isFileLink: (url: string) => boolean
+	isFileOfSource: (url: string) => boolean
 ): IntermediateBoard => {
 	const { wall, sections } = data;
 
 	const posts = sortPosts(data.posts);
 	const mappedSections: IntermediateSection[] =
 		hasPadletSections(wall) && sections.length > 0
-			? mapSections(wall, sections, posts, isFileLink)
-			: [{ title: '', cards: posts.map((post) => mapCard(post, isFileLink)) }];
+			? mapSections(wall, sections, posts, isFileOfSource)
+			: [{ title: '', cards: posts.map((post) => mapCard(post, isFileOfSource)) }];
 	const intermediateBoard: IntermediateBoard = {
 		version: 1,
 		source: { ...source },

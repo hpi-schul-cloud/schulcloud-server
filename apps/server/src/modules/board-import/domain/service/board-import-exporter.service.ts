@@ -362,7 +362,7 @@ export class BoardImportExporterService {
 		const linkElementId = linkFromBefore ?? (await this.createLinkBefore(cardId, fileElementId, session));
 
 		// No preview: its request would go to a source that can be slow, for each file that is not transferred.
-		const content = { url, title: file.name, description: '', imageUrl: '', originalImageUrl: '' };
+		const content = { url, title: file.caption ?? file.name, description: '', imageUrl: '', originalImageUrl: '' };
 		const data: LinkElementContentBody = { type: ContentElementType.LINK, content };
 		await session.call((token) => this.cardClient.updateCardElement(token, linkElementId, { data }));
 

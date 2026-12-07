@@ -936,6 +936,46 @@ describe(BoardImportExporterService.name, () => {
 			});
 		});
 
+		describe('when a file with a caption is not transferred', () => {
+			const setup = () => {
+				const { token, session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const file: PlannedFileElement = {
+					type: PlannedElementType.FILE,
+					url: 'https://files.example/1',
+					name: 'large.mp4',
+					caption: 'A video',
+				};
+				const planWithFile = boardPlanFactory.build({
+					columns: [{ title: 'Column', cards: [{ title: 'Card', elements: [file] }] }],
+				});
+				const card = buildCard(undefined, [newId()]);
+				const linkElementId = newId();
+				const content = { url: file.url, title: file.caption, description: '', imageUrl: '', originalImageUrl: '' };
+
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
+				columnClient.createCard.mockResolvedValueOnce(card);
+				fileTransferService.transfer.mockResolvedValueOnce(BoardImportFileTransferFailure.TOO_LARGE);
+				cardClient.getAllBoardCardsByIds.mockResolvedValueOnce({ data: [card] });
+				cardClient.createCardElement.mockResolvedValueOnce(
+					createMock<CardControllerCreateElement201Response>({ id: linkElementId })
+				);
+
+				return { token, session, job, planWithFile, linkElementId, content };
+			};
+
+			it('should set the caption as the title of the link', async () => {
+				const { token, session, job, planWithFile, linkElementId, content } = setup();
+
+				await service.export(job, session, planWithFile);
+
+				expect(cardClient.updateCardElement).toHaveBeenCalledWith(token, linkElementId, {
+					data: { type: ContentElementType.LINK, content },
+				});
+			});
+		});
+
 		describe('when the source does not give a file', () => {
 			const setup = () => {
 				const { token, session } = setupSession();

@@ -57,9 +57,9 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 		const sections = hasPadletSections(wall)
 			? await this.readSections(wall, preloadLinks.postsUrl, page.url, signal)
 			: [];
-		// The file transfer loads a file only from these hosts.
-		const isFileLink = (url: string): boolean => this.boardImportSourceService.isFileLinkOfSource(url, this.type);
-		const intermediateBoard = mapPadletBoard({ wall, sections, posts }, job.source, isFileLink);
+		// The files of a Padlet are on its file hosts. An address on another host is a link that the user added.
+		const isFileOfSource = (url: string): boolean => this.boardImportSourceService.isFileLinkOfSource(url, this.type);
+		const intermediateBoard = mapPadletBoard({ wall, sections, posts }, job.source, isFileOfSource);
 
 		return intermediateBoard;
 	}

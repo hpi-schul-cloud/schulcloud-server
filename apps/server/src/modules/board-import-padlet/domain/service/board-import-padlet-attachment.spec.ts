@@ -4,8 +4,8 @@ import { mapPadletAttachment } from './board-import-padlet-attachment';
 import { isJsonObject, type JsonObject, toJsonObjects } from './padlet-json';
 
 describe('mapPadletAttachment', () => {
-	const isFileLink = (): boolean => true;
-	const isNoFileLink = (): boolean => false;
+	const isFileOfSource = (): boolean => true;
+	const isNoFileOfSource = (): boolean => false;
 	const readPost = (board: string, subject: string): JsonObject => {
 		const value: unknown = JSON.parse(readPadletFixture(`posts-${board}.json`));
 		const posts = isJsonObject(value) ? toJsonObjects(value.data) : [];
@@ -27,7 +27,7 @@ describe('mapPadletAttachment', () => {
 		it('should map no element', () => {
 			const { post } = setup();
 
-			const result = mapPadletAttachment(post, isFileLink);
+			const result = mapPadletAttachment(post, isFileOfSource);
 
 			expect(result).toBeUndefined();
 		});
@@ -50,7 +50,7 @@ describe('mapPadletAttachment', () => {
 		it('should map a file with the title of Padlet and the extension as the name', () => {
 			const { post, expectedElement } = setup();
 
-			const result = mapPadletAttachment(post, isFileLink);
+			const result = mapPadletAttachment(post, isFileOfSource);
 
 			expect(result).toEqual(expectedElement);
 		});
@@ -74,7 +74,7 @@ describe('mapPadletAttachment', () => {
 		it('should map a file with the alternative text', () => {
 			const { post, expectedElement } = setup();
 
-			const result = mapPadletAttachment(post, isFileLink);
+			const result = mapPadletAttachment(post, isFileOfSource);
 
 			expect(result).toEqual(expectedElement);
 		});
@@ -98,7 +98,7 @@ describe('mapPadletAttachment', () => {
 		it('should map a file and add no second extension to the name', () => {
 			const { post, expectedElement } = setup();
 
-			const result = mapPadletAttachment(post, isFileLink);
+			const result = mapPadletAttachment(post, isFileOfSource);
 
 			expect(result).toEqual(expectedElement);
 		});
@@ -115,7 +115,7 @@ describe('mapPadletAttachment', () => {
 		it('should map a link', () => {
 			const { post, expectedElement } = setup();
 
-			const result = mapPadletAttachment(post, isFileLink);
+			const result = mapPadletAttachment(post, isFileOfSource);
 
 			expect(result).toEqual(expectedElement);
 		});
@@ -132,7 +132,7 @@ describe('mapPadletAttachment', () => {
 		it('should map a location with the place that the address of the map image names', () => {
 			const { post, expectedElement } = setup();
 
-			const result = mapPadletAttachment(post, isFileLink);
+			const result = mapPadletAttachment(post, isFileOfSource);
 
 			expect(result).toEqual(expectedElement);
 		});
@@ -149,7 +149,7 @@ describe('mapPadletAttachment', () => {
 		it('should map a location without a name', () => {
 			const { post, expectedElement } = setup();
 
-			const result = mapPadletAttachment(post, isFileLink);
+			const result = mapPadletAttachment(post, isFileOfSource);
 
 			expect(result).toEqual(expectedElement);
 		});
@@ -167,7 +167,7 @@ describe('mapPadletAttachment', () => {
 		it('should map a link', () => {
 			const { post, expectedElement } = setup();
 
-			const result = mapPadletAttachment(post, isFileLink);
+			const result = mapPadletAttachment(post, isFileOfSource);
 
 			expect(result).toEqual(expectedElement);
 		});
@@ -192,13 +192,13 @@ describe('mapPadletAttachment', () => {
 		it('should map a file with the caption and the name of the address', () => {
 			const { post, expectedElement } = setup();
 
-			const result = mapPadletAttachment(post, isFileLink);
+			const result = mapPadletAttachment(post, isFileOfSource);
 
 			expect(result).toEqual(expectedElement);
 		});
 	});
 
-	describe('when the import cannot load the file from the source', () => {
+	describe('when the content is not on a file host of Padlet', () => {
 		const setup = () => {
 			const post = { attachment: pdfUrl, attachment_link: pdfLink };
 			const expectedElement = { type: IntermediateElementType.LINK, url: pdfUrl };
@@ -209,7 +209,7 @@ describe('mapPadletAttachment', () => {
 		it('should map a link', () => {
 			const { post, expectedElement } = setup();
 
-			const result = mapPadletAttachment(post, isNoFileLink);
+			const result = mapPadletAttachment(post, isNoFileOfSource);
 
 			expect(result).toEqual(expectedElement);
 		});
@@ -226,7 +226,7 @@ describe('mapPadletAttachment', () => {
 		it('should replace the separator in the name', () => {
 			const { post, expectedName } = setup();
 
-			const result = mapPadletAttachment(post, isFileLink);
+			const result = mapPadletAttachment(post, isFileOfSource);
 
 			expect(result).toEqual(expect.objectContaining({ name: expectedName }));
 		});
@@ -243,7 +243,7 @@ describe('mapPadletAttachment', () => {
 		it('should use a fallback name and map no size that is not a number', () => {
 			const { post, expectedName } = setup();
 
-			const result = mapPadletAttachment(post, isFileLink);
+			const result = mapPadletAttachment(post, isFileOfSource);
 
 			expect(result).toEqual(expect.objectContaining({ name: expectedName, sizeInBytes: undefined }));
 		});
@@ -260,7 +260,7 @@ describe('mapPadletAttachment', () => {
 		it('should use the name as the address has it', () => {
 			const { post, expectedName } = setup();
 
-			const result = mapPadletAttachment(post, isFileLink);
+			const result = mapPadletAttachment(post, isFileOfSource);
 
 			expect(result).toEqual(expect.objectContaining({ name: expectedName }));
 		});
@@ -277,7 +277,7 @@ describe('mapPadletAttachment', () => {
 		it('should map a link with the value of the source', () => {
 			const { post, expectedElement } = setup();
 
-			const result = mapPadletAttachment(post, isFileLink);
+			const result = mapPadletAttachment(post, isFileOfSource);
 
 			expect(result).toEqual(expectedElement);
 		});
