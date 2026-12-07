@@ -4,6 +4,7 @@ import { type EntityId } from '@shared/domain/types';
 import { BoardImportJobProducer } from '../../amqp';
 import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../../board-import.config';
 import { BoardImportJob } from '../do';
+import { BoardImportJobMetricsService } from '../../metrics';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import { BoardImportJobStatus, type BoardImportSource, type BoardImportTarget } from '../type';
 
@@ -14,7 +15,8 @@ export class BoardImportJobService {
 	constructor(
 		@Inject(BOARD_IMPORT_JOB_REPO) private readonly boardImportJobRepo: BoardImportJobRepo,
 		@Inject(BOARD_IMPORT_CONFIG_TOKEN) private readonly config: BoardImportConfig,
-		private readonly boardImportJobProducer: BoardImportJobProducer
+		private readonly boardImportJobProducer: BoardImportJobProducer,
+		private readonly boardImportJobMetricsService: BoardImportJobMetricsService
 	) {}
 
 	public async create(userId: EntityId, source: BoardImportSource, target: BoardImportTarget): Promise<BoardImportJob> {
@@ -31,12 +33,16 @@ export class BoardImportJobService {
 		});
 
 		const savedJob = await this.boardImportJobRepo.save(job);
+		this.boardImportJobMetricsService.countCreatedJob(savedJob);
 
 		try {
 			await this.boardImportJobProducer.publishJob({ jobId: savedJob.id }, savedJob.expiresAt);
 		} catch (error) {
 			// The broker can still enqueue a message after a publish error. The job fails only if no worker took it.
 			const isFailed = await this.boardImportJobRepo.failIfWaiting(savedJob.id);
+			if (isFailed) {
+				this.boardImportJobMetricsService.countNotPublishedJob(savedJob);
+			}
 			const startedJob = isFailed ? null : await this.boardImportJobRepo.findById(savedJob.id);
 
 			if (!startedJob) {

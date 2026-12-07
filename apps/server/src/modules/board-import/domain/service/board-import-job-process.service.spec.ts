@@ -2,6 +2,7 @@ import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { Logger } from '@infra/logger';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../../board-import.config';
+import { BoardImportJobMetricsService } from '../../metrics';
 import { boardImportJobFactory } from '../../testing';
 import { BoardImportJobRejectedError, BoardImportJobUnreadableError } from '../error';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
@@ -15,6 +16,7 @@ describe(BoardImportJobProcessService.name, () => {
 	let repo: DeepMocked<BoardImportJobRepo>;
 	let runner: DeepMocked<BoardImportRunnerService>;
 	let logger: DeepMocked<Logger>;
+	let metrics: DeepMocked<BoardImportJobMetricsService>;
 	let config: BoardImportConfig;
 
 	beforeAll(async () => {
@@ -24,6 +26,10 @@ describe(BoardImportJobProcessService.name, () => {
 				{
 					provide: BOARD_IMPORT_JOB_REPO,
 					useValue: createMock<BoardImportJobRepo>(),
+				},
+				{
+					provide: BoardImportJobMetricsService,
+					useValue: createMock<BoardImportJobMetricsService>(),
 				},
 				{
 					provide: BOARD_IMPORT_CONFIG_TOKEN,
@@ -44,6 +50,7 @@ describe(BoardImportJobProcessService.name, () => {
 		repo = module.get(BOARD_IMPORT_JOB_REPO);
 		runner = module.get(BoardImportRunnerService);
 		logger = module.get(Logger);
+		metrics = module.get(BoardImportJobMetricsService);
 		config = module.get(BOARD_IMPORT_CONFIG_TOKEN);
 	});
 
@@ -115,6 +122,14 @@ describe(BoardImportJobProcessService.name, () => {
 				const logData = { jobId: job.id, attempts: startedJob.attempts };
 				expect(logger.info).toHaveBeenNthCalledWith(1, 'Board import job started', logData);
 				expect(logger.info).toHaveBeenNthCalledWith(2, 'Board import job finished', logData);
+			});
+
+			it('should count the finished job', async () => {
+				const { job, startedJob } = setup();
+
+				await service.process(job.id);
+
+				expect(metrics.countFinishedJob).toHaveBeenCalledWith(startedJob);
 			});
 		});
 
@@ -201,6 +216,14 @@ describe(BoardImportJobProcessService.name, () => {
 				expect(repo.failAttempt).toHaveBeenCalledWith(job.id, job.attempts, logEntry[1].reason);
 				expect(runner.run).not.toHaveBeenCalled();
 				expect(logger.warning).toHaveBeenCalledWith(...logEntry);
+			});
+
+			it('should count the failed job with the reason', async () => {
+				const { job, logEntry } = setup();
+
+				await service.process(job.id);
+
+				expect(metrics.countFailedJob).toHaveBeenCalledWith(logEntry[1].reason, job);
 			});
 		});
 
@@ -366,7 +389,7 @@ describe(BoardImportJobProcessService.name, () => {
 				repo.startAttempt.mockResolvedValueOnce(startedJob);
 				runner.run.mockRejectedValueOnce(error);
 
-				return { job, error };
+				return { job, startedJob, error };
 			};
 
 			it('should pass the error and store no end status', async () => {
@@ -376,6 +399,15 @@ describe(BoardImportJobProcessService.name, () => {
 
 				expect(repo.finishAttempt).not.toHaveBeenCalled();
 				expect(repo.failAttempt).not.toHaveBeenCalled();
+			});
+
+			it('should count the attempt as retried and count no end status', async () => {
+				const { job, startedJob, error } = setup();
+
+				await expect(service.process(job.id)).rejects.toThrow(error);
+
+				expect(metrics.countRetriedAttempt).toHaveBeenCalledWith(startedJob);
+				expect(metrics.countFailedJob).not.toHaveBeenCalled();
 			});
 
 			it('should abort the signal', async () => {
@@ -417,6 +449,14 @@ describe(BoardImportJobProcessService.name, () => {
 
 				expect(logger.warning).toHaveBeenCalledWith(...logEntry);
 				expect(logger.info).not.toHaveBeenCalledWith('Board import job finished', expect.anything());
+			});
+
+			it('should not count the job as finished', async () => {
+				const { job } = setup();
+
+				await service.process(job.id);
+
+				expect(metrics.countFinishedJob).not.toHaveBeenCalled();
 			});
 		});
 
@@ -472,6 +512,14 @@ describe(BoardImportJobProcessService.name, () => {
 				expect(repo.startAttempt).not.toHaveBeenCalled();
 				expect(runner.run).not.toHaveBeenCalled();
 				expect(logger.warning).toHaveBeenCalledWith(...logEntry);
+			});
+
+			it('should count the job as not readable', async () => {
+				const { id } = setup();
+
+				await service.process(id);
+
+				expect(metrics.countUnreadableJob).toHaveBeenCalledTimes(1);
 			});
 		});
 

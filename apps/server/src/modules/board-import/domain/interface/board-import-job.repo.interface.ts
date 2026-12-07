@@ -1,6 +1,13 @@
 import { type EntityId } from '@shared/domain/types';
 import { type BoardImportJob } from '../do';
-import { type BoardImportJobLogReason, type BoardImportNote, type BoardImportOpenCard, type BoardPlan } from '../type';
+import {
+	type BoardImportJobCount,
+	type BoardImportJobLogReason,
+	type BoardImportJobStatus,
+	type BoardImportNote,
+	type BoardImportOpenCard,
+	type BoardPlan,
+} from '../type';
 
 export interface BoardImportJobRepo {
 	save(job: BoardImportJob): Promise<BoardImportJob>;
@@ -25,6 +32,10 @@ export interface BoardImportJobRepo {
 	// Sets the job to failed only if it has no end status. Does not read the other fields of the job.
 	// Returns false when the job has an end status.
 	failIfOpen(id: EntityId): Promise<boolean>;
+
+	// Counts the jobs with one of the statuses for each source and status. With startedBefore, it counts only the jobs
+	// with a first start before that time.
+	countJobs(statuses: BoardImportJobStatus[], startedBefore?: Date): Promise<BoardImportJobCount[]>;
 
 	// The writes below belong to one attempt. They apply only if the job is running in the given attempt, so that a
 	// worker with an older attempt cannot change the board data of a later attempt. If not, they throw

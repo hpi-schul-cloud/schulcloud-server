@@ -24,6 +24,7 @@ import { BoardImportExporterService } from './domain/service/board-import-export
 import { BoardImportPlannerService } from './domain/service/board-import-planner.service';
 import { BoardImportRunnerService } from './domain/service/board-import-runner.service';
 import { BoardImportTokenService } from './domain/service/board-import-token.service';
+import { BoardImportJobMetricsService } from './metrics';
 import { BoardImportJobMikroOrmRepo } from './repo/mikro-orm';
 
 @Module({
@@ -44,6 +45,7 @@ import { BoardImportJobMikroOrmRepo } from './repo/mikro-orm';
 			useClass: BoardImportJobMikroOrmRepo,
 		},
 		BoardImportJobProcessService,
+		BoardImportJobMetricsService,
 		BoardImportRunnerService,
 		BoardImportTokenService,
 		BoardImportPlannerService,

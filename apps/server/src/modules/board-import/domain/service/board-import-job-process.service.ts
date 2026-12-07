@@ -2,6 +2,7 @@ import { Logger } from '@infra/logger';
 import { Inject, Injectable } from '@nestjs/common';
 import { type EntityId } from '@shared/domain/types';
 import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../../board-import.config';
+import { BoardImportJobMetricsService } from '../../metrics';
 import { type BoardImportJob } from '../do';
 import { BoardImportJobRejectedError, BoardImportJobUnreadableError } from '../error';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
@@ -16,6 +17,7 @@ export class BoardImportJobProcessService {
 		@Inject(BOARD_IMPORT_JOB_REPO) private readonly boardImportJobRepo: BoardImportJobRepo,
 		@Inject(BOARD_IMPORT_CONFIG_TOKEN) private readonly config: BoardImportConfig,
 		private readonly boardImportRunnerService: BoardImportRunnerService,
+		private readonly boardImportJobMetricsService: BoardImportJobMetricsService,
 		private readonly logger: Logger
 	) {}
 
@@ -86,6 +88,7 @@ export class BoardImportJobProcessService {
 				return;
 			}
 			if (job.hasAttemptsLeft(this.config.jobMaxAttempts)) {
+				this.boardImportJobMetricsService.countRetriedAttempt(job);
 				throw error;
 			}
 			await this.fail(job, BoardImportJobLogReason.MAX_ATTEMPTS);
@@ -105,6 +108,7 @@ export class BoardImportJobProcessService {
 
 			return;
 		}
+		this.boardImportJobMetricsService.countFinishedJob(job);
 		this.logger.info('Board import job finished', { jobId: job.id, attempts: job.attempts });
 	}
 
@@ -153,6 +157,7 @@ export class BoardImportJobProcessService {
 
 			return;
 		}
+		this.boardImportJobMetricsService.countUnreadableJob();
 		this.logger.warning('Board import job failed', { jobId, reason: BoardImportJobLogReason.JOB_UNREADABLE });
 	}
 
@@ -163,6 +168,7 @@ export class BoardImportJobProcessService {
 
 			return;
 		}
+		this.boardImportJobMetricsService.countFailedJob(reason, job);
 		this.logger.warning('Board import job failed', {
 			jobId: job.id,
 			userId: job.userId,
