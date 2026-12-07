@@ -787,6 +787,65 @@ describe(BoardImportSourceHttpClientService.name, () => {
 			});
 		});
 
+		describe('when the attempt fails on a Retry-After header above the maximum retry delay', () => {
+			const setup = () => {
+				jest.useFakeTimers();
+				const retryAfterInSeconds = 31;
+				config.maxRetries = 3;
+				config.maxRetryDelayInSeconds = 30;
+				const { request } = setupRequest({ url: 'https://retry-after-next-request.source.example/graphql' });
+				mockLinkChecks(true, true);
+				mockResponseWithRetryAfter(429, String(retryAfterInSeconds));
+				mockResponse(200);
+
+				return { request, retryAfterInSeconds };
+			};
+
+			it('should send the next request to the host only after this time', async () => {
+				const { request, retryAfterInSeconds } = setup();
+
+				await service.request(request).catch(() => undefined);
+				const nextResult = service.request(request);
+				await jest.advanceTimersByTimeAsync(retryAfterInSeconds * 1000 - 1);
+				const callsBeforeDelay = axiosInstance.request.mock.calls.length;
+				await jest.advanceTimersByTimeAsync(1);
+				await nextResult;
+
+				expect(callsBeforeDelay).toEqual(1);
+				expect(axiosInstance.request).toHaveBeenCalledTimes(2);
+			});
+		});
+
+		describe('when the signal aborts while the request with a temporary error runs', () => {
+			const setup = () => {
+				jest.useFakeTimers();
+				const abortController = new AbortController();
+				const reason = new Error('job aborted');
+				config.maxRetries = 1;
+				const { request } = setupRequest({
+					url: 'https://abort-during-request.source.example/graphql',
+					signal: abortController.signal,
+				});
+				mockLinkChecks(true);
+				axiosInstance.request.mockImplementationOnce(() => {
+					abortController.abort(reason);
+
+					return Promise.resolve(axiosResponseFactory.build({ status: 503, data: 'error' }));
+				});
+
+				return { request, reason };
+			};
+
+			it('should throw the reason of the abort without a wait', async () => {
+				const { request, reason } = setup();
+
+				const error = await service.request(request).catch((e: unknown) => e);
+
+				expect(error).toBe(reason);
+				expect(axiosInstance.request).toHaveBeenCalledTimes(1);
+			});
+		});
+
 		describe('when the signal aborts during the wait for a retry', () => {
 			const setup = () => {
 				jest.useFakeTimers();

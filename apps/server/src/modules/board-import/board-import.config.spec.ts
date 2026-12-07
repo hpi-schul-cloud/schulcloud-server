@@ -202,6 +202,18 @@ describe(BoardImportSourceRequestConfig.name, () => {
 		});
 	});
 
+	describe('when the interval of a host is above the maximum delay of a timer', () => {
+		it('should be invalid', () => {
+			const { config } = setup();
+			config.minIntervalsByHost = ['www.source.example=3000000000'];
+
+			const errors = validateSync(config);
+
+			expect(errors).toHaveLength(1);
+			expect(errors[0].constraints).toHaveProperty('hasMinIntervalOfHostBelowTimerMax');
+		});
+	});
+
 	describe('when an entry is not a lowercase host name with a number of milliseconds', () => {
 		it.each([
 			'www.source.example',

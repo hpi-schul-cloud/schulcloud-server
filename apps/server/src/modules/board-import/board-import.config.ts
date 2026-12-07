@@ -117,6 +117,24 @@ const MAX_TIMER_DELAY_IN_MILLISECONDS = MAX_TIMER_DELAY_IN_SECONDS * 1000;
 // An entry must equal the host of the URL, which the URL parser gives in lowercase. There are no wildcards.
 const MIN_INTERVAL_OF_HOST_PATTERN = /^([a-z0-9.-]+)=(\d+)$/;
 
+// An entry that does not match the pattern is left to @Matches.
+const HasMinIntervalOfHostBelowTimerMax = (): PropertyDecorator =>
+	ValidateBy(
+		{
+			name: 'hasMinIntervalOfHostBelowTimerMax',
+			validator: {
+				validate: (value: unknown): boolean => {
+					const match = typeof value === 'string' ? MIN_INTERVAL_OF_HOST_PATTERN.exec(value) : null;
+					const isBelowTimerMax = !match || Number(match[2]) <= MAX_TIMER_DELAY_IN_MILLISECONDS;
+
+					return isBelowTimerMax;
+				},
+				defaultMessage: (): string => `each interval in $property must be at most ${MAX_TIMER_DELAY_IN_MILLISECONDS}`,
+			},
+		},
+		{ each: true }
+	);
+
 // The limits for one request to a source. See ADR 0013.
 @Configuration()
 export class BoardImportSourceRequestConfig {
@@ -152,6 +170,7 @@ export class BoardImportSourceRequestConfig {
 	@CommaSeparatedStringToArray()
 	@IsArray()
 	@Matches(MIN_INTERVAL_OF_HOST_PATTERN, { each: true })
+	@HasMinIntervalOfHostBelowTimerMax()
 	public minIntervalsByHost: string[] = [];
 
 	// The number of retries of one request after an answer with a status for a temporary error.

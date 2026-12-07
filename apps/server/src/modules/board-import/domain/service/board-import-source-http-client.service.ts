@@ -57,6 +57,8 @@ interface Hop {
 }
 
 const MILLISECONDS_PER_SECOND = 1000;
+// A timer with a longer delay fires at once.
+const MAX_TIMER_DELAY_IN_MILLISECONDS = 2 ** 31 - 1;
 const CONTENT_TYPE_HEADER = 'content-type';
 const CONTENT_LENGTH_HEADER = 'content-length';
 const RETRY_AFTER_HEADER = 'retry-after';
@@ -253,10 +255,10 @@ export class BoardImportSourceHttpClientService {
 			this.discard(response);
 			const exponentialDelayInMs = Math.min(this.config.retryDelayInMilliseconds * 2 ** retries, maxRetryDelayInMs);
 			const delayInMs = this.getRetryAfterInMs(response) ?? exponentialDelayInMs;
+			this.delayHost(host, Math.min(delayInMs, MAX_TIMER_DELAY_IN_MILLISECONDS));
 			if (retries >= this.config.maxRetries || delayInMs > maxRetryDelayInMs) {
 				throw this.temporaryError();
 			}
-			this.delayHost(host, delayInMs);
 		}
 	}
 
@@ -271,7 +273,8 @@ export class BoardImportSourceHttpClientService {
 		}
 	}
 
-	// A wait before a retry applies to the requests of this worker to the host that do not wait for a time yet.
+	// The wait time after a temporary error applies to the requests of this worker to the host that do not wait for a
+	// time yet, also when the attempt fails.
 	private delayHost(host: string, delayInMs: number): void {
 		const requestTime = Math.max(Date.now() + delayInMs, this.nextRequestTimes.get(host) ?? 0);
 
@@ -300,6 +303,8 @@ export class BoardImportSourceHttpClientService {
 	// Uses the global timer and not the promise timer of Node.js, because the fake timers of the tests replace only
 	// the global timer.
 	private async wait(delayInMs: number, signal: AbortSignal): Promise<void> {
+		// An aborted signal does not fire the abort event again.
+		signal.throwIfAborted();
 		await new Promise<void>((resolve) => {
 			const stop = (): void => {
 				clearTimeout(timer);

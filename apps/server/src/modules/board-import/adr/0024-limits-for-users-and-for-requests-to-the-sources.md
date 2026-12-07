@@ -4,7 +4,7 @@
 
 Accepted (2026-12-07)
 
-Replaces the rule "The client has no retry of its own" in [0013](0013-checked-requests-to-the-sources.md). Answers the open question of [0010](0010-scale-the-import-worker-with-the-queue-length.md): a queue for each source is not necessary.
+Replaces the rule "The client has no retry of its own" in [0013](0013-checked-requests-to-the-sources.md).
 
 ## Context
 
@@ -25,6 +25,7 @@ Rejected alternatives:
 ## Consequences
 
 - The minimum interval and the maximum number of workers must be changed together.
+- The interval is for each host, not for each source. Subdomains of one source, for example the subdomains of schools, each have their own interval.
 - A worker uses only its part of the permitted rate, also when the other workers have no work.
 - The wait times are part of the maximum duration of a job ([0008](0008-retry-import-jobs-through-redelivery.md)).
 - Parallel requests of one user can exceed the limit, because the count and the creation of the job are separate operations.
