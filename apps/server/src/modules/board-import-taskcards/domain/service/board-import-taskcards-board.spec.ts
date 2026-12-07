@@ -2,6 +2,7 @@ import {
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
 	type BoardImportSource,
+	type IntermediateConnection,
 	type IntermediateElement,
 	IntermediateElementType,
 	type IntermediateSection,
@@ -31,8 +32,8 @@ describe('mapTaskcardsBoard', () => {
 		return { type: IntermediateElementType.TEXT, html };
 	};
 
-	const readBoardFixture = (): JsonObject => {
-		const answer: unknown = JSON.parse(readTaskcardsFixture('board-pinboard.json'));
+	const readBoardFixture = (name = 'board-pinboard.json'): JsonObject => {
+		const answer: unknown = JSON.parse(readTaskcardsFixture(name));
 		const data = isJsonObject(answer) ? answer.data : undefined;
 		const board = isJsonObject(data) ? data.board : undefined;
 		if (!isJsonObject(board)) {
@@ -456,7 +457,489 @@ describe('mapTaskcardsBoard', () => {
 		});
 	});
 
-	describe.each([1, 2, 3, 4, null, undefined, '0'])('when the board has the type %p', (type) => {
+	describe('when the board is the world map of the test boards', () => {
+		const setup = () => {
+			const board = readBoardFixture('board-world-map.json');
+			const expectedSections: IntermediateSection[] = [
+				{
+					title: 'Test map',
+					cards: [
+						{
+							title: 'Valencia',
+							color: '#dd8c3c',
+							coordinates: { latitude: 39.4922, longitude: -0.374313 },
+							elements: [text('Is a bit warm in summer')],
+						},
+						{
+							title: 'Paris',
+							color: undefined,
+							coordinates: { latitude: 48.9541, longitude: 2.25985 },
+							elements: [text('Has a rusty tower')],
+						},
+						{
+							title: 'Bamberg',
+							color: undefined,
+							coordinates: { latitude: 49.9011, longitude: 10.8839 },
+							elements: [
+								text('🍻🍻🍻🍻🍻🍻'),
+								{ type: IntermediateElementType.LINK, url: 'https://www.schlenkerla.de/' },
+							],
+						},
+						{
+							title: 'München',
+							color: undefined,
+							coordinates: { latitude: 48.1423, longitude: 11.5478 },
+							elements: [text('MW/FWU')],
+						},
+					],
+				},
+			];
+
+			return { board, expectedSections };
+		};
+
+		it('should return one section with the title of the board and the cards from west to east', () => {
+			const { board, expectedSections } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result.sections).toEqual(expectedSections);
+		});
+
+		it('should return the title and the description of the board', () => {
+			const { board } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result).toEqual(
+				expect.objectContaining({
+					version: 1,
+					source,
+					title: board.name,
+					description: board.description,
+				})
+			);
+		});
+	});
+
+	describe('when cards of a world map have no coordinates or the same longitude', () => {
+		const setup = () => {
+			const position = (lat: unknown, lng: unknown): JsonObject => {
+				return { lat, lng };
+			};
+			const board = {
+				type: 3,
+				name: 'Map',
+				lists: [{ id: 'list', name: 'List', position: 0 }],
+				cards: [
+					{ title: 'No position', worldMapPosition: null },
+					{ title: 'East', worldMapPosition: position(1, 20), kanbanPosition: { listId: 'list', position: 0 } },
+					{ title: 'On a repeated world', worldMapPosition: position(1, 370.5) },
+					{ title: 'Middle 1', worldMapPosition: position(50, 0) },
+					{ title: 'Latitude of a wrong type', worldMapPosition: position('1', 2) },
+					{ title: 'Middle 2', worldMapPosition: position(-50, 0) },
+					{ title: 'Longitude that is not finite', worldMapPosition: position(1, Number.POSITIVE_INFINITY) },
+					{ title: 'West', worldMapPosition: position(1, -170) },
+					{ title: 'Latitude outside of the world', worldMapPosition: position(-95, 10) },
+					{ title: 'Position of a wrong type', worldMapPosition: '1,2' },
+				],
+			};
+			const expectedTitles = [
+				'West',
+				'Middle 1',
+				'Middle 2',
+				'On a repeated world',
+				'East',
+				'No position',
+				'Latitude of a wrong type',
+				'Longitude that is not finite',
+				'Latitude outside of the world',
+				'Position of a wrong type',
+			];
+			const expectedLongitudes = [-170, 0, 0, 10.5, 20];
+
+			return { board, expectedTitles, expectedLongitudes };
+		};
+
+		it('should put the cards without coordinates last and keep the order of the answer for the others', () => {
+			const { board, expectedTitles } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result.sections).toHaveLength(1);
+			expect(result.sections[0].cards.map((card) => card.title)).toEqual(expectedTitles);
+		});
+
+		it('should give coordinates only to the cards that have them, with a longitude on one world', () => {
+			const { board, expectedLongitudes } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			const longitudes = result.sections[0].cards.flatMap((card) => card.coordinates?.longitude ?? []);
+			expect(longitudes).toEqual(expectedLongitudes);
+		});
+	});
+
+	describe('when a world map has no title and no cards', () => {
+		const setup = () => {
+			const board = { type: 3 };
+			const expectedSections: IntermediateSection[] = [{ title: '', cards: [] }];
+
+			return { board, expectedSections };
+		};
+
+		it('should return one empty section with an empty title', () => {
+			const { board, expectedSections } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result.sections).toEqual(expectedSections);
+		});
+	});
+
+	describe('when a card of a pinboard has a position on the world map', () => {
+		const setup = () => {
+			const board = {
+				type: 0,
+				lists: [{ id: 'list', name: 'List', position: 0 }],
+				cards: [
+					{
+						title: 'Card',
+						kanbanPosition: { listId: 'list', position: 0 },
+						worldMapPosition: { lat: 1, lng: 2 },
+					},
+				],
+			};
+			const expectedCardTitles = ['Card'];
+
+			return { board, expectedCardTitles };
+		};
+
+		it('should return the card without coordinates', () => {
+			const { board, expectedCardTitles } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			const cards = result.sections.flatMap((section) => section.cards);
+			expect(cards.map((card) => card.title)).toEqual(expectedCardTitles);
+			expect(cards[0].coordinates).toBeUndefined();
+		});
+	});
+
+	describe('when the board is the timeline of the test boards', () => {
+		const setup = () => {
+			const board = readBoardFixture('board-timeline.json');
+			const secondHtml = findDescription(board, 'This the second');
+			const expectedSections: IntermediateSection[] = [
+				{
+					title: 'Timeline Test',
+					cards: [
+						{ title: 'This is the first card', color: undefined, elements: [] },
+						{
+							title: 'This the second',
+							color: '#dddd3c',
+							elements: [
+								text(secondHtml),
+								{ type: IntermediateElementType.LINK, url: 'https://www.fwu.de/404' },
+								file('SVS.png', 'image/png', 3610, '474f5865-39d2-48e8-b13a-ec3c71c251d7'),
+							],
+						},
+						{
+							title: "I'm the third!",
+							color: undefined,
+							elements: [text('FWU link'), { type: IntermediateElementType.LINK, url: 'https://www.fwu.de' }],
+						},
+						{ title: '4th', color: '#3cdd3c', elements: [text('Is green')] },
+						{
+							title: '5th',
+							color: undefined,
+							elements: [
+								text('Contains a file'),
+								file('Hummel_bee.mp3', 'audio/mpeg', 994211, '272c606e-184b-4d70-80e3-4c2bd96cd244'),
+							],
+						},
+						{ title: '6th', color: undefined, elements: [] },
+						{ title: '', color: undefined, elements: [text('This has no title')] },
+					],
+				},
+			];
+
+			return { board, expectedSections };
+		};
+
+		it('should return one section with the title of the board and the cards in the order of the timeline', () => {
+			const { board, expectedSections } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result.sections).toEqual(expectedSections);
+		});
+	});
+
+	describe('when cards of a timeline have no position on the timeline', () => {
+		const setup = () => {
+			const board = {
+				type: 1,
+				name: 'Timeline',
+				cards: [
+					{ title: 'No position', timeLinePosition: null },
+					{ title: 'Second', timeLinePosition: { position: 1 } },
+					{ title: 'Position of a wrong type', timeLinePosition: { position: '0' } },
+					{ title: 'First', timeLinePosition: { position: 0 }, storyPosition: { position: 9 } },
+				],
+			};
+			const expectedTitles = ['First', 'Second', 'No position', 'Position of a wrong type'];
+
+			return { board, expectedTitles };
+		};
+
+		it('should put them last, in the order of the answer', () => {
+			const { board, expectedTitles } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result.sections.map((section) => section.cards.map((card) => card.title))).toEqual([expectedTitles]);
+		});
+	});
+
+	describe('when a timeline has no cards', () => {
+		const setup = () => {
+			const board = { type: 1, name: 'Timeline' };
+			const expectedSections: IntermediateSection[] = [{ title: board.name, cards: [] }];
+
+			return { board, expectedSections };
+		};
+
+		it('should return one section without cards', () => {
+			const { board, expectedSections } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result.sections).toEqual(expectedSections);
+		});
+	});
+
+	// The team has no test board of this type, so the answer is built by hand.
+	describe('when the board is a blog', () => {
+		const setup = () => {
+			const board = {
+				type: 4,
+				name: 'Blog',
+				lists: [],
+				cards: [
+					{ title: 'No position', description: 'Text', storyPosition: null },
+					{ title: 'Third', storyPosition: { position: 2 } },
+					{ title: 'First', storyPosition: { position: 0 }, link: 'https://www.fwu.de' },
+					{ title: 'Second', storyPosition: { position: 1 }, timeLinePosition: { position: 0 } },
+				],
+			};
+			const expectedSections: IntermediateSection[] = [
+				{
+					title: 'Blog',
+					cards: [
+						{
+							title: 'First',
+							color: undefined,
+							elements: [{ type: IntermediateElementType.LINK, url: 'https://www.fwu.de' }],
+						},
+						{ title: 'Second', color: undefined, elements: [] },
+						{ title: 'Third', color: undefined, elements: [] },
+						{ title: 'No position', color: undefined, elements: [text('Text')] },
+					],
+				},
+			];
+
+			return { board, expectedSections };
+		};
+
+		it('should return one section with the title of the board and the cards in the order of the blog', () => {
+			const { board, expectedSections } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result.sections).toEqual(expectedSections);
+		});
+	});
+
+	describe('when the board is the chalkboard of the test boards', () => {
+		const setup = () => {
+			const board = readBoardFixture('board-chalkboard.json');
+			const expectedSections: IntermediateSection[] = [
+				{
+					title: 'Test Chalkboard',
+					cards: [
+						{
+							title: 'Card on the top left',
+							color: undefined,
+							position: { top: 0, left: 23, width: 250, height: 223 },
+							elements: [
+								text('Contains the Katalog'),
+								file('FWU_Katalog_kurz.pdf', 'application/pdf', 1684478, 'df31ea10-26e5-4900-91b2-7dab70ef2f7b'),
+							],
+						},
+						{
+							title: 'Top center',
+							color: undefined,
+							position: { top: 9, left: 1262, width: 618, height: 51 },
+							elements: [],
+						},
+						{
+							title: 'Right',
+							color: '#3c3cdd',
+							position: { top: 279, left: 2542, width: 250, height: 51 },
+							elements: [
+								text(findDescription(board, 'Right')),
+								{ type: IntermediateElementType.LINK, url: 'https://en.wikipedia.org/wiki/Confucius' },
+							],
+						},
+						{
+							title: 'Central card',
+							color: '#981b1b',
+							position: { top: 502, left: 1352, width: 250, height: 72 },
+							elements: [text('This is a red card')],
+						},
+						{
+							title: 'Bottom left',
+							color: undefined,
+							position: { top: 841, left: 772, width: 250, height: 51 },
+							elements: [
+								{ type: IntermediateElementType.VIDEO_CONFERENCE },
+								text('Both in here: Contact+Videocall'),
+								{ type: IntermediateElementType.NOT_SUPPORTED, kind: TASKCARDS_NOT_SUPPORTED_KIND_CONTACT },
+							],
+						},
+						{
+							title: '',
+							color: undefined,
+							position: { top: 965, left: 1902, width: 250, height: 72 },
+							elements: [text('Untitled, but in the bottom right')],
+						},
+					],
+				},
+			];
+			const expectedConnections: IntermediateConnection[] = [
+				{ from: { sectionIndex: 0, cardIndex: 0 }, to: { sectionIndex: 0, cardIndex: 3 }, label: undefined },
+				{
+					from: { sectionIndex: 0, cardIndex: 4 },
+					to: { sectionIndex: 0, cardIndex: 3 },
+					label: 'Some connection label in pink',
+				},
+			];
+
+			return { board, expectedSections, expectedConnections };
+		};
+
+		it('should return one section with the title of the board and the cards from top to bottom', () => {
+			const { board, expectedSections } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result.sections).toEqual(expectedSections);
+		});
+
+		it('should return the connections with the places of their cards in the section', () => {
+			const { board, expectedConnections } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result.connections).toEqual(expectedConnections);
+		});
+	});
+
+	describe('when cards of a chalkboard have the same height, no position or connections without a card of the board', () => {
+		const setup = () => {
+			const position = (top: unknown, left: unknown, connections?: unknown): JsonObject => {
+				return { top, left, connections };
+			};
+			const board = {
+				type: 2,
+				cards: [
+					{ title: 'No position', chalkBoardPosition: null },
+					{ title: 'Bottom', chalkBoardPosition: position(50, 0, [{ fromId: 'bottom' }, 'connection']) },
+					{ id: 'top-right', title: 'Top right', chalkBoardPosition: position(10, 30, [{ toId: 'bottom' }]) },
+					{
+						id: 'top-left',
+						title: 'Top left',
+						chalkBoardPosition: position(10, -5.5, [{ fromId: 'top-left', toId: 'not-on-the-board' }]),
+					},
+					{ title: 'Left of a wrong type', chalkBoardPosition: position(0, '0') },
+					{ title: 'Bottom left', chalkBoardPosition: position(50, -1, 'connections') },
+					{ title: 'Top that is not finite', chalkBoardPosition: position(Number.NaN, 0) },
+				],
+			};
+			const expectedTitles = [
+				'Top left',
+				'Top right',
+				'Bottom left',
+				'Bottom',
+				'No position',
+				'Left of a wrong type',
+				'Top that is not finite',
+			];
+			const expectedPositions = [
+				{ top: 10, left: -5.5 },
+				{ top: 10, left: 30 },
+				{ top: 50, left: -1 },
+				{ top: 50, left: 0 },
+			];
+
+			return { board, expectedTitles, expectedPositions };
+		};
+
+		it('should order cards of the same height from left to right and put the cards without position last', () => {
+			const { board, expectedTitles } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result.sections.map((section) => section.cards.map((card) => card.title))).toEqual([expectedTitles]);
+		});
+
+		it('should give a position only to the cards that have it', () => {
+			const { board, expectedPositions } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result.sections[0].cards.flatMap((card) => card.position ?? [])).toEqual(expectedPositions);
+		});
+
+		it('should return no connections', () => {
+			const { board } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result.connections).toBeUndefined();
+		});
+	});
+
+	describe('when a card of a pinboard has a position on the chalkboard with a connection', () => {
+		const setup = () => {
+			const board = {
+				type: 0,
+				lists: [{ id: 'list', name: 'List', position: 0 }],
+				cards: [
+					{
+						id: 'card',
+						title: 'Card',
+						kanbanPosition: { listId: 'list', position: 0 },
+						chalkBoardPosition: { top: 1, left: 2, connections: [{ fromId: 'card', toId: 'card' }] },
+					},
+				],
+			};
+
+			return { board };
+		};
+
+		it('should return the card without the position and no connections', () => {
+			const { board } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result.sections[0].cards[0].position).toBeUndefined();
+			expect(result.connections).toBeUndefined();
+		});
+	});
+
+	describe.each([5, -1, null, undefined, '0', '3'])('when the board has the type %p', (type) => {
 		const setup = () => {
 			const board = { type };
 
