@@ -48,8 +48,8 @@ describe(BoardImportPadletSourceService.name, () => {
 			expect(service.boardHosts).toEqual(config.boardHosts);
 		});
 
-		it('should have no file hosts', () => {
-			expect(service.fileHosts).toHaveLength(0);
+		it('should have the file hosts of the config', () => {
+			expect(service.fileHosts).toEqual(config.fileHosts);
 		});
 	});
 });
