@@ -86,7 +86,7 @@ describe(BoardImportOpenJobsMetricsService.name, () => {
 		open?: BoardImportJobCount[] | Error | 'no-answer';
 		overdue?: BoardImportJobCount[] | Error;
 	}): void => {
-		const countJobs: BoardImportJobRepo['countJobs'] = (_statuses, startedBefore) => {
+		const countJobs: BoardImportJobRepo['countJobs'] = (_statuses, _maxTimeInMs, startedBefore) => {
 			const result = (startedBefore ? results.overdue : results.open) ?? [];
 			let promise: Promise<BoardImportJobCount[]>;
 			if (result === 'no-answer') {
@@ -127,7 +127,7 @@ describe(BoardImportOpenJobsMetricsService.name, () => {
 
 				await getValues(metricName);
 
-				expect(repo.countJobs).toHaveBeenCalledWith(statuses, undefined);
+				expect(repo.countJobs).toHaveBeenCalledWith(statuses, BOARD_IMPORT_COUNT_TIMEOUT_IN_MS, undefined);
 			});
 
 			it('should give the count of each source and status, and 0 without jobs', async () => {
@@ -204,7 +204,7 @@ describe(BoardImportOpenJobsMetricsService.name, () => {
 
 				await getValues(metricName);
 
-				expect(repo.countJobs).toHaveBeenCalledWith([status], startedBefore);
+				expect(repo.countJobs).toHaveBeenCalledWith([status], BOARD_IMPORT_COUNT_TIMEOUT_IN_MS, startedBefore);
 			});
 
 			it('should give the count of each source, and 0 without jobs', async () => {

@@ -430,6 +430,8 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 	});
 
 	describe('countJobs', () => {
+		const maxTimeInMs = 1000;
+
 		describe('when jobs of two sources have different statuses', () => {
 			const setup = async () => {
 				const sourceType = 'first-source';
@@ -457,7 +459,7 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 			it('should count the jobs with the given statuses for each source and status', async () => {
 				const { statuses, expectedCounts } = await setup();
 
-				const result = await repo.countJobs(statuses);
+				const result = await repo.countJobs(statuses, maxTimeInMs);
 
 				expect(result).toHaveLength(expectedCounts.length);
 				expect(result).toEqual(expect.arrayContaining(expectedCounts));
@@ -485,7 +487,7 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 			it('should count only the jobs that started before that time', async () => {
 				const { startedBefore, status, expectedCounts } = await setup();
 
-				const result = await repo.countJobs([status], startedBefore);
+				const result = await repo.countJobs([status], maxTimeInMs, startedBefore);
 
 				expect(result).toEqual(expectedCounts);
 			});
@@ -493,7 +495,7 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 
 		describe('when no job has one of the statuses', () => {
 			it('should return an empty list', async () => {
-				const result = await repo.countJobs([BoardImportJobStatus.RUNNING]);
+				const result = await repo.countJobs([BoardImportJobStatus.RUNNING], maxTimeInMs);
 
 				expect(result).toEqual([]);
 			});

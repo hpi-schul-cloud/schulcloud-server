@@ -8,6 +8,7 @@ import { Module } from '@nestjs/common';
 import { BoardImportJobConsumer } from './amqp/board-import-job.consumer';
 import { BoardImportAmqpModule } from './board-import-amqp.module';
 import { BoardImportSourceReaderModule } from './board-import-source-reader.module';
+import { BoardImportSourceModule } from './board-import-source.module';
 import {
 	BOARD_IMPORT_CONFIG_TOKEN,
 	BOARD_IMPORT_FILE_CONFIG_TOKEN,
@@ -31,6 +32,7 @@ import { BoardImportJobMikroOrmRepo } from './repo/mikro-orm';
 	imports: [
 		ConfigurationModule.register(BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig),
 		ConfigurationModule.register(BOARD_IMPORT_FILE_CONFIG_TOKEN, BoardImportFileConfig),
+		BoardImportSourceModule,
 		BoardImportSourceReaderModule,
 		BoardImportAmqpModule,
 		LoggerModule,

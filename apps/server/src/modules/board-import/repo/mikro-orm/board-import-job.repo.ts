@@ -121,17 +121,21 @@ export class BoardImportJobMikroOrmRepo
 		return isFailed;
 	}
 
-	public async countJobs(statuses: BoardImportJobStatus[], startedBefore?: Date): Promise<BoardImportJobCount[]> {
+	public async countJobs(
+		statuses: BoardImportJobStatus[],
+		maxTimeInMs: number,
+		startedBefore?: Date
+	): Promise<BoardImportJobCount[]> {
 		const match = {
 			status: { $in: statuses },
 			...(startedBefore && { startedAt: { $lt: startedBefore } }),
 		};
 		const groups = await this.em
 			.getCollection(BoardImportJobEntity)
-			.aggregate<JobCountGroup>([
-				{ $match: match },
-				{ $group: { _id: { sourceType: '$sourceType', status: '$status' }, count: { $sum: 1 } } },
-			])
+			.aggregate<JobCountGroup>(
+				[{ $match: match }, { $group: { _id: { sourceType: '$sourceType', status: '$status' }, count: { $sum: 1 } } }],
+				{ maxTimeMS: maxTimeInMs }
+			)
 			.toArray();
 		const counts = groups.map(({ _id, count }) => {
 			return { sourceType: _id.sourceType, status: _id.status, count };

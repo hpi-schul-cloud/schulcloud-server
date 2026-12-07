@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { Counter, Histogram } from 'prom-client';
 import { type BoardImportJob } from '../domain/do';
+import { BoardImportSourceRegistryService } from '../domain/service/board-import-source-registry.service';
 import { BoardImportJobLogReason, BoardImportJobStatus } from '../domain/type';
 
 const MILLISECONDS_PER_SECOND = 1000;
@@ -16,7 +17,8 @@ export enum BoardImportFailureCause {
 	USER = 'user',
 	// The source did not give a board that the import can read.
 	SOURCE = 'source',
-	// The import itself did not work. Only this cause shows a fault of the service.
+	// The import itself did not work. This includes a source that stays unreachable until the job has no attempts or
+	// time left, so this cause does not always show a fault of the service.
 	SYSTEM = 'system',
 }
 
@@ -44,7 +46,7 @@ const FAILURE_CAUSES: Record<FailureReason, BoardImportFailureCause> = {
 
 // A value from a board, a link or a user must never be a label.
 @Injectable()
-export class BoardImportJobMetricsService {
+export class BoardImportJobMetricsService implements OnModuleInit {
 	public static readonly createdJobsCounter = new Counter({
 		name: 'sc_board_import_jobs_created_total',
 		help: 'Number of import jobs that the import API created',
@@ -65,7 +67,7 @@ export class BoardImportJobMetricsService {
 
 	public static readonly retriedAttemptsCounter = new Counter({
 		name: 'sc_board_import_job_attempts_retried_total',
-		help: 'Number of attempts that go back to the queue after an error in the import',
+		help: 'Number of attempts that go back to the queue after an error in the import run',
 		labelNames: ['source'],
 	});
 
@@ -82,6 +84,27 @@ export class BoardImportJobMetricsService {
 		labelNames: ['source'],
 		buckets: [1, 2.5, 5, 10, 20, 30, 60, 120, 300, 600, 1800],
 	});
+
+	constructor(private readonly boardImportSourceRegistryService: BoardImportSourceRegistryService) {}
+
+	// A series must start with 0. Otherwise increase() takes the first event as the start value and does not count it.
+	public onModuleInit(): void {
+		const sources = this.boardImportSourceRegistryService.getAll().map((definition) => definition.type);
+		const reasons = Object.keys(FAILURE_CAUSES) as FailureReason[];
+
+		for (const source of sources) {
+			BoardImportJobMetricsService.createdJobsCounter.inc({ source }, 0);
+			BoardImportJobMetricsService.finishedJobsCounter.inc({ source }, 0);
+			BoardImportJobMetricsService.retriedAttemptsCounter.inc({ source }, 0);
+			BoardImportJobMetricsService.jobWaitHistogram.zero({ source });
+			BoardImportJobMetricsService.jobDurationHistogram.zero({ source, status: BoardImportJobStatus.FINISHED });
+			BoardImportJobMetricsService.jobDurationHistogram.zero({ source, status: BoardImportJobStatus.FAILED });
+			for (const reason of reasons) {
+				this.countFailure(source, reason, 0);
+			}
+		}
+		this.countFailure(UNKNOWN_SOURCE, BoardImportJobLogReason.JOB_UNREADABLE, 0);
+	}
 
 	public countCreatedJob(job: BoardImportJob): void {
 		BoardImportJobMetricsService.createdJobsCounter.inc({ source: job.source.type });
@@ -123,8 +146,8 @@ export class BoardImportJobMetricsService {
 		BoardImportJobMetricsService.retriedAttemptsCounter.inc({ source: job.source.type });
 	}
 
-	private countFailure(source: string, reason: FailureReason): void {
-		BoardImportJobMetricsService.failedJobsCounter.inc({ source, reason, cause: FAILURE_CAUSES[reason] });
+	private countFailure(source: string, reason: FailureReason, value = 1): void {
+		BoardImportJobMetricsService.failedJobsCounter.inc({ source, reason, cause: FAILURE_CAUSES[reason] }, value);
 	}
 
 	private observeDuration(job: BoardImportJob, status: BoardImportJobStatus): void {

@@ -488,6 +488,14 @@ describe(BoardImportJobProcessService.name, () => {
 				expect(logger.warning).toHaveBeenCalledWith(...logEntry);
 				expect(logger.warning).not.toHaveBeenCalledWith('Board import job failed', expect.anything());
 			});
+
+			it('should not count the job as failed', async () => {
+				const { job } = setup();
+
+				await service.process(job.id);
+
+				expect(metrics.countFailedJob).not.toHaveBeenCalled();
+			});
 		});
 
 		describe('when the stored job cannot be read', () => {
@@ -546,6 +554,14 @@ describe(BoardImportJobProcessService.name, () => {
 				expect(repo.failIfOpen).toHaveBeenCalledWith(id);
 				expect(runner.run).not.toHaveBeenCalled();
 				expect(logger.warning).toHaveBeenCalledWith(...logEntry);
+			});
+
+			it('should not count the job as not readable', async () => {
+				const { id } = setup();
+
+				await service.process(id);
+
+				expect(metrics.countUnreadableJob).not.toHaveBeenCalled();
 			});
 		});
 

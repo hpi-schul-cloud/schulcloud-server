@@ -34,8 +34,12 @@ export interface BoardImportJobRepo {
 	failIfOpen(id: EntityId): Promise<boolean>;
 
 	// Counts the jobs with one of the statuses for each source and status. With startedBefore, it counts only the jobs
-	// with a first start before that time.
-	countJobs(statuses: BoardImportJobStatus[], startedBefore?: Date): Promise<BoardImportJobCount[]>;
+	// with a first start before that time. The database stops the query after maxTimeInMs and the promise rejects.
+	countJobs(
+		statuses: BoardImportJobStatus[],
+		maxTimeInMs: number,
+		startedBefore?: Date
+	): Promise<BoardImportJobCount[]>;
 
 	// The writes below belong to one attempt. They apply only if the job is running in the given attempt, so that a
 	// worker with an older attempt cannot change the board data of a later attempt. If not, they throw

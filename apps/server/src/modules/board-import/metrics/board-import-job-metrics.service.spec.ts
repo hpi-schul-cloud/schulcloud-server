@@ -1,5 +1,8 @@
+import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { register } from 'prom-client';
+import { type BoardImportSourceDefinition } from '../domain/interface';
+import { BoardImportSourceRegistryService } from '../domain/service/board-import-source-registry.service';
 import { BoardImportJobLogReason, BoardImportJobStatus } from '../domain/type';
 import { boardImportJobFactory } from '../testing';
 import {
@@ -11,13 +14,21 @@ import {
 describe(BoardImportJobMetricsService.name, () => {
 	let module: TestingModule;
 	let service: BoardImportJobMetricsService;
+	let registry: DeepMocked<BoardImportSourceRegistryService>;
 
 	beforeAll(async () => {
 		module = await Test.createTestingModule({
-			providers: [BoardImportJobMetricsService],
+			providers: [
+				BoardImportJobMetricsService,
+				{
+					provide: BoardImportSourceRegistryService,
+					useValue: createMock<BoardImportSourceRegistryService>(),
+				},
+			],
 		}).compile();
 
 		service = module.get(BoardImportJobMetricsService);
+		registry = module.get(BoardImportSourceRegistryService);
 	});
 
 	afterAll(async () => {
@@ -26,6 +37,7 @@ describe(BoardImportJobMetricsService.name, () => {
 
 	afterEach(() => {
 		register.resetMetrics();
+		jest.resetAllMocks();
 		jest.useRealTimers();
 	});
 
@@ -39,6 +51,85 @@ describe(BoardImportJobMetricsService.name, () => {
 
 		return counts;
 	};
+
+	describe('onModuleInit', () => {
+		describe('when sources are registered', () => {
+			const setup = () => {
+				const source = 'first-source';
+				const definition = createMock<BoardImportSourceDefinition>({ type: source });
+				registry.getAll.mockReturnValueOnce([definition]);
+
+				const failedLabels = {
+					source,
+					reason: BoardImportJobLogReason.SOURCE_NOT_READABLE,
+					cause: BoardImportFailureCause.SOURCE,
+				};
+				const unreadableLabels = {
+					source: 'unknown',
+					reason: BoardImportJobLogReason.JOB_UNREADABLE,
+					cause: BoardImportFailureCause.SYSTEM,
+				};
+				const expectedDurationCounts = [BoardImportJobStatus.FINISHED, BoardImportJobStatus.FAILED].map((status) => {
+					return { labels: { source, status }, value: 0 };
+				});
+
+				return { source, failedLabels, unreadableLabels, expectedDurationCounts };
+			};
+
+			it('should start the counters of each source with 0', async () => {
+				const { source } = setup();
+
+				service.onModuleInit();
+
+				const counters = [
+					BoardImportJobMetricsService.createdJobsCounter,
+					BoardImportJobMetricsService.finishedJobsCounter,
+					BoardImportJobMetricsService.retriedAttemptsCounter,
+				];
+				const results = await Promise.all(counters.map((counter) => counter.get()));
+				for (const { values } of results) {
+					expect(values).toEqual([{ labels: { source }, value: 0 }]);
+				}
+			});
+
+			it('should start the failed jobs of each source and reason with 0', async () => {
+				const { failedLabels } = setup();
+
+				service.onModuleInit();
+
+				const { values } = await BoardImportJobMetricsService.failedJobsCounter.get();
+				expect(values).toContainEqual({ labels: failedLabels, value: 0 });
+			});
+
+			it('should start the jobs that cannot be read with 0', async () => {
+				const { unreadableLabels } = setup();
+
+				service.onModuleInit();
+
+				const { values } = await BoardImportJobMetricsService.failedJobsCounter.get();
+				expect(values).toContainEqual({ labels: unreadableLabels, value: 0 });
+			});
+
+			it('should start the durations of each source and end status with 0', async () => {
+				const { expectedDurationCounts } = setup();
+
+				service.onModuleInit();
+
+				const durationCounts = await getDurationCounts();
+				expect(durationCounts).toEqual(expectedDurationCounts);
+			});
+
+			it('should start the wait times of each source with 0', async () => {
+				const { source } = setup();
+
+				service.onModuleInit();
+
+				const { values } = await BoardImportJobMetricsService.jobWaitHistogram.get();
+				const waitCounts = values.filter((entry) => entry.metricName === 'sc_board_import_job_wait_seconds_count');
+				expect(waitCounts).toEqual([expect.objectContaining({ labels: { source }, value: 0 })]);
+			});
+		});
+	});
 
 	describe('countCreatedJob', () => {
 		describe('when a job is created', () => {

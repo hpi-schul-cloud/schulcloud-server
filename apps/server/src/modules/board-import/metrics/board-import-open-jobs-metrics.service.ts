@@ -71,8 +71,9 @@ export class BoardImportOpenJobsMetricsService {
 		let timeout: NodeJS.Timeout | undefined;
 		try {
 			const count = RequestContext.create(this.orm.em, () =>
-				this.boardImportJobRepo.countJobs(statuses, startedBefore)
+				this.boardImportJobRepo.countJobs(statuses, BOARD_IMPORT_COUNT_TIMEOUT_IN_MS, startedBefore)
 			);
+			// The time limit of the query does not include the wait for a database connection.
 			const timeLimit = new Promise<never>((_resolve, reject) => {
 				timeout = setTimeout(() => reject(new Error('Count timed out')), BOARD_IMPORT_COUNT_TIMEOUT_IN_MS);
 			});
