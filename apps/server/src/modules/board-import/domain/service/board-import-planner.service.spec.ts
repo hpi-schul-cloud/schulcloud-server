@@ -19,7 +19,6 @@ import {
 	BOARD_TITLE_FALLBACK,
 	BOARD_TITLE_MAX_LENGTH,
 	BoardImportPlannerService,
-	H5P_NOTICE_HTML,
 } from './board-import-planner.service';
 
 describe(BoardImportPlannerService.name, () => {
@@ -668,12 +667,9 @@ describe(BoardImportPlannerService.name, () => {
 					],
 				});
 				const type = PlannedElementType.FILE;
-				const notice = { type: PlannedElementType.TEXT, html: H5P_NOTICE_HTML, isAboutNextElement: true };
 				const expectedElements = [
 					{ type: PlannedElementType.TEXT, html: '<p>Before</p>' },
-					notice,
 					{ type, url: fileUrl, name: 'Exercise.h5p', sizeInBytes: 1, isH5p: true },
-					notice,
 					{ type, url: h5pUrl, name: 'Caption of the exercise', isH5p: true },
 					{ type, url: fileUrl, name: 'h5p.pdf' },
 					{ type, url: 'h5p/exercise.h5p', name: 'Caption' },
@@ -682,7 +678,7 @@ describe(BoardImportPlannerService.name, () => {
 				return { board, expectedElements };
 			};
 
-			it('should plan the text about the file before each file with the extension of H5P in its name or address', () => {
+			it('should mark each file with the extension of H5P in its name or address and plan no other element for it', () => {
 				const { board, expectedElements } = setup();
 
 				const result = service.plan(board);

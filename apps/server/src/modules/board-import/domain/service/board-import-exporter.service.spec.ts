@@ -1076,7 +1076,6 @@ describe(BoardImportExporterService.name, () => {
 			const setup = (title?: string, caption?: string) => {
 				const { token, session } = setupSession();
 				const job = boardImportJobFactory.build();
-				const notice = '<p>Notice</p>';
 				const file: PlannedFileElement = {
 					type: PlannedElementType.FILE,
 					url: 'https://files.example/1',
@@ -1088,12 +1087,12 @@ describe(BoardImportExporterService.name, () => {
 					columns: [
 						{
 							title: 'Column',
-							cards: [{ title: 'Card', elements: [{ type: PlannedElementType.TEXT, html: notice }, file] }],
+							cards: [{ title: 'Card', elements: [file] }],
 						},
 					],
 				});
-				const card = buildCard(undefined, [newId(), newId()]);
-				const [noticeElement, fileElement] = card.elements;
+				const card = buildCard(undefined, [newId()]);
+				const [fileElement] = card.elements;
 				const expectedNote: BoardImportNote = {
 					type: BoardImportNoteType.ELEMENT_SIMPLIFIED,
 					sectionTitle: 'Column',
@@ -1107,17 +1106,16 @@ describe(BoardImportExporterService.name, () => {
 				columnClient.createCard.mockResolvedValueOnce(card);
 				fileTransferService.transfer.mockResolvedValueOnce(title === undefined ? {} : { title });
 
-				return { token, session, job, planWithFile, notice, file, noticeElement, fileElement, expectedNote };
+				return { token, session, job, planWithFile, file, fileElement, expectedNote };
 			};
 
 			it('should set the title that the file names as the caption', async () => {
 				const title = 'Title of the exercise';
-				const { token, session, job, planWithFile, notice, noticeElement, fileElement } = setup(title);
+				const { token, session, job, planWithFile, fileElement } = setup(title);
 
 				await service.export(job, session, planWithFile);
 
 				expect(cardClient.updateCardElement.mock.calls).toEqual([
-					[token, noticeElement.id, textParams(notice)],
 					[token, fileElement.id, captionParams({ name: title })],
 				]);
 			});
@@ -1144,7 +1142,7 @@ describe(BoardImportExporterService.name, () => {
 
 				await service.export(job, session, planWithFile);
 
-				expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 2, [expectedNote]]]);
+				expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 1, [expectedNote]]]);
 				expect(cardClient.deleteCardElement).not.toHaveBeenCalled();
 			});
 		});
@@ -1159,16 +1157,12 @@ describe(BoardImportExporterService.name, () => {
 					name: 'exercise.h5p',
 					isH5p: true,
 				};
-				const elements: PlannedElement[] = [
-					{ type: PlannedElementType.TEXT, html: text1 },
-					{ type: PlannedElementType.TEXT, html: '<p>Notice</p>', isAboutNextElement: true },
-					file,
-				];
+				const elements: PlannedElement[] = [{ type: PlannedElementType.TEXT, html: text1 }, file];
 				const planWithFile = boardPlanFactory.build({
 					columns: [{ title: 'Column', cards: [{ title: 'Card', elements }] }],
 				});
-				const card = buildCard(undefined, [newId(), newId(), newId()]);
-				const [, noticeElement, fileElement] = card.elements;
+				const card = buildCard(undefined, [newId(), newId()]);
+				const [, fileElement] = card.elements;
 				const expectedNote: BoardImportNote = {
 					type: BoardImportNoteType.ELEMENT_LEFT_OUT,
 					sectionTitle: 'Column',
@@ -1182,26 +1176,23 @@ describe(BoardImportExporterService.name, () => {
 				columnClient.createCard.mockResolvedValueOnce(card);
 				fileTransferService.transfer.mockResolvedValueOnce({ failure: BoardImportFileTransferFailure.NOT_AVAILABLE });
 
-				return { token, session, job, planWithFile, noticeElement, fileElement, expectedNote };
+				return { token, session, job, planWithFile, fileElement, expectedNote };
 			};
 
-			it('should delete the element of the file and the text about the file before it', async () => {
-				const { token, session, job, planWithFile, noticeElement, fileElement } = setup();
+			it('should delete only the element of the file', async () => {
+				const { token, session, job, planWithFile, fileElement } = setup();
 
 				await service.export(job, session, planWithFile);
 
-				expect(cardClient.deleteCardElement.mock.calls).toEqual([
-					[token, fileElement.id],
-					[token, noticeElement.id],
-				]);
+				expect(cardClient.deleteCardElement.mock.calls).toEqual([[token, fileElement.id]]);
 			});
 
-			it('should store only the note that the file is left out, before it deletes the elements', async () => {
+			it('should store only the note that the file is left out, before it deletes the element', async () => {
 				const { session, job, planWithFile, expectedNote } = setup();
 
 				await service.export(job, session, planWithFile);
 
-				expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 3, [expectedNote]]]);
+				expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 2, [expectedNote]]]);
 				const [noteOrder] = repo.setWrittenElements.mock.invocationCallOrder;
 				const [deleteOrder] = cardClient.deleteCardElement.mock.invocationCallOrder;
 				expect(noteOrder).toBeLessThan(deleteOrder);

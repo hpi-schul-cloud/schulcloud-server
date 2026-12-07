@@ -16,9 +16,6 @@ interface PlannedTextElement {
 	type: PlannedElementType.TEXT;
 	// Has only formats that the client shows. The server sanitizes the HTML when it stores the element.
 	html: string;
-	// The text tells the reader about the next element of the card. When the board does not get that element, it
-	// does not get the text.
-	isAboutNextElement?: boolean;
 }
 
 interface PlannedLinkElement {
@@ -45,7 +42,8 @@ export interface PlannedFileElement {
 	mimeType?: string;
 	// The size that the source names. The file can have another size.
 	sizeInBytes?: number;
-	// An H5P package, which the board keeps only as a file. Without a caption, the title that the file names is the
+	// An H5P package, which the board keeps only as a file. The exporter writes the import note for it, because it
+	// knows if the board has the file. Without a caption, the title that the file names is the
 	// caption, if it names one. See ADR 0026.
 	isH5p?: boolean;
 }

@@ -251,16 +251,9 @@ export class BoardImportExporterService {
 					]
 				: [];
 			await this.boardImportJobRepo.setWrittenElements(job.id, job.attempts, columnIndex, index + 1, notes);
-			// The note is stored first. Thus a new attempt does not need the elements that are deleted here.
+			// The note is stored first. Thus a new attempt does not need the element that is deleted here.
 			if (failureNoteType) {
 				await session.call((token) => this.cardClient.deleteCardElement(token, elementId));
-				const elementBefore = index > 0 ? plannedCard.elements.at(index - 1) : undefined;
-				const isNoticeBefore =
-					elementBefore?.type === PlannedElementType.TEXT && elementBefore.isAboutNextElement === true;
-				const noticeId = isNoticeBefore ? openCard.elementIds.at(index - 1) : undefined;
-				if (noticeId !== undefined) {
-					await session.call((token) => this.cardClient.deleteCardElement(token, noticeId));
-				}
 			}
 		}
 

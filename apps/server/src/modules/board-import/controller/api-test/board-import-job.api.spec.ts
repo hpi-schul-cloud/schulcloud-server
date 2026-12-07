@@ -57,7 +57,6 @@ import {
 } from '../../domain';
 import { BoardImportSourceReaderRegistryService } from '../../domain/service/board-import-source-reader-registry.service';
 import { H5P_ELEMENT_KIND, PlannedCardColor } from '../../domain/type';
-import { H5P_NOTICE_HTML } from '../../domain/service/board-import-planner.service';
 import { BoardImportRunnerService } from '../../domain/service/board-import-runner.service';
 import { BoardImportSourceHttpClientService } from '../../domain/service/board-import-source-http-client.service';
 import { BoardImportJobEntity } from '../../repo/entity';
@@ -1472,7 +1471,7 @@ describe('Board Import Worker (import as the user)', () => {
 			const expectedTarget = { parentId: entity.targetId.toHexString(), parentType: entity.targetType };
 			const expectedColumnTitles = ['💡 Basics', '🎬 More colors and files', '✍️ More things', 'Unsupported stuff'];
 			const expectedCardCount = 18;
-			const expectedElementCount = 32;
+			const expectedElementCount = 30;
 			const expectedText = '<p>Comments, likes and evaluations</p>';
 			const expectedFormattedText = [
 				'<p><strong>Die </strong>3 <span style="color:#af1b1b">stärksten</span> Ideen <i>markieren</i> <u>😋</u> ',
@@ -1515,7 +1514,6 @@ describe('Board Import Worker (import as the user)', () => {
 			];
 			const h5pCardTitle = 'True or false questions: Modes of vaccine action';
 			const expectedH5pElements = [
-				{ type: PlannedElementType.TEXT, html: H5P_NOTICE_HTML, isAboutNextElement: true },
 				{
 					type: PlannedElementType.FILE,
 					url: 'https://playout.edumaps.de/h5p/de.siemensstiftung.114444.h5p',
@@ -1669,13 +1667,13 @@ describe('Board Import Worker (import as the user)', () => {
 			return elements;
 		};
 
-		it('should plan the text about the file before an H5P file and store a note for each H5P file', async () => {
+		it('should plan only a file element for an H5P file and store a note for each H5P file', async () => {
 			const { id, expectedH5pElements, expectedH5pNotes } = await setup();
 
 			await publishJob(amqpConnection, id);
 
 			const finishedJob = await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
-			expect(finishedJob.plan?.columns[1].cards[3].elements.slice(0, 2)).toEqual(expectedH5pElements);
+			expect(finishedJob.plan?.columns[1].cards[3].elements.slice(0, 1)).toEqual(expectedH5pElements);
 			expect(finishedJob.checkpoints?.[1].notes).toEqual(expectedH5pNotes);
 		});
 

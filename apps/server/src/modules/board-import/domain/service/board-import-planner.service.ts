@@ -38,9 +38,6 @@ const MAX_LONGITUDE = 180;
 const COORDINATE_DECIMALS = 5;
 
 const H5P_EXTENSION = /\.h5p$/i;
-// The FWU gave this wording. The text is content of the card, so it has one language for all readers.
-export const H5P_NOTICE_HTML =
-	'<p>Dieser interaktive Inhalt konnte nicht migriert werden. Die Originaldatei steht als Anhang zur Verfügung.</p>';
 
 interface NotePlace {
 	sectionTitle: string;
@@ -193,13 +190,8 @@ export class BoardImportPlannerService {
 				...(alternativeText !== undefined && { alternativeText }),
 				...(isH5p && { isH5p }),
 			};
-			// The board gets no H5P element that can run. The exporter writes the import note, because it knows if the
-			// board has the file.
-			const elements: PlannedElement[] = isH5p
-				? [{ type: PlannedElementType.TEXT, html: H5P_NOTICE_HTML, isAboutNextElement: true }, file]
-				: [file];
 
-			return elements;
+			return [file];
 		}
 
 		// The board has no element for a place. The name of the place stays as text, with a link to a search for it
