@@ -4,6 +4,7 @@ import { BoardImportJobLogReason, BoardImportJobStatus } from '../domain/type';
 import { boardImportJobFactory } from '../testing';
 import {
 	BOARD_IMPORT_JOB_NOT_PUBLISHED_REASON,
+	BoardImportFailureCause,
 	BoardImportJobMetricsService,
 } from './board-import-job-metrics.service';
 
@@ -63,7 +64,8 @@ describe(BoardImportJobMetricsService.name, () => {
 		describe('when a job is not published', () => {
 			const setup = () => {
 				const job = boardImportJobFactory.build();
-				const labels = { source: job.source.type, reason: BOARD_IMPORT_JOB_NOT_PUBLISHED_REASON };
+				const cause = BoardImportFailureCause.SYSTEM;
+				const labels = { source: job.source.type, reason: BOARD_IMPORT_JOB_NOT_PUBLISHED_REASON, cause };
 				const expectedValues = [{ labels, value: 1 }];
 
 				return { job, expectedValues };
@@ -76,6 +78,88 @@ describe(BoardImportJobMetricsService.name, () => {
 
 				const { values } = await BoardImportJobMetricsService.failedJobsCounter.get();
 				expect(values).toEqual(expectedValues);
+			});
+		});
+	});
+
+	describe('countStartedAttempt', () => {
+		const getWaitSums = async (): Promise<{ labels: object; value: number }[]> => {
+			const { values } = await BoardImportJobMetricsService.jobWaitHistogram.get();
+			const sums = values
+				.filter((entry) => entry.metricName === 'sc_board_import_job_wait_seconds_sum')
+				.map(({ labels, value }) => {
+					return { labels, value };
+				});
+
+			return sums;
+		};
+
+		describe('when the job starts for the first time', () => {
+			const setup = () => {
+				const waitInSeconds = 45;
+				const startedAt = new Date('2026-01-01T00:10:00.000Z');
+				const job = boardImportJobFactory.build({
+					status: BoardImportJobStatus.RUNNING,
+					attempts: 1,
+					createdAt: new Date(startedAt.getTime() - waitInSeconds * 1000),
+					startedAt,
+				});
+				const expectedWaits = [{ labels: { source: job.source.type }, value: waitInSeconds }];
+
+				return { job, expectedWaits };
+			};
+
+			it('should record the time from the creation to the start', async () => {
+				const { job, expectedWaits } = setup();
+
+				service.countStartedAttempt(job);
+
+				const waits = await getWaitSums();
+				expect(waits).toEqual(expectedWaits);
+			});
+		});
+
+		describe('when the job starts again', () => {
+			const setup = () => {
+				const startedAt = new Date('2026-01-01T00:10:00.000Z');
+				const job = boardImportJobFactory.build({
+					status: BoardImportJobStatus.RUNNING,
+					attempts: 2,
+					createdAt: new Date(startedAt.getTime() - 1000),
+					startedAt,
+				});
+
+				return { job };
+			};
+
+			it('should record no wait', async () => {
+				const { job } = setup();
+
+				service.countStartedAttempt(job);
+
+				const waits = await getWaitSums();
+				expect(waits).toEqual([]);
+			});
+		});
+
+		describe('when the job has no creation date', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build({
+					status: BoardImportJobStatus.RUNNING,
+					attempts: 1,
+					startedAt: new Date('2026-01-01T00:10:00.000Z'),
+				});
+
+				return { job };
+			};
+
+			it('should record no wait', async () => {
+				const { job } = setup();
+
+				service.countStartedAttempt(job);
+
+				const waits = await getWaitSums();
+				expect(waits).toEqual([]);
 			});
 		});
 	});
@@ -127,11 +211,12 @@ describe(BoardImportJobMetricsService.name, () => {
 
 				const durationInSeconds = 30;
 				const reason = BoardImportJobLogReason.SOURCE_NOT_READABLE;
+				const cause = BoardImportFailureCause.SOURCE;
 				const job = boardImportJobFactory.build({
 					status: BoardImportJobStatus.RUNNING,
 					startedAt: new Date(now.getTime() - durationInSeconds * 1000),
 				});
-				const expectedValues = [{ labels: { source: job.source.type, reason }, value: 1 }];
+				const expectedValues = [{ labels: { source: job.source.type, reason, cause }, value: 1 }];
 				const expectedDurations = [
 					{ labels: { source: job.source.type, status: BoardImportJobStatus.FAILED }, value: durationInSeconds },
 				];
@@ -139,7 +224,7 @@ describe(BoardImportJobMetricsService.name, () => {
 				return { job, reason, expectedValues, expectedDurations };
 			};
 
-			it('should count the job for its source and the reason', async () => {
+			it('should count the job for its source, the reason and the cause of the reason', async () => {
 				const { job, reason, expectedValues } = setup();
 
 				service.countFailedJob(reason, job);
@@ -180,7 +265,8 @@ describe(BoardImportJobMetricsService.name, () => {
 	describe('countUnreadableJob', () => {
 		describe('when a job cannot be read', () => {
 			const setup = () => {
-				const labels = { source: 'unknown', reason: BoardImportJobLogReason.JOB_UNREADABLE };
+				const cause = BoardImportFailureCause.SYSTEM;
+				const labels = { source: 'unknown', reason: BoardImportJobLogReason.JOB_UNREADABLE, cause };
 				const expectedValues = [{ labels, value: 1 }];
 
 				return { expectedValues };

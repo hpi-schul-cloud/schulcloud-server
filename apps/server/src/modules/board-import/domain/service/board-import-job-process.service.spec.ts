@@ -124,11 +124,12 @@ describe(BoardImportJobProcessService.name, () => {
 				expect(logger.info).toHaveBeenNthCalledWith(2, 'Board import job finished', logData);
 			});
 
-			it('should count the finished job', async () => {
+			it('should count the started attempt and the finished job', async () => {
 				const { job, startedJob } = setup();
 
 				await service.process(job.id);
 
+				expect(metrics.countStartedAttempt).toHaveBeenCalledWith(startedJob);
 				expect(metrics.countFinishedJob).toHaveBeenCalledWith(startedJob);
 			});
 		});

@@ -160,6 +160,7 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 					target: { type: entity.targetType, id: entity.targetId.toHexString() },
 					expiresAt: entity.expiresAt,
 					attempts: entity.attempts,
+					createdAt: entity.createdAt,
 					startedAt: entity.startedAt,
 					boardId: boardId.toHexString(),
 					checkpoints: [],
@@ -285,15 +286,15 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				const status = BoardImportJobStatus.RUNNING;
 				const attempts = 1;
 
-				return { id: entity.id, now, status, attempts };
+				return { id: entity.id, now, status, attempts, createdAt: entity.createdAt };
 			};
 
-			it('should return the running job with one attempt and the start time', async () => {
-				const { id, now, status, attempts } = await setup();
+			it('should return the running job with one attempt, the start time and the creation date', async () => {
+				const { id, now, status, attempts, createdAt } = await setup();
 
 				const job = await repo.startAttempt(id, now);
 
-				expect(job?.getProps()).toMatchObject({ id, status, attempts, startedAt: now });
+				expect(job?.getProps()).toMatchObject({ id, status, attempts, startedAt: now, createdAt });
 			});
 
 			it('should store the change', async () => {

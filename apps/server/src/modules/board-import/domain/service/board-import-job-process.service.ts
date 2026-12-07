@@ -72,6 +72,7 @@ export class BoardImportJobProcessService {
 			return;
 		}
 
+		this.boardImportJobMetricsService.countStartedAttempt(startedJob);
 		this.logger.info('Board import job started', { jobId, attempts: startedJob.attempts });
 
 		await this.runAndClose(startedJob, remainingTimeInMs);

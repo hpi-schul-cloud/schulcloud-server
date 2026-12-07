@@ -9,7 +9,40 @@ const UNKNOWN_SOURCE = 'unknown';
 
 export const BOARD_IMPORT_JOB_NOT_PUBLISHED_REASON = 'job-not-published';
 
-// The labels are the source type, the status and the reason only. A value from a board, a link or a user must never
+type FailureReason = BoardImportJobLogReason | typeof BOARD_IMPORT_JOB_NOT_PUBLISHED_REASON;
+
+export enum BoardImportFailureCause {
+	// The account of the user or the rights of the user changed after the start of the import.
+	USER = 'user',
+	// The source did not give a board that the import can read.
+	SOURCE = 'source',
+	// The import itself did not work. Only this cause shows a fault of the service.
+	SYSTEM = 'system',
+}
+
+const FAILURE_CAUSES: Record<FailureReason, BoardImportFailureCause> = {
+	[BoardImportJobLogReason.USER_NOT_FOUND]: BoardImportFailureCause.USER,
+	[BoardImportJobLogReason.ACCOUNT_NOT_FOUND]: BoardImportFailureCause.USER,
+	[BoardImportJobLogReason.ACCOUNT_DEACTIVATED]: BoardImportFailureCause.USER,
+	[BoardImportJobLogReason.BOARD_API_FORBIDDEN]: BoardImportFailureCause.USER,
+	[BoardImportJobLogReason.SOURCE_LINK_REJECTED]: BoardImportFailureCause.SOURCE,
+	[BoardImportJobLogReason.SOURCE_NOT_READABLE]: BoardImportFailureCause.SOURCE,
+	[BoardImportJobLogReason.SOURCE_RESPONSE_TOO_LARGE]: BoardImportFailureCause.SOURCE,
+	[BoardImportJobLogReason.SOURCE_TOO_MANY_REDIRECTS]: BoardImportFailureCause.SOURCE,
+	[BoardImportJobLogReason.SOURCE_FILE_NOT_READABLE]: BoardImportFailureCause.SOURCE,
+	[BoardImportJobLogReason.SOURCE_BOARD_TYPE_NOT_SUPPORTED]: BoardImportFailureCause.SOURCE,
+	[BoardImportJobLogReason.SOURCE_UNKNOWN]: BoardImportFailureCause.SYSTEM,
+	[BoardImportJobLogReason.PLAN_VERSION_NOT_SUPPORTED]: BoardImportFailureCause.SYSTEM,
+	[BoardImportJobLogReason.MAX_ATTEMPTS]: BoardImportFailureCause.SYSTEM,
+	[BoardImportJobLogReason.MAX_DURATION]: BoardImportFailureCause.SYSTEM,
+	[BoardImportJobLogReason.JOB_NOT_FOUND]: BoardImportFailureCause.SYSTEM,
+	[BoardImportJobLogReason.JOB_CLOSED]: BoardImportFailureCause.SYSTEM,
+	[BoardImportJobLogReason.OUTDATED_ATTEMPT]: BoardImportFailureCause.SYSTEM,
+	[BoardImportJobLogReason.JOB_UNREADABLE]: BoardImportFailureCause.SYSTEM,
+	[BOARD_IMPORT_JOB_NOT_PUBLISHED_REASON]: BoardImportFailureCause.SYSTEM,
+};
+
+// The labels are the source type, the status, the reason and its cause only. A value from a board, a link or a user must never
 // be a label.
 @Injectable()
 export class BoardImportJobMetricsService {
@@ -28,7 +61,7 @@ export class BoardImportJobMetricsService {
 	public static readonly failedJobsCounter = new Counter({
 		name: 'sc_board_import_jobs_failed_total',
 		help: 'Number of import jobs with the end status failed',
-		labelNames: ['source', 'reason'],
+		labelNames: ['source', 'reason', 'cause'],
 	});
 
 	public static readonly retriedAttemptsCounter = new Counter({
@@ -44,15 +77,29 @@ export class BoardImportJobMetricsService {
 		buckets: [0.5, 1, 2.5, 5, 10, 20, 30, 60, 120, 300, 600, 1500],
 	});
 
+	public static readonly jobWaitHistogram = new Histogram({
+		name: 'sc_board_import_job_wait_seconds',
+		help: 'Time from the creation of an import job to its first start',
+		labelNames: ['source'],
+		buckets: [1, 2.5, 5, 10, 20, 30, 60, 120, 300, 600, 1800],
+	});
+
 	public countCreatedJob(job: BoardImportJob): void {
 		BoardImportJobMetricsService.createdJobsCounter.inc({ source: job.source.type });
 	}
 
 	public countNotPublishedJob(job: BoardImportJob): void {
-		BoardImportJobMetricsService.failedJobsCounter.inc({
-			source: job.source.type,
-			reason: BOARD_IMPORT_JOB_NOT_PUBLISHED_REASON,
-		});
+		this.countFailure(job.source.type, BOARD_IMPORT_JOB_NOT_PUBLISHED_REASON);
+	}
+
+	// Only the first start of a job ends its wait. A later attempt starts after a failed one, not after the creation.
+	public countStartedAttempt(job: BoardImportJob): void {
+		if (job.attempts !== 1 || !job.startedAt || !job.createdAt) {
+			return;
+		}
+		const waitInSeconds = (job.startedAt.getTime() - job.createdAt.getTime()) / MILLISECONDS_PER_SECOND;
+
+		BoardImportJobMetricsService.jobWaitHistogram.observe({ source: job.source.type }, waitInSeconds);
 	}
 
 	public countFinishedJob(job: BoardImportJob): void {
@@ -61,20 +108,21 @@ export class BoardImportJobMetricsService {
 	}
 
 	public countFailedJob(reason: BoardImportJobLogReason, job: BoardImportJob): void {
-		BoardImportJobMetricsService.failedJobsCounter.inc({ source: job.source.type, reason });
+		this.countFailure(job.source.type, reason);
 		this.observeDuration(job, BoardImportJobStatus.FAILED);
 	}
 
 	// A job that the worker cannot read has no known source.
 	public countUnreadableJob(): void {
-		BoardImportJobMetricsService.failedJobsCounter.inc({
-			source: UNKNOWN_SOURCE,
-			reason: BoardImportJobLogReason.JOB_UNREADABLE,
-		});
+		this.countFailure(UNKNOWN_SOURCE, BoardImportJobLogReason.JOB_UNREADABLE);
 	}
 
 	public countRetriedAttempt(job: BoardImportJob): void {
 		BoardImportJobMetricsService.retriedAttemptsCounter.inc({ source: job.source.type });
+	}
+
+	private countFailure(source: string, reason: FailureReason): void {
+		BoardImportJobMetricsService.failedJobsCounter.inc({ source, reason, cause: FAILURE_CAUSES[reason] });
 	}
 
 	private observeDuration(job: BoardImportJob, status: BoardImportJobStatus): void {
