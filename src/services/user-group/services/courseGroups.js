@@ -45,9 +45,8 @@ class CourseGroups {
 	}
 
 	async remove(id, params) {
-		// remove the course group first, so its lessons are only removed if the restricted removal succeeded
-		const courseGroup = await this.app.service('courseGroupModel').remove(id, prepareInternalParams(params));
 		await removeLessonsByCourseGroupId(id);
+		const courseGroup = await this.app.service('courseGroupModel').remove(id, prepareInternalParams(params));
 		return courseGroup;
 	}
 
