@@ -105,7 +105,7 @@ export class BoardImportConfig {
 }
 
 const MAX_TIMER_DELAY_IN_SECONDS = MAX_TIMER_DELAY_IN_MINUTES * 60;
-export const MIN_INTERVAL_OF_HOST_PATTERN = /^([^=\s]+)=(\d+)$/;
+const MIN_INTERVAL_OF_HOST_PATTERN = /^([^=\s]+)=(\d+)$/;
 
 // The limits for one request to a source. See ADR 0013.
 @Configuration()
@@ -164,6 +164,15 @@ export class BoardImportSourceRequestConfig {
 	@Min(0)
 	@Max(MAX_TIMER_DELAY_IN_SECONDS)
 	public maxRetryDelayInSeconds = 30;
+
+	public getMinIntervalInMilliseconds(host: string): number {
+		const intervalOfHost = this.minIntervalsByHost
+			.map((entry) => MIN_INTERVAL_OF_HOST_PATTERN.exec(entry))
+			.find((match) => match?.[1] === host);
+		const minInterval = intervalOfHost ? Number(intervalOfHost[2]) : this.minIntervalInMilliseconds;
+
+		return minInterval;
+	}
 }
 
 // The limits for one file. A file above a limit becomes a link to the file in the source. See ADR 0022.

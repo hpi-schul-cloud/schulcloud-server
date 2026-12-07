@@ -699,52 +699,28 @@ describe(BoardImportSourceHttpClientService.name, () => {
 			});
 		});
 
-		describe('when the source names a wait time in seconds in the Retry-After header', () => {
-			const setup = () => {
-				jest.useFakeTimers();
-				const retryAfterInSeconds = 5;
-				config.maxRetries = 1;
-				config.retryDelayInMilliseconds = 1000;
-				const { request } = setupRequest({ url: 'https://retry-after-seconds.source.example/graphql' });
-				mockLinkChecks(true);
-				mockResponseWithRetryAfter(429, String(retryAfterInSeconds));
-				mockResponse(200);
+		describe('when the source names a wait time in the Retry-After header', () => {
+			const now = new Date('2026-01-01T00:00:00.000Z');
+			const retryAfterInSeconds = 5;
+			const retryAfterDate = new Date(now.getTime() + retryAfterInSeconds * 1000).toUTCString();
 
-				return { request, retryAfterInSeconds };
-			};
-
-			it('should send the retry only after this time', async () => {
-				const { request, retryAfterInSeconds } = setup();
-
-				const result = service.request(request);
-				await jest.advanceTimersByTimeAsync(retryAfterInSeconds * 1000 - 1);
-				const callsBeforeDelay = axiosInstance.request.mock.calls.length;
-				await jest.advanceTimersByTimeAsync(1);
-				await result;
-
-				expect(callsBeforeDelay).toEqual(1);
-				expect(axiosInstance.request).toHaveBeenCalledTimes(2);
-			});
-		});
-
-		describe('when the source names a date in the Retry-After header', () => {
-			const setup = () => {
-				const now = new Date('2026-01-01T00:00:00.000Z');
+			const setup = (host: string, retryAfter: string) => {
 				jest.useFakeTimers({ now });
-				const retryAfterInSeconds = 5;
-				const retryAfter = new Date(now.getTime() + retryAfterInSeconds * 1000).toUTCString();
 				config.maxRetries = 1;
 				config.retryDelayInMilliseconds = 1000;
-				const { request } = setupRequest({ url: 'https://retry-after-date.source.example/graphql' });
+				const { request } = setupRequest({ url: `https://${host}/graphql` });
 				mockLinkChecks(true);
-				mockResponseWithRetryAfter(503, retryAfter);
+				mockResponseWithRetryAfter(429, retryAfter);
 				mockResponse(200);
 
-				return { request, retryAfterInSeconds };
+				return { request };
 			};
 
-			it('should send the retry only at this date', async () => {
-				const { request, retryAfterInSeconds } = setup();
+			it.each([
+				['a number of seconds', 'retry-after-seconds.source.example', String(retryAfterInSeconds)],
+				['a date', 'retry-after-date.source.example', retryAfterDate],
+			])('should send the retry only after this time for %s', async (_name, host, retryAfter) => {
+				const { request } = setup(host, retryAfter);
 
 				const result = service.request(request);
 				await jest.advanceTimersByTimeAsync(retryAfterInSeconds * 1000 - 1);
@@ -809,7 +785,6 @@ describe(BoardImportSourceHttpClientService.name, () => {
 			const setup = () => {
 				jest.useFakeTimers();
 				const abortController = new AbortController();
-				const reason = new Error('job aborted');
 				config.maxRetries = 1;
 				const { request } = setupRequest({
 					url: 'https://abort-during-wait.source.example/graphql',
@@ -817,6 +792,8 @@ describe(BoardImportSourceHttpClientService.name, () => {
 				});
 				mockLinkChecks(true);
 				mockResponse(503, 'error');
+
+				const reason = new Error('job aborted');
 
 				return { request, abortController, reason };
 			};

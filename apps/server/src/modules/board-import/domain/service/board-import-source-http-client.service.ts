@@ -3,11 +3,7 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { type AxiosRequestConfig, type AxiosResponse, isAxiosError } from 'axios';
 import { addAbortSignal, pipeline, type Readable, Transform } from 'node:stream';
 import { RequestFilteringHttpsAgent } from 'request-filtering-agent';
-import {
-	BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN,
-	BoardImportSourceRequestConfig,
-	MIN_INTERVAL_OF_HOST_PATTERN,
-} from '../../board-import.config';
+import { BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN, BoardImportSourceRequestConfig } from '../../board-import.config';
 import { BoardImportJobRejectedError, BoardImportSourceFileTooLargeError } from '../error';
 import { BoardImportJobLogReason } from '../type';
 import { BoardImportSourceService } from './board-import-source.service';
@@ -254,12 +250,12 @@ export class BoardImportSourceHttpClientService {
 			}
 
 			this.discard(response);
-			const retryAfterInMs = this.getRetryAfterInMs(response);
-			if (retries >= this.config.maxRetries || (retryAfterInMs ?? 0) > maxRetryDelayInMs) {
+			const exponentialDelayInMs = Math.min(this.config.retryDelayInMilliseconds * 2 ** retries, maxRetryDelayInMs);
+			const delayInMs = this.getRetryAfterInMs(response) ?? exponentialDelayInMs;
+			if (retries >= this.config.maxRetries || delayInMs > maxRetryDelayInMs) {
 				throw this.temporaryError();
 			}
-			const exponentialDelayInMs = Math.min(this.config.retryDelayInMilliseconds * 2 ** retries, maxRetryDelayInMs);
-			this.delayHost(host, retryAfterInMs ?? exponentialDelayInMs);
+			this.delayHost(host, delayInMs);
 		}
 	}
 
@@ -267,7 +263,7 @@ export class BoardImportSourceHttpClientService {
 	private async waitForHost(host: string, signal: AbortSignal): Promise<void> {
 		const now = Date.now();
 		const requestTime = Math.max(now, this.nextRequestTimes.get(host) ?? 0);
-		this.nextRequestTimes.set(host, requestTime + this.getMinIntervalInMs(host));
+		this.nextRequestTimes.set(host, requestTime + this.config.getMinIntervalInMilliseconds(host));
 
 		if (requestTime > now) {
 			await this.wait(requestTime - now, signal);
@@ -279,15 +275,6 @@ export class BoardImportSourceHttpClientService {
 		const requestTime = Math.max(Date.now() + delayInMs, this.nextRequestTimes.get(host) ?? 0);
 
 		this.nextRequestTimes.set(host, requestTime);
-	}
-
-	private getMinIntervalInMs(host: string): number {
-		const intervalOfHost = this.config.minIntervalsByHost
-			.map((entry) => MIN_INTERVAL_OF_HOST_PATTERN.exec(entry))
-			.find((match) => match?.[1] === host);
-		const minIntervalInMs = intervalOfHost ? Number(intervalOfHost[2]) : this.config.minIntervalInMilliseconds;
-
-		return minIntervalInMs;
 	}
 
 	// The header has a number of seconds or a date.
@@ -306,6 +293,8 @@ export class BoardImportSourceHttpClientService {
 		return retryAfterInMs;
 	}
 
+	// Uses the global timer and not the promise timer of Node.js, because the fake timers of the tests replace only
+	// the global timer.
 	private async wait(delayInMs: number, signal: AbortSignal): Promise<void> {
 		await new Promise<void>((resolve) => {
 			const stop = (): void => {
