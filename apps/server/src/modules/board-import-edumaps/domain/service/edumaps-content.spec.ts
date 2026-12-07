@@ -16,8 +16,11 @@ describe(mapEdumapsContent.name, () => {
 	const file = (name: string, url?: string): IntermediateElement => {
 		return { type: IntermediateElementType.FILE, name, ...(url !== undefined && { url }) };
 	};
-	const notSupported = (kind: EdumapsNotSupportedKind): IntermediateElement => {
-		return { type: IntermediateElementType.NOT_SUPPORTED, kind };
+	const notSupported = (kind: EdumapsNotSupportedKind, html?: string): IntermediateElement => {
+		return { type: IntermediateElementType.NOT_SUPPORTED, kind, ...(html !== undefined && { html }) };
+	};
+	const collaborativeText = (url: string): IntermediateElement => {
+		return { type: IntermediateElementType.COLLABORATIVE_TEXT, url };
 	};
 
 	describe('when the content is empty', () => {
@@ -195,30 +198,83 @@ describe(mapEdumapsContent.name, () => {
 	});
 
 	describe('when a paragraph starts with the link of a team text', () => {
-		it('should give a not supported element without the caption', () => {
-			const content = 'https://team.edumaps.de/p/www_1_2_abc\nTeam text of today\n\nAfter';
+		it('should give a collaborative text with the address and keep the caption as text', () => {
+			const url = 'https://team.edumaps.de/p/www_1_2_abc';
+			const content = `${url} Team text\nof today\n\nAfter`;
 
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([notSupported(EdumapsNotSupportedKind.TEAM_TEXT), text('<p>After</p>')]);
+			expect(result).toEqual([collaborativeText(url), text('<p>Team text<br>of today</p><p>After</p>')]);
 		});
 	});
 
 	describe('when the content has a widget', () => {
 		it.each([
-			['<poll>\nOption A\nOption B\n</poll>', EdumapsNotSupportedKind.POLL],
-			['<poll1>\nOption A\n</poll1>', EdumapsNotSupportedKind.POLL],
-			['<poll-hide>\nOption A\n</poll-hide>', EdumapsNotSupportedKind.POLL],
-			['<check>\nA\n</check>', EdumapsNotSupportedKind.CHECKLIST],
-			['<check-yesno>\nA\nB\n</check-yesno>', EdumapsNotSupportedKind.CHECKLIST],
-			['<quiz>\nA\n#B\n</quiz>', EdumapsNotSupportedKind.QUIZ],
+			[
+				'<poll>\nOption A\nOption B\n</poll>',
+				EdumapsNotSupportedKind.POLL,
+				'<ul><li>Option A</li><li>Option B</li></ul>',
+			],
+			['<poll1>\nOption A\n</poll1>', EdumapsNotSupportedKind.POLL, '<ul><li>Option A</li></ul>'],
+			['<poll-hide>\nOption A\n</poll-hide>', EdumapsNotSupportedKind.POLL, '<ul><li>Option A</li></ul>'],
+			['<check>\nA\n</check>', EdumapsNotSupportedKind.CHECKLIST, '<ul><li>A</li></ul>'],
+			['<check-yesno>\nA\nB\n</check-yesno>', EdumapsNotSupportedKind.CHECKLIST, '<ul><li>A</li><li>B</li></ul>'],
+			['<check-yesno>\nA\nB\n<check-yesno>', EdumapsNotSupportedKind.CHECKLIST, '<ul><li>A</li><li>B</li></ul>'],
+			[
+				'<check>\nA\n<check-yesno>\n</check>',
+				EdumapsNotSupportedKind.CHECKLIST,
+				'<ul><li>A</li><li>&lt;check-yesno&gt;</li></ul>',
+			],
+			[
+				'<poll>\nScan {qrcode: https://a.de }\nWait &&count:60&&\n&&count:30&&\n</poll>',
+				EdumapsNotSupportedKind.POLL,
+				'<ul><li>Scan https://a.de</li><li>Wait</li></ul>',
+			],
+			[
+				'<poll>\n**A**\n\n// note\n<b>\n</poll>',
+				EdumapsNotSupportedKind.POLL,
+				'<ul><li><strong>A</strong></li><li>&lt;b&gt;</li></ul>',
+			],
+		])('should give a not supported element with the kind and the entries as a list for %j', (content, kind, html) => {
+			const result = mapEdumapsContent(`Before\n\n${content}\n\nAfter`);
+
+			expect(result).toEqual([text('<p>Before</p>'), notSupported(kind, html), text('<p>After</p>')]);
+		});
+
+		it('should give the question and the answers of a quiz without the mark of the correct answer', () => {
+			const content = '<quiz>\nHow many legs?\n6\n#8\n# 10\n</quiz>';
+			const expectedHtml = '<p>How many legs?</p><ul><li>6</li><li>8</li><li>10</li></ul>';
+
+			const result = mapEdumapsContent(content);
+
+			expect(result).toEqual([notSupported(EdumapsNotSupportedKind.QUIZ, expectedHtml)]);
+		});
+
+		it.each([
 			['<test1-en>\nword\n</test1>', EdumapsNotSupportedKind.LANGUAGE_EXERCISE],
+			['<poll>\n</poll>', EdumapsNotSupportedKind.POLL],
+			['<quiz>\n</quiz>', EdumapsNotSupportedKind.QUIZ],
 			['&&count:60&&', EdumapsNotSupportedKind.COUNTDOWN],
-			['{qrcode:https://example.com}', EdumapsNotSupportedKind.QR_CODE],
-		])('should give a not supported element with the kind for %j', (content, expectedKind) => {
+		])('should give a not supported element without text for %j', (content, expectedKind) => {
 			const result = mapEdumapsContent(`Before\n\n${content}\n\nAfter`);
 
 			expect(result).toEqual([text('<p>Before</p>'), notSupported(expectedKind), text('<p>After</p>')]);
+		});
+
+		it('should give a link for a QR code of an address', () => {
+			const result = mapEdumapsContent('Before\n\n{qrcode: https://example.com/a?b=1 }\n\nAfter');
+
+			expect(result).toEqual([text('<p>Before</p>'), link('https://example.com/a?b=1'), text('<p>After</p>')]);
+		});
+
+		it.each([
+			['Scan {qrcode:My **secret** text} now', '<p>Scan My <strong>secret</strong> text now</p>'],
+			['{qrcode:ftp://example.com}', '<p>ftp://example.com</p>'],
+			['{qrcode:<b>}', '<p>&lt;b&gt;</p>'],
+		])('should keep the content of a QR code that is not an address as text: %s', (content, expectedHtml) => {
+			const result = mapEdumapsContent(content);
+
+			expect(result).toEqual([text(expectedHtml)]);
 		});
 
 		it('should put the QR codes and countdowns of a line after the text, in the order of the source', () => {
@@ -228,7 +284,7 @@ describe(mapEdumapsContent.name, () => {
 
 			expect(result).toEqual([
 				text('<p>QR: and here</p>'),
-				notSupported(EdumapsNotSupportedKind.QR_CODE),
+				link('https://example.com/'),
 				notSupported(EdumapsNotSupportedKind.COUNTDOWN),
 			]);
 		});
@@ -240,7 +296,7 @@ describe(mapEdumapsContent.name, () => {
 
 			expect(result).toEqual([
 				text('<details><p>Hidden the answer is 42<br>more</p></details>'),
-				notSupported(EdumapsNotSupportedKind.QR_CODE),
+				link('https://example.com/'),
 			]);
 		});
 
@@ -249,7 +305,7 @@ describe(mapEdumapsContent.name, () => {
 
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([text('<p><strong>Scan now</strong></p>'), notSupported(EdumapsNotSupportedKind.QR_CODE)]);
+			expect(result).toEqual([text('<p><strong>Scan now</strong></p>'), link('https://example.com/')]);
 		});
 
 		it('should keep italic text around a QR code', () => {
@@ -257,7 +313,7 @@ describe(mapEdumapsContent.name, () => {
 
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([text('<p><em>Scan</em></p>'), notSupported(EdumapsNotSupportedKind.QR_CODE)]);
+			expect(result).toEqual([text('<p><em>Scan</em></p>'), link('https://example.com/')]);
 		});
 
 		it('should not add a space where the QR code touches a word', () => {
@@ -265,7 +321,7 @@ describe(mapEdumapsContent.name, () => {
 
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([text('<p>Scan.</p>'), notSupported(EdumapsNotSupportedKind.QR_CODE)]);
+			expect(result).toEqual([text('<p>Scan.</p>'), link('https://example.com/')]);
 		});
 
 		it.each(['Scan {qrcode:https://example.com}now', 'Scan{qrcode:https://example.com} now'])(
@@ -273,7 +329,7 @@ describe(mapEdumapsContent.name, () => {
 			(content) => {
 				const result = mapEdumapsContent(content);
 
-				expect(result).toEqual([text('<p>Scan now</p>'), notSupported(EdumapsNotSupportedKind.QR_CODE)]);
+				expect(result).toEqual([text('<p>Scan now</p>'), link('https://example.com/')]);
 			}
 		);
 
@@ -282,7 +338,7 @@ describe(mapEdumapsContent.name, () => {
 
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([notSupported(EdumapsNotSupportedKind.QR_CODE), text('<p>Text</p>')]);
+			expect(result).toEqual([link('https://example.com/'), text('<p>Text</p>')]);
 		});
 
 		it('should put a QR code after a link before the text after a blank line', () => {
@@ -290,11 +346,7 @@ describe(mapEdumapsContent.name, () => {
 
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([
-				link('https://example.com/'),
-				notSupported(EdumapsNotSupportedKind.QR_CODE),
-				text('<p>Text</p>'),
-			]);
+			expect(result).toEqual([link('https://example.com/'), link('https://example.org/'), text('<p>Text</p>')]);
 		});
 
 		it('should give each of the widgets that follow each other', () => {
@@ -304,9 +356,9 @@ describe(mapEdumapsContent.name, () => {
 
 			expect(result).toEqual([
 				text('<p>A B</p>'),
-				notSupported(EdumapsNotSupportedKind.QR_CODE),
+				link('https://example.com/'),
 				notSupported(EdumapsNotSupportedKind.COUNTDOWN),
-				notSupported(EdumapsNotSupportedKind.QR_CODE),
+				link('https://example.org/'),
 			]);
 		});
 
@@ -315,11 +367,7 @@ describe(mapEdumapsContent.name, () => {
 
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([
-				text('<p>Scan</p>'),
-				notSupported(EdumapsNotSupportedKind.QR_CODE),
-				text('<h1>Next</h1><p>More</p>'),
-			]);
+			expect(result).toEqual([text('<p>Scan</p>'), link('https://example.com/'), text('<h1>Next</h1><p>More</p>')]);
 		});
 
 		it('should put a QR code in a list after the list', () => {
@@ -329,7 +377,7 @@ describe(mapEdumapsContent.name, () => {
 
 			expect(result).toEqual([
 				text('<ul><li>A</li><li>B</li></ul>'),
-				notSupported(EdumapsNotSupportedKind.QR_CODE),
+				link('https://example.com/'),
 				text('<pre><code>code</code></pre>'),
 			]);
 		});
@@ -341,7 +389,7 @@ describe(mapEdumapsContent.name, () => {
 
 			expect(result).toEqual([
 				text('<blockquote><p>A</p><p>B</p></blockquote>'),
-				notSupported(EdumapsNotSupportedKind.QR_CODE),
+				link('https://example.com/'),
 				text('<p>After</p>'),
 			]);
 		});
@@ -353,7 +401,7 @@ describe(mapEdumapsContent.name, () => {
 
 			expect(result).toEqual([
 				text('<p>&lt;poll&gt;<br>A</p><p>Important text</p>'),
-				notSupported(EdumapsNotSupportedKind.QUIZ),
+				notSupported(EdumapsNotSupportedKind.QUIZ, '<p>Q</p>'),
 			]);
 		});
 

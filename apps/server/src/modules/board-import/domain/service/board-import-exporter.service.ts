@@ -44,6 +44,7 @@ const CONTENT_ELEMENT_TYPES: Record<PlannedElementType, ContentElementType> = {
 	[PlannedElementType.LINK]: ContentElementType.LINK,
 	[PlannedElementType.VIDEO_CONFERENCE]: ContentElementType.VIDEO_CONFERENCE,
 	[PlannedElementType.FILE]: ContentElementType.FILE,
+	[PlannedElementType.COLLABORATIVE_TEXT_EDITOR]: ContentElementType.COLLABORATIVE_TEXT_EDITOR,
 };
 
 type ElementData =
@@ -201,7 +202,8 @@ export class BoardImportExporterService {
 	}
 
 	// A card that an attempt before left open continues after its last stored element. Title, colour, text and
-	// video conference can be written two times without harm, so only the other elements are stored. See ADR 0021.
+	// video conference can be written two times without harm, and a collaborative text editor is not written. So only
+	// the other elements are stored. See ADR 0021.
 	private async writeCard(
 		job: BoardImportJob,
 		columnIndex: number,
@@ -440,6 +442,11 @@ export class BoardImportExporterService {
 			}
 
 			return { type: ContentElementType.VIDEO_CONFERENCE, content: { title: plannedElement.title } };
+		}
+
+		// A collaborative text editor has no content that the board API can set.
+		if (plannedElement.type === PlannedElementType.COLLABORATIVE_TEXT_EDITOR) {
+			return undefined;
 		}
 
 		if (plannedElement.type === PlannedElementType.LINK) {

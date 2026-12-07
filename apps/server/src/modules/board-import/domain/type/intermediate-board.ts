@@ -6,6 +6,7 @@ export enum IntermediateElementType {
 	FILE = 'file',
 	LOCATION = 'location',
 	VIDEO_CONFERENCE = 'video-conference',
+	COLLABORATIVE_TEXT = 'collaborative-text',
 	NOT_SUPPORTED = 'not-supported',
 }
 
@@ -42,10 +43,19 @@ interface IntermediateVideoConferenceElement {
 	type: IntermediateElementType.VIDEO_CONFERENCE;
 }
 
+// A text that the readers of the source edit together. The model holds no content of the text.
+interface IntermediateCollaborativeTextElement {
+	type: IntermediateElementType.COLLABORATIVE_TEXT;
+	// The address of the text in the source.
+	url?: string;
+}
+
 // Content of the source that the model has no type for. The source decides the value of kind.
 interface IntermediateNotSupportedElement {
 	type: IntermediateElementType.NOT_SUPPORTED;
 	kind: string;
+	// The part of the content that is readable as text, as HTML of the source. It is not sanitized.
+	html?: string;
 }
 
 export type IntermediateElement =
@@ -54,6 +64,7 @@ export type IntermediateElement =
 	| IntermediateFileElement
 	| IntermediateLocationElement
 	| IntermediateVideoConferenceElement
+	| IntermediateCollaborativeTextElement
 	| IntermediateNotSupportedElement;
 
 // A missing value means that the source does not have the property or does not use it.
