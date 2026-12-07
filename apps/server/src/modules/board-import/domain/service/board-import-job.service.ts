@@ -8,7 +8,8 @@ import { BoardImportJobLimitReachedLoggableException } from '../error';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import { BoardImportJobStatus, type BoardImportSource, type BoardImportTarget } from '../type';
 
-const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
+const MILLISECONDS_PER_HOUR = 60 * 60 * 1000;
+const MILLISECONDS_PER_DAY = 24 * MILLISECONDS_PER_HOUR;
 
 @Injectable()
 export class BoardImportJobService {
@@ -18,9 +19,17 @@ export class BoardImportJobService {
 		private readonly boardImportJobProducer: BoardImportJobProducer
 	) {}
 
-	public async create(userId: EntityId, source: BoardImportSource, target: BoardImportTarget): Promise<BoardImportJob> {
-		await this.checkOpenJobLimit(userId);
+	// Two requests at the same time can both pass the check, so a user can go above the limit by the number of
+	// parallel requests.
+	public async checkOpenJobLimit(userId: EntityId): Promise<void> {
+		const createdAfter = new Date(Date.now() - this.config.openJobMaxAgeInHours * MILLISECONDS_PER_HOUR);
+		const openJobs = await this.boardImportJobRepo.countOpenByUser(userId, createdAfter);
+		if (openJobs >= this.config.maxOpenJobsPerUser) {
+			throw new BoardImportJobLimitReachedLoggableException(userId);
+		}
+	}
 
+	public async create(userId: EntityId, source: BoardImportSource, target: BoardImportTarget): Promise<BoardImportJob> {
 		const expiresAt = new Date(Date.now() + this.config.jobRetentionInDays * MILLISECONDS_PER_DAY);
 		const job = new BoardImportJob({
 			id: new ObjectId().toHexString(),
@@ -50,15 +59,6 @@ export class BoardImportJobService {
 		}
 
 		return savedJob;
-	}
-
-	// Two requests at the same time can both pass the check, so a user can go above the limit by the number of
-	// parallel requests.
-	private async checkOpenJobLimit(userId: EntityId): Promise<void> {
-		const openJobs = await this.boardImportJobRepo.countOpenByUser(userId);
-		if (openJobs >= this.config.maxOpenJobsPerUser) {
-			throw new BoardImportJobLimitReachedLoggableException(userId);
-		}
 	}
 
 	public async findById(id: EntityId): Promise<BoardImportJob | null> {

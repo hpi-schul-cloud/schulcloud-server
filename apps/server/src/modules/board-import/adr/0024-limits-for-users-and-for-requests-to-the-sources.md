@@ -17,7 +17,7 @@ Rejected alternatives:
 
 ## Decision
 
-- The import API rejects a new job when the user has too many jobs without an end status.
+- The import API rejects a new job when the user has too many jobs without an end status. Only jobs younger than a maximum age count, so that a job that never gets an end status does not block its user until it expires. The API checks the limit before it reads the source.
 - Each worker keeps a minimum interval between its requests to the same host. The workers share no state. The upper limit for a host is the rate of one worker multiplied by the maximum number of workers.
 - The checked client repeats a request after the status 408, 429 or 5xx. The wait time doubles with each retry up to a maximum. A `Retry-After` header of the source replaces the wait time. If it is above the maximum, the attempt fails.
 - When the retries are used up, the attempt fails as before ([0008](0008-retry-import-jobs-through-redelivery.md)).
@@ -28,3 +28,4 @@ Rejected alternatives:
 - A worker uses only its part of the permitted rate, also when the other workers have no work.
 - The wait times are part of the maximum duration of a job ([0008](0008-retry-import-jobs-through-redelivery.md)).
 - Parallel requests of one user can exceed the limit, because the count and the creation of the job are separate operations.
+- A job that waits or runs longer than the maximum age does not count, so a user can then exceed the limit.

@@ -32,6 +32,36 @@ describe(BoardImportConfig.name, () => {
 		});
 	});
 
+	describe('openJobMaxAgeInHours', () => {
+		const setup = (openJobMaxAgeInHours: number) => {
+			const config = new BoardImportConfig();
+			config.openJobMaxAgeInHours = openJobMaxAgeInHours;
+
+			return { config };
+		};
+
+		describe('when the value is 1', () => {
+			it('should be valid', () => {
+				const { config } = setup(1);
+
+				const errors = validateSync(config);
+
+				expect(errors).toHaveLength(0);
+			});
+		});
+
+		describe('when the value is 0', () => {
+			it('should be invalid', () => {
+				const { config } = setup(0);
+
+				const errors = validateSync(config);
+
+				expect(errors).toHaveLength(1);
+				expect(errors[0].constraints).toHaveProperty('min');
+			});
+		});
+	});
+
 	describe('jobRetentionInDays', () => {
 		const setup = (jobRetentionInDays: number) => {
 			const config = new BoardImportConfig();

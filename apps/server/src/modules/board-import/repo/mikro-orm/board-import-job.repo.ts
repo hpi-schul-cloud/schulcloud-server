@@ -51,10 +51,11 @@ export class BoardImportJobMikroOrmRepo
 		return domainObject;
 	}
 
-	public async countOpenByUser(userId: EntityId): Promise<number> {
+	public async countOpenByUser(userId: EntityId, createdAfter: Date): Promise<number> {
 		const count = await this.em.count(BoardImportJobEntity, {
 			userId: new ObjectId(userId),
 			status: { $in: OPEN_STATUSES },
+			createdAt: { $gt: createdAfter },
 		});
 
 		return count;

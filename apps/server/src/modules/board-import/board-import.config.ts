@@ -73,6 +73,14 @@ export class BoardImportConfig {
 	@Min(1)
 	public maxOpenJobsPerUser = 3;
 
+	// Only open jobs younger than this count for the limit, so that a job that never gets an end status does not block
+	// its user until it expires. Keep it above the time that a job can wait in the queue and run.
+	@ConfigProperty('BOARD_IMPORT_OPEN_JOB_MAX_AGE_IN_HOURS')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	public openJobMaxAgeInHours = 6;
+
 	@ConfigProperty('BOARD_IMPORT_JOB_MAX_ATTEMPTS')
 	@StringToNumber()
 	@IsInt()
