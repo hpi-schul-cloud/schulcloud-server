@@ -215,20 +215,34 @@ const pinIsVerified = (hook) => {
 		});
 };
 
+const IMMUTABLE_USER_ATTRIBUTES = new Set(['roles', 'schoolId']);
+
+const isImmutableUserPath = (path) => typeof path === 'string' && IMMUTABLE_USER_ATTRIBUTES.has(path.split('.')[0]);
+
+const removeImmutableUserPaths = (attributes) => {
+	if (!attributes || typeof attributes !== 'object') return;
+
+	Object.keys(attributes).forEach((path) => {
+		const value = attributes[path];
+
+		if (path.startsWith('$')) {
+			if (path === '$rename' && value && typeof value === 'object' && !Array.isArray(value)) {
+				Object.keys(value).forEach((sourcePath) => {
+					if (isImmutableUserPath(sourcePath) || isImmutableUserPath(value[sourcePath])) {
+						delete value[sourcePath];
+					}
+				});
+			} else {
+				removeImmutableUserPaths(value);
+			}
+		} else if (isImmutableUserPath(path)) {
+			delete attributes[path];
+		}
+	});
+};
+
 const protectImmutableAttributes = async (context) => {
-	const userIsSuperhero = await hasRoleNoHook(context, context.params.account.userId, 'superhero');
-	if (userIsSuperhero) return context;
-
-	delete context.data.roles;
-	delete (context.data.$push || {}).roles;
-	delete (context.data.$pull || {}).roles;
-	delete (context.data.$pop || {}).roles;
-	delete (context.data.$addToSet || {}).roles;
-	delete (context.data.$pullAll || {}).roles;
-	delete (context.data.$set || {}).roles;
-
-	delete context.data.schoolId;
-	delete (context.data.$set || {}).schoolId;
+	removeImmutableUserPaths(context.data);
 
 	return context;
 };

@@ -48,8 +48,9 @@
       kubeconfig: ~/.kube/config
       namespace: "{{ NAMESPACE }}"
       template: admin-api-ingress.yml.j2
-      apply: yes
-    when: WITH_API_ADMIN is defined and WITH_API_ADMIN|bool
+      state: >-
+        {{ 'present' if WITH_API_ADMIN|default(false)|bool
+           and WITH_API_ADMIN_INGRESS|default(false)|bool else 'absent' }}
     tags:
       - ingress
 
