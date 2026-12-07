@@ -45,8 +45,13 @@ describe(BoardImportSourceHttpClientService.name, () => {
 		await module.close();
 	});
 
+	beforeEach(() => {
+		Object.assign(config, new BoardImportSourceRequestConfig(), { minIntervalInMilliseconds: 0, maxRetries: 0 });
+	});
+
 	afterEach(() => {
 		jest.resetAllMocks();
+		jest.useRealTimers();
 	});
 
 	const setupRequest = (props: Partial<BoardImportSourceRequest> = {}) => {
@@ -70,6 +75,11 @@ describe(BoardImportSourceHttpClientService.name, () => {
 	const mockResponse = (status: number, data = '', location?: string): void => {
 		const headers = location === undefined ? {} : { location };
 		axiosInstance.request.mockResolvedValueOnce(axiosResponseFactory.build({ status, data, headers }));
+	};
+
+	const mockResponseWithRetryAfter = (status: number, retryAfter: string): void => {
+		const headers = { 'retry-after': retryAfter };
+		axiosInstance.request.mockResolvedValueOnce(axiosResponseFactory.build({ status, data: 'error', headers }));
 	};
 
 	const getSentConfig = (call: number): AxiosRequestConfig => {
@@ -476,6 +486,352 @@ describe(BoardImportSourceHttpClientService.name, () => {
 
 				expect(sourceService.isLinkOfSource).not.toHaveBeenCalled();
 				expect(axiosInstance.request).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when two requests go to the same host', () => {
+			const setup = () => {
+				jest.useFakeTimers();
+				const minIntervalInMilliseconds = 500;
+				config.minIntervalInMilliseconds = minIntervalInMilliseconds;
+				const { request } = setupRequest({ url: 'https://same-host.source.example/graphql' });
+				mockLinkChecks(true, true);
+				mockResponse(200);
+				mockResponse(200);
+
+				return { request, minIntervalInMilliseconds };
+			};
+
+			it('should send the second request only after the minimum interval', async () => {
+				const { request, minIntervalInMilliseconds } = setup();
+
+				await service.request(request);
+				const secondResult = service.request(request);
+				await jest.advanceTimersByTimeAsync(minIntervalInMilliseconds - 1);
+				const callsBeforeInterval = axiosInstance.request.mock.calls.length;
+				await jest.advanceTimersByTimeAsync(1);
+				await secondResult;
+
+				expect(callsBeforeInterval).toEqual(1);
+				expect(axiosInstance.request).toHaveBeenCalledTimes(2);
+			});
+		});
+
+		describe('when two requests go to different hosts', () => {
+			const setup = () => {
+				jest.useFakeTimers();
+				config.minIntervalInMilliseconds = 500;
+				const { request: firstRequest } = setupRequest({ url: 'https://first-host.source.example/graphql' });
+				const { request: secondRequest } = setupRequest({ url: 'https://second-host.source.example/graphql' });
+				mockLinkChecks(true, true);
+				mockResponse(200);
+				mockResponse(200);
+
+				return { firstRequest, secondRequest };
+			};
+
+			it('should send the second request without a wait', async () => {
+				const { firstRequest, secondRequest } = setup();
+
+				await service.request(firstRequest);
+				await service.request(secondRequest);
+
+				expect(axiosInstance.request).toHaveBeenCalledTimes(2);
+			});
+		});
+
+		describe('when the host of the requests has an own minimum interval', () => {
+			const setup = () => {
+				jest.useFakeTimers();
+				const minIntervalOfHostInMilliseconds = 2000;
+				config.minIntervalInMilliseconds = 500;
+				config.minIntervalsByHost = [`slow-host.source.example=${minIntervalOfHostInMilliseconds}`];
+				const { request } = setupRequest({ url: 'https://slow-host.source.example/graphql' });
+				mockLinkChecks(true, true);
+				mockResponse(200);
+				mockResponse(200);
+
+				return { request, minIntervalOfHostInMilliseconds };
+			};
+
+			it('should send the second request only after the interval of the host', async () => {
+				const { request, minIntervalOfHostInMilliseconds } = setup();
+
+				await service.request(request);
+				const secondResult = service.request(request);
+				await jest.advanceTimersByTimeAsync(minIntervalOfHostInMilliseconds - 1);
+				const callsBeforeInterval = axiosInstance.request.mock.calls.length;
+				await jest.advanceTimersByTimeAsync(1);
+				await secondResult;
+
+				expect(callsBeforeInterval).toEqual(1);
+				expect(axiosInstance.request).toHaveBeenCalledTimes(2);
+			});
+		});
+
+		describe('when the source redirects to the same host', () => {
+			const setup = () => {
+				jest.useFakeTimers();
+				const minIntervalInMilliseconds = 500;
+				config.minIntervalInMilliseconds = minIntervalInMilliseconds;
+				const { request } = setupRequest({ url: 'https://redirect-host.source.example/start' });
+				mockLinkChecks(true, true);
+				mockResponse(302, '', 'https://redirect-host.source.example/final');
+				mockResponse(200);
+
+				return { request, minIntervalInMilliseconds };
+			};
+
+			it('should send the request to the redirect target only after the minimum interval', async () => {
+				const { request, minIntervalInMilliseconds } = setup();
+
+				const result = service.request(request);
+				await jest.advanceTimersByTimeAsync(minIntervalInMilliseconds - 1);
+				const callsBeforeInterval = axiosInstance.request.mock.calls.length;
+				await jest.advanceTimersByTimeAsync(1);
+				await result;
+
+				expect(callsBeforeInterval).toEqual(1);
+				expect(axiosInstance.request).toHaveBeenCalledTimes(2);
+			});
+		});
+
+		describe('when the source answers two times with a temporary error and then with status 200', () => {
+			// Each test needs an own host, because the service keeps the next request time of a host.
+			let hostNumber = 0;
+
+			const setup = (status: number) => {
+				jest.useFakeTimers();
+				const retryDelayInMilliseconds = 1000;
+				config.maxRetries = 2;
+				config.retryDelayInMilliseconds = retryDelayInMilliseconds;
+				hostNumber += 1;
+				const { request } = setupRequest({ url: `https://backoff-${hostNumber}.source.example/graphql` });
+				const body = '{"data":{}}';
+				mockLinkChecks(true);
+				mockResponse(status, 'error');
+				mockResponse(status, 'error');
+				mockResponse(200, body);
+
+				return { request, body, retryDelayInMilliseconds };
+			};
+
+			it.each([408, 429, 500, 503])('should return the last answer for the status %s', async (status: number) => {
+				const { request, body, retryDelayInMilliseconds } = setup(status);
+
+				const result = service.request(request);
+				await jest.advanceTimersByTimeAsync(3 * retryDelayInMilliseconds);
+
+				await expect(result).resolves.toEqual({ status: 200, body, url: request.url });
+			});
+
+			it('should wait twice as long before the second retry as before the first retry', async () => {
+				const { request, retryDelayInMilliseconds } = setup(503);
+
+				const result = service.request(request);
+				await jest.advanceTimersByTimeAsync(retryDelayInMilliseconds - 1);
+				const callsBeforeFirstDelay = axiosInstance.request.mock.calls.length;
+				await jest.advanceTimersByTimeAsync(1);
+				const callsAfterFirstDelay = axiosInstance.request.mock.calls.length;
+				await jest.advanceTimersByTimeAsync(2 * retryDelayInMilliseconds - 1);
+				const callsBeforeSecondDelay = axiosInstance.request.mock.calls.length;
+				await jest.advanceTimersByTimeAsync(1);
+				await result;
+
+				expect(callsBeforeFirstDelay).toEqual(1);
+				expect(callsAfterFirstDelay).toEqual(2);
+				expect(callsBeforeSecondDelay).toEqual(2);
+				expect(axiosInstance.request).toHaveBeenCalledTimes(3);
+			});
+		});
+
+		describe('when the source answers with a temporary error more often than retries are permitted', () => {
+			const setup = () => {
+				jest.useFakeTimers();
+				const maxRetries = 2;
+				config.maxRetries = maxRetries;
+				const { request } = setupRequest({ url: 'https://always-failing.source.example/graphql' });
+				mockLinkChecks(true);
+				for (let i = 0; i <= maxRetries; i += 1) {
+					mockResponse(503, 'error');
+				}
+				const requestCount = maxRetries + 1;
+
+				return { request, requestCount };
+			};
+
+			it('should throw an error that permits a new attempt after the last retry', async () => {
+				const { request, requestCount } = setup();
+
+				const result = service.request(request).catch((e: unknown) => e);
+				await jest.runAllTimersAsync();
+				const error = await result;
+
+				expect(error).toBeInstanceOf(Error);
+				expect(error).not.toBeInstanceOf(BoardImportJobRejectedError);
+				expect(axiosInstance.request).toHaveBeenCalledTimes(requestCount);
+			});
+		});
+
+		describe('when the exponential delay is above the maximum retry delay', () => {
+			const setup = () => {
+				jest.useFakeTimers();
+				const maxRetryDelayInSeconds = 3;
+				config.maxRetries = 1;
+				config.retryDelayInMilliseconds = 10000;
+				config.maxRetryDelayInSeconds = maxRetryDelayInSeconds;
+				const { request } = setupRequest({ url: 'https://capped-delay.source.example/graphql' });
+				mockLinkChecks(true);
+				mockResponse(503, 'error');
+				mockResponse(200);
+
+				return { request, maxRetryDelayInSeconds };
+			};
+
+			it('should wait only for the maximum retry delay', async () => {
+				const { request, maxRetryDelayInSeconds } = setup();
+
+				const result = service.request(request);
+				await jest.advanceTimersByTimeAsync(maxRetryDelayInSeconds * 1000);
+				await result;
+
+				expect(axiosInstance.request).toHaveBeenCalledTimes(2);
+			});
+		});
+
+		describe('when the source names a wait time in seconds in the Retry-After header', () => {
+			const setup = () => {
+				jest.useFakeTimers();
+				const retryAfterInSeconds = 5;
+				config.maxRetries = 1;
+				config.retryDelayInMilliseconds = 1000;
+				const { request } = setupRequest({ url: 'https://retry-after-seconds.source.example/graphql' });
+				mockLinkChecks(true);
+				mockResponseWithRetryAfter(429, String(retryAfterInSeconds));
+				mockResponse(200);
+
+				return { request, retryAfterInSeconds };
+			};
+
+			it('should send the retry only after this time', async () => {
+				const { request, retryAfterInSeconds } = setup();
+
+				const result = service.request(request);
+				await jest.advanceTimersByTimeAsync(retryAfterInSeconds * 1000 - 1);
+				const callsBeforeDelay = axiosInstance.request.mock.calls.length;
+				await jest.advanceTimersByTimeAsync(1);
+				await result;
+
+				expect(callsBeforeDelay).toEqual(1);
+				expect(axiosInstance.request).toHaveBeenCalledTimes(2);
+			});
+		});
+
+		describe('when the source names a date in the Retry-After header', () => {
+			const setup = () => {
+				const now = new Date('2026-01-01T00:00:00.000Z');
+				jest.useFakeTimers({ now });
+				const retryAfterInSeconds = 5;
+				const retryAfter = new Date(now.getTime() + retryAfterInSeconds * 1000).toUTCString();
+				config.maxRetries = 1;
+				config.retryDelayInMilliseconds = 1000;
+				const { request } = setupRequest({ url: 'https://retry-after-date.source.example/graphql' });
+				mockLinkChecks(true);
+				mockResponseWithRetryAfter(503, retryAfter);
+				mockResponse(200);
+
+				return { request, retryAfterInSeconds };
+			};
+
+			it('should send the retry only at this date', async () => {
+				const { request, retryAfterInSeconds } = setup();
+
+				const result = service.request(request);
+				await jest.advanceTimersByTimeAsync(retryAfterInSeconds * 1000 - 1);
+				const callsBeforeDelay = axiosInstance.request.mock.calls.length;
+				await jest.advanceTimersByTimeAsync(1);
+				await result;
+
+				expect(callsBeforeDelay).toEqual(1);
+				expect(axiosInstance.request).toHaveBeenCalledTimes(2);
+			});
+		});
+
+		describe('when the Retry-After header is not a number and not a date', () => {
+			const setup = () => {
+				jest.useFakeTimers();
+				const retryDelayInMilliseconds = 1000;
+				config.maxRetries = 1;
+				config.retryDelayInMilliseconds = retryDelayInMilliseconds;
+				const { request } = setupRequest({ url: 'https://retry-after-invalid.source.example/graphql' });
+				mockLinkChecks(true);
+				mockResponseWithRetryAfter(503, 'soon');
+				mockResponse(200);
+
+				return { request, retryDelayInMilliseconds };
+			};
+
+			it('should send the retry after the exponential delay', async () => {
+				const { request, retryDelayInMilliseconds } = setup();
+
+				const result = service.request(request);
+				await jest.advanceTimersByTimeAsync(retryDelayInMilliseconds);
+				await result;
+
+				expect(axiosInstance.request).toHaveBeenCalledTimes(2);
+			});
+		});
+
+		describe('when the wait time of the Retry-After header is above the maximum retry delay', () => {
+			const setup = () => {
+				jest.useFakeTimers();
+				config.maxRetries = 3;
+				config.maxRetryDelayInSeconds = 30;
+				const { request } = setupRequest({ url: 'https://retry-after-long.source.example/graphql' });
+				mockLinkChecks(true);
+				mockResponseWithRetryAfter(429, '31');
+
+				return { request };
+			};
+
+			it('should throw an error that permits a new attempt and not send a retry', async () => {
+				const { request } = setup();
+
+				const error = await service.request(request).catch((e: unknown) => e);
+
+				expect(error).toBeInstanceOf(Error);
+				expect(error).not.toBeInstanceOf(BoardImportJobRejectedError);
+				expect(axiosInstance.request).toHaveBeenCalledTimes(1);
+			});
+		});
+
+		describe('when the signal aborts during the wait for a retry', () => {
+			const setup = () => {
+				jest.useFakeTimers();
+				const abortController = new AbortController();
+				const reason = new Error('job aborted');
+				config.maxRetries = 1;
+				const { request } = setupRequest({
+					url: 'https://abort-during-wait.source.example/graphql',
+					signal: abortController.signal,
+				});
+				mockLinkChecks(true);
+				mockResponse(503, 'error');
+
+				return { request, abortController, reason };
+			};
+
+			it('should throw the reason of the abort and not send a retry', async () => {
+				const { request, abortController, reason } = setup();
+
+				const result = service.request(request).catch((e: unknown) => e);
+				await jest.advanceTimersByTimeAsync(1);
+				abortController.abort(reason);
+				const error = await result;
+				await jest.runAllTimersAsync();
+
+				expect(error).toBe(reason);
+				expect(axiosInstance.request).toHaveBeenCalledTimes(1);
 			});
 		});
 	});
@@ -885,6 +1241,34 @@ describe(BoardImportSourceHttpClientService.name, () => {
 					expect(data.destroyed).toBe(true);
 				}
 			);
+		});
+
+		describe('when the source answers with a temporary error and then with status 200', () => {
+			const setup = () => {
+				jest.useFakeTimers();
+				const retryDelayInMilliseconds = 1000;
+				config.maxRetries = 1;
+				config.retryDelayInMilliseconds = retryDelayInMilliseconds;
+				const { request } = setupFileRequest({ url: 'https://backoff.files.source.example/attachments/1' });
+				mockFileLinkChecks(true);
+				const failedAnswer = mockFileResponse(503);
+				mockFileResponse(200);
+				const content = 'file content';
+
+				return { request, failedAnswer, content, retryDelayInMilliseconds };
+			};
+
+			it('should close the first answer and return the file of the retry', async () => {
+				const { request, failedAnswer, content, retryDelayInMilliseconds } = setup();
+
+				const result = service.requestFile(request);
+				await jest.advanceTimersByTimeAsync(retryDelayInMilliseconds);
+				const file = await result;
+				jest.useRealTimers();
+
+				await expect(text(file)).resolves.toEqual(content);
+				expect(failedAnswer.destroyed).toBe(true);
+			});
 		});
 
 		describe('when the source answers with another status', () => {

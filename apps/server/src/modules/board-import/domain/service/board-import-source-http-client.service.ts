@@ -3,7 +3,11 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { type AxiosRequestConfig, type AxiosResponse, isAxiosError } from 'axios';
 import { addAbortSignal, pipeline, type Readable, Transform } from 'node:stream';
 import { RequestFilteringHttpsAgent } from 'request-filtering-agent';
-import { BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN, BoardImportSourceRequestConfig } from '../../board-import.config';
+import {
+	BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN,
+	BoardImportSourceRequestConfig,
+	MIN_INTERVAL_OF_HOST_PATTERN,
+} from '../../board-import.config';
 import { BoardImportJobRejectedError, BoardImportSourceFileTooLargeError } from '../error';
 import { BoardImportJobLogReason } from '../type';
 import { BoardImportSourceService } from './board-import-source.service';
@@ -59,6 +63,7 @@ interface Hop {
 const MILLISECONDS_PER_SECOND = 1000;
 const CONTENT_TYPE_HEADER = 'content-type';
 const CONTENT_LENGTH_HEADER = 'content-length';
+const RETRY_AFTER_HEADER = 'retry-after';
 const HTML_CONTENT_TYPE = 'text/html';
 const REDIRECT_STATUSES = new Set<number>([
 	HttpStatus.MOVED_PERMANENTLY,
@@ -82,6 +87,9 @@ const ADDRESS_NOT_ALLOWED_MESSAGE_PART = 'is not allowed';
 @Injectable()
 export class BoardImportSourceHttpClientService {
 	private readonly httpsAgent = new RequestFilteringHttpsAgent();
+
+	// The earliest time of the next request of this worker to each host, in milliseconds. See ADR 0024.
+	private readonly nextRequestTimes = new Map<string, number>();
 
 	constructor(
 		private readonly httpService: HttpService,
@@ -212,11 +220,7 @@ export class BoardImportSourceHttpClientService {
 				throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_LINK_REJECTED);
 			}
 
-			const response = await send(hop);
-			if (this.isTemporaryError(response.status)) {
-				this.discard(response);
-				throw this.temporaryError();
-			}
+			const response = await this.sendWithRetries(hop, signal, send);
 			const location = this.getRedirectLocation(response);
 			if (location === undefined) {
 				return { response, url: hop.url };
@@ -228,6 +232,91 @@ export class BoardImportSourceHttpClientService {
 			}
 			hop = this.getRedirectHop(hop, response.status, location);
 		}
+	}
+
+	// Resolves with the first answer that has no status for a temporary error. Each request waits for the next free
+	// time of its host. Rejects with an error that permits a new attempt of the job when the retries are used up, or
+	// when the source names a wait time above the maximum retry delay.
+	private async sendWithRetries<T extends string | Readable>(
+		hop: Hop,
+		signal: AbortSignal,
+		send: (hop: Hop) => Promise<AxiosResponse<T>>
+	): Promise<AxiosResponse<T>> {
+		const { host } = hop.url;
+		const maxRetryDelayInMs = this.config.maxRetryDelayInSeconds * MILLISECONDS_PER_SECOND;
+
+		for (let retries = 0; ; retries += 1) {
+			await this.waitForHost(host, signal);
+
+			const response = await send(hop);
+			if (!this.isTemporaryError(response.status)) {
+				return response;
+			}
+
+			this.discard(response);
+			const retryAfterInMs = this.getRetryAfterInMs(response);
+			if (retries >= this.config.maxRetries || (retryAfterInMs ?? 0) > maxRetryDelayInMs) {
+				throw this.temporaryError();
+			}
+			const exponentialDelayInMs = Math.min(this.config.retryDelayInMilliseconds * 2 ** retries, maxRetryDelayInMs);
+			this.delayHost(host, retryAfterInMs ?? exponentialDelayInMs);
+		}
+	}
+
+	// Takes the next free time of the host and waits for it. The time after it is free for the next caller.
+	private async waitForHost(host: string, signal: AbortSignal): Promise<void> {
+		const now = Date.now();
+		const requestTime = Math.max(now, this.nextRequestTimes.get(host) ?? 0);
+		this.nextRequestTimes.set(host, requestTime + this.getMinIntervalInMs(host));
+
+		if (requestTime > now) {
+			await this.wait(requestTime - now, signal);
+		}
+	}
+
+	// A wait before a retry applies to all requests of this worker to the host.
+	private delayHost(host: string, delayInMs: number): void {
+		const requestTime = Math.max(Date.now() + delayInMs, this.nextRequestTimes.get(host) ?? 0);
+
+		this.nextRequestTimes.set(host, requestTime);
+	}
+
+	private getMinIntervalInMs(host: string): number {
+		const intervalOfHost = this.config.minIntervalsByHost
+			.map((entry) => MIN_INTERVAL_OF_HOST_PATTERN.exec(entry))
+			.find((match) => match?.[1] === host);
+		const minIntervalInMs = intervalOfHost ? Number(intervalOfHost[2]) : this.config.minIntervalInMilliseconds;
+
+		return minIntervalInMs;
+	}
+
+	// The header has a number of seconds or a date.
+	private getRetryAfterInMs(response: AxiosResponse<unknown>): number | undefined {
+		const header: unknown = response.headers[RETRY_AFTER_HEADER];
+		if (typeof header !== 'string') {
+			return undefined;
+		}
+		if (/^\d+$/.test(header)) {
+			return Number(header) * MILLISECONDS_PER_SECOND;
+		}
+
+		const date = Date.parse(header);
+		const retryAfterInMs = Number.isNaN(date) ? undefined : Math.max(date - Date.now(), 0);
+
+		return retryAfterInMs;
+	}
+
+	private async wait(delayInMs: number, signal: AbortSignal): Promise<void> {
+		await new Promise<void>((resolve) => {
+			const stop = (): void => {
+				clearTimeout(timer);
+				signal.removeEventListener('abort', stop);
+				resolve();
+			};
+			const timer = setTimeout(stop, delayInMs);
+			signal.addEventListener('abort', stop);
+		});
+		signal.throwIfAborted();
 	}
 
 	// An answer that is a stream keeps its connection open until it is closed.

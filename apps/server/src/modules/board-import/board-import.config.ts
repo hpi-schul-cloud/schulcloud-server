@@ -1,11 +1,14 @@
 import { ConfigProperty, Configuration } from '@infra/configuration';
 import { StringToBoolean, StringToNumber } from '@shared/controller/transformer';
+import { CommaSeparatedStringToArray } from '@shared/controller/transformer/comma-separated-string-to-array.transformer';
 import {
+	IsArray,
 	IsBoolean,
 	IsInt,
 	IsNumber,
 	IsPositive,
 	IsUrl,
+	Matches,
 	Max,
 	Min,
 	type ValidationArguments,
@@ -102,6 +105,7 @@ export class BoardImportConfig {
 }
 
 const MAX_TIMER_DELAY_IN_SECONDS = MAX_TIMER_DELAY_IN_MINUTES * 60;
+export const MIN_INTERVAL_OF_HOST_PATTERN = /^([^=\s]+)=(\d+)$/;
 
 // The limits for one request to a source. See ADR 0013.
 @Configuration()
@@ -124,6 +128,42 @@ export class BoardImportSourceRequestConfig {
 	@IsInt()
 	@Min(0)
 	public maxRedirects = 3;
+
+	// The minimum time between two requests of one worker to the same host. See ADR 0024.
+	@ConfigProperty('BOARD_IMPORT_SOURCE_REQUEST_MIN_INTERVAL_IN_MILLISECONDS')
+	@StringToNumber()
+	@IsInt()
+	@Min(0)
+	public minIntervalInMilliseconds = 200;
+
+	// The minimum interval of single hosts, each as <host name>=<milliseconds>.
+	@ConfigProperty('BOARD_IMPORT_SOURCE_REQUEST_MIN_INTERVALS_BY_HOST')
+	@CommaSeparatedStringToArray()
+	@IsArray()
+	@Matches(MIN_INTERVAL_OF_HOST_PATTERN, { each: true })
+	public minIntervalsByHost: string[] = [];
+
+	// The number of retries of one request after an answer with a status for a temporary error.
+	@ConfigProperty('BOARD_IMPORT_SOURCE_REQUEST_MAX_RETRIES')
+	@StringToNumber()
+	@IsInt()
+	@Min(0)
+	public maxRetries = 3;
+
+	// The delay before the first retry. It doubles with each retry.
+	@ConfigProperty('BOARD_IMPORT_SOURCE_REQUEST_RETRY_DELAY_IN_MILLISECONDS')
+	@StringToNumber()
+	@IsInt()
+	@Min(0)
+	public retryDelayInMilliseconds = 1000;
+
+	// The longest wait before one retry, also when the source names a longer time.
+	@ConfigProperty('BOARD_IMPORT_SOURCE_REQUEST_MAX_RETRY_DELAY_IN_SECONDS')
+	@StringToNumber()
+	@IsInt()
+	@Min(0)
+	@Max(MAX_TIMER_DELAY_IN_SECONDS)
+	public maxRetryDelayInSeconds = 30;
 }
 
 // The limits for one file. A file above a limit becomes a link to the file in the source. See ADR 0022.
