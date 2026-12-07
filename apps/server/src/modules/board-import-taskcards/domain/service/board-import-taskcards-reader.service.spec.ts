@@ -162,7 +162,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 				await service.readBoard(job, signal);
 
 				const { body } = httpClient.request.mock.calls[2][0];
-				expect(body).not.toMatch(/previewLink|arrowFrom|created|modified/);
+				expect(body).not.toMatch(/previewLink|connections \{ id|created|modified/);
 			});
 
 			it('should ask for the position of a card on the world map', async () => {
@@ -454,6 +454,60 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 				const body = JSON.stringify({
 					errors: [{ message: 'Field failed', path }],
 					data: { board: { id: boardId, name: boardTitle, type: null, lists: null, cards: [] } },
+				});
+				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
+
+				return { job, signal };
+			};
+
+			it('should throw an error that permits a new attempt', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expectTemporaryError(error);
+			});
+		});
+
+		describe.each([
+			['the pinboard', 0, ['chalkBoardPosition', 'connections', 0, 'toId']],
+			['the pinboard', 0, ['timeLinePosition']],
+			['the chalkboard', 2, ['chalkBoardPosition', 'connections', 0, 'toId']],
+			['the chalkboard', 2, ['kanbanPosition', 'listId']],
+		])(
+			'when the board query gives %s and an error of a card field that the mapping does not need',
+			(_, type, pathInCard) => {
+				const setup = () => {
+					const { job, signal } = setupJobWithoutToken();
+					const body = JSON.stringify({
+						errors: [{ message: 'Field failed', path: ['board', 'cards', 0, ...pathInCard] }],
+						data: { board: { id: boardId, name: boardTitle, type, cards: [{ id: 'card', title: 'Card' }] } },
+					});
+					mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
+
+					return { job, signal };
+				};
+
+				it('should return the board', async () => {
+					const { job, signal } = setup();
+
+					const result = await service.readBoard(job, signal);
+
+					expectBoardOfFixture(result, job);
+				});
+			}
+		);
+
+		describe.each([
+			['the pinboard', 0, ['kanbanPosition', 'listId']],
+			['the chalkboard', 2, ['chalkBoardPosition', 'top']],
+			['the timeline', 1, ['title']],
+		])('when the board query gives %s and an error of a card field that the mapping needs', (_, type, pathInCard) => {
+			const setup = () => {
+				const { job, signal } = setupJobWithoutToken();
+				const body = JSON.stringify({
+					errors: [{ message: 'Field failed', path: ['board', 'cards', 0, ...pathInCard] }],
+					data: { board: { id: boardId, name: boardTitle, type, cards: [{ id: 'card', title: 'Card' }] } },
 				});
 				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
 

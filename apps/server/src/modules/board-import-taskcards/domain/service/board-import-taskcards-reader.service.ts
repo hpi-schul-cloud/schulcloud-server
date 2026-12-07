@@ -10,13 +10,18 @@ import {
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { setTimeout as wait } from 'node:timers/promises';
 import { BOARD_IMPORT_TASKCARDS_SOURCE_TYPE } from '../../board-import-taskcards.constants';
-import { hasNotSupportedTaskcardsBoardType, mapTaskcardsBoard } from './board-import-taskcards-board';
+import {
+	hasNotSupportedTaskcardsBoardType,
+	isTaskcardsCardFieldNotNeeded,
+	mapTaskcardsBoard,
+} from './board-import-taskcards-board';
 import { parseTaskcardsLink, type TaskcardsLink } from './board-import-taskcards-link';
 import { isJsonObject, type JsonObject } from './taskcards-json';
 
 const VISITOR_QUERY = 'mutation { createVisitor { id noActive } }';
-// The query asks only for the fields that the mapping reads, because an error in any field fails the read. The
-// comments are left out also, because they contain names of other persons.
+// The query asks only for the fields that the mapping reads, because an error in most fields fails the read. It asks
+// for the positions of all board types, because the type is not known before. The comments are left out also,
+// because they contain names of other persons.
 const BOARD_QUERY =
 	'query ($id: String!) { board(id: $id) { id name description type ' +
 	'lists { id name position color } ' +
@@ -112,7 +117,7 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 
 		const board = this.findBoard(answer);
 		if (board) {
-			if (!this.hasOnlyOptionalFieldErrors(answer)) {
+			if (!this.hasOnlyAcceptedErrors(answer, board)) {
 				throw hasNotSupportedTaskcardsBoardType(board) ? this.notSupportedBoardType() : this.temporaryError();
 			}
 
@@ -142,37 +147,31 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 		return board;
 	}
 
-	private hasOnlyOptionalFieldErrors(answer: JsonObject): boolean {
+	private hasOnlyAcceptedErrors(answer: JsonObject, board: JsonObject): boolean {
 		const errors: unknown[] = Array.isArray(answer.errors) ? answer.errors : [];
-		const hasOnlyOptionalFieldErrors = errors.every(
-			(error) =>
-				isJsonObject(error) &&
-				Array.isArray(error.path) &&
-				(this.isAttachmentLinkPath(error.path) || this.isMapPositionPath(error.path))
+		const hasOnlyAcceptedErrors = errors.every(
+			(error) => isJsonObject(error) && Array.isArray(error.path) && this.isAcceptedErrorPath(error.path, board)
 		);
 
-		return hasOnlyOptionalFieldErrors;
+		return hasOnlyAcceptedErrors;
 	}
 
-	private isMapPositionPath(path: unknown[]): boolean {
-		const [board, cards, cardIndex, field] = path;
-		const isMapPositionPath =
-			path.length >= 4 &&
-			board === 'board' &&
-			cards === 'cards' &&
-			typeof cardIndex === 'number' &&
-			field === MAP_POSITION_FIELD;
+	private isAcceptedErrorPath(path: unknown[], board: JsonObject): boolean {
+		const [boardField, cards, cardIndex, ...pathInCard] = path;
+		const isCardPath = boardField === 'board' && cards === 'cards' && typeof cardIndex === 'number';
+		const isAcceptedErrorPath =
+			isCardPath &&
+			(this.isAttachmentLinkPath(pathInCard) ||
+				pathInCard[0] === MAP_POSITION_FIELD ||
+				isTaskcardsCardFieldNotNeeded(board, pathInCard));
 
-		return isMapPositionPath;
+		return isAcceptedErrorPath;
 	}
 
-	private isAttachmentLinkPath(path: unknown[]): boolean {
-		const [board, cards, cardIndex, attachments, attachmentIndex, field] = path;
+	private isAttachmentLinkPath(pathInCard: unknown[]): boolean {
+		const [attachments, attachmentIndex, field] = pathInCard;
 		const isAttachmentLinkPath =
-			path.length === 6 &&
-			board === 'board' &&
-			cards === 'cards' &&
-			typeof cardIndex === 'number' &&
+			pathInCard.length === 3 &&
 			attachments === 'attachments' &&
 			typeof attachmentIndex === 'number' &&
 			field === ATTACHMENT_LINK_FIELD;

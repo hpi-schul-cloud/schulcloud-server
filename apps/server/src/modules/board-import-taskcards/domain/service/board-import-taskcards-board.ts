@@ -18,6 +18,12 @@ const TIMELINE_TYPE = 1;
 const CHALKBOARD_TYPE = 2;
 const WORLD_MAP_TYPE = 3;
 const BLOG_TYPE = 4;
+const PINBOARD_POSITION_FIELD = 'kanbanPosition';
+const TIMELINE_POSITION_FIELD = 'timeLinePosition';
+const CHALKBOARD_POSITION_FIELD = 'chalkBoardPosition';
+const WORLD_MAP_POSITION_FIELD = 'worldMapPosition';
+const BLOG_POSITION_FIELD = 'storyPosition';
+const CONNECTIONS_FIELD = 'connections';
 const HALF_TURN = 180;
 const MAX_LATITUDE = 90;
 const TURN = 360;
@@ -237,16 +243,8 @@ const mapWorldMap = (board: JsonObject): BoardStructure => {
 	return structure;
 };
 
-const mapTimeline = (board: JsonObject): BoardStructure => {
-	const orderedCards = orderCards(board, (card) => toOrderPosition(card.timeLinePosition), byNumber);
-	const cards = mapOrderedCards(orderedCards);
-	const structure: BoardStructure = { sections: [mapSectionOfBoard(board, cards)] };
-
-	return structure;
-};
-
-const mapBlog = (board: JsonObject): BoardStructure => {
-	const orderedCards = orderCards(board, (card) => toOrderPosition(card.storyPosition), byNumber);
+const mapOrderedBoard = (board: JsonObject, positionField: string): BoardStructure => {
+	const orderedCards = orderCards(board, (card) => toOrderPosition(card[positionField]), byNumber);
 	const cards = mapOrderedCards(orderedCards);
 	const structure: BoardStructure = { sections: [mapSectionOfBoard(board, cards)] };
 
@@ -325,22 +323,48 @@ const mapPinboard = (board: JsonObject): BoardStructure => {
 	return structure;
 };
 
-const STRUCTURE_MAPPERS = new Map<unknown, (board: JsonObject) => BoardStructure>([
-	[PINBOARD_TYPE, mapPinboard],
-	[TIMELINE_TYPE, mapTimeline],
-	[CHALKBOARD_TYPE, mapChalkboard],
-	[WORLD_MAP_TYPE, mapWorldMap],
-	[BLOG_TYPE, mapBlog],
+const BOARD_TYPES = new Map<unknown, { positionField: string; mapStructure: (board: JsonObject) => BoardStructure }>([
+	[PINBOARD_TYPE, { positionField: PINBOARD_POSITION_FIELD, mapStructure: mapPinboard }],
+	[
+		TIMELINE_TYPE,
+		{
+			positionField: TIMELINE_POSITION_FIELD,
+			mapStructure: (board): BoardStructure => mapOrderedBoard(board, TIMELINE_POSITION_FIELD),
+		},
+	],
+	[CHALKBOARD_TYPE, { positionField: CHALKBOARD_POSITION_FIELD, mapStructure: mapChalkboard }],
+	[WORLD_MAP_TYPE, { positionField: WORLD_MAP_POSITION_FIELD, mapStructure: mapWorldMap }],
+	[
+		BLOG_TYPE,
+		{
+			positionField: BLOG_POSITION_FIELD,
+			mapStructure: (board): BoardStructure => mapOrderedBoard(board, BLOG_POSITION_FIELD),
+		},
+	],
 ]);
+
+const POSITION_FIELDS = new Set<unknown>([...BOARD_TYPES.values()].map(({ positionField }) => positionField));
+
+// The path starts after the index of the card. The mapping does not read the position fields of the other board
+// types, and an error in a connection loses no more than that connection.
+export const isTaskcardsCardFieldNotNeeded = (board: JsonObject, pathInCard: unknown[]): boolean => {
+	const [field, subField] = pathInCard;
+	const positionField = BOARD_TYPES.get(board.type)?.positionField;
+	const isPositionFieldOfOtherType = POSITION_FIELDS.has(field) && field !== positionField;
+	const isConnection = field === CHALKBOARD_POSITION_FIELD && subField === CONNECTIONS_FIELD;
+	const isFieldNotNeeded = isPositionFieldOfOtherType || isConnection;
+
+	return isFieldNotNeeded;
+};
 
 // A type of null comes with a field error, so it is not known.
 export const hasNotSupportedTaskcardsBoardType = (board: JsonObject): boolean =>
-	typeof board.type === 'number' && !STRUCTURE_MAPPERS.has(board.type);
+	typeof board.type === 'number' && !BOARD_TYPES.has(board.type);
 
 // Rejects with BoardImportJobRejectedError when the board has a type that the import does not support. ADR 0015
 // says what a source maps.
 export const mapTaskcardsBoard = (board: JsonObject, source: BoardImportSource): IntermediateBoard => {
-	const mapStructure = STRUCTURE_MAPPERS.get(board.type);
+	const mapStructure = BOARD_TYPES.get(board.type)?.mapStructure;
 	if (mapStructure === undefined) {
 		throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_BOARD_TYPE_NOT_SUPPORTED);
 	}
