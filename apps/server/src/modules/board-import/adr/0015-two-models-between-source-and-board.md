@@ -24,7 +24,7 @@ The planner selects the layout of the board (2026-12-04): single-column for one 
 
 The free position of a card and the connections between cards are properties of the intermediate model (2026-12-04). A connection names its two cards by their place in the model, not by an id of the source. The board cannot show the position and the connections. The planner leaves them out and writes one import note for the arrangement and one for the connections.
 
-An element of the type "not supported" can contain the part of its content that is readable as text (2026-12-04). The planner then makes a text element from it and writes a note that the element is simplified. Without this text, the element is left out as before.
+An element of the type "not supported" can contain the part of its content that is readable as text (2026-12-04). The planner then makes a text element from it and writes a note that the element is simplified. Without this text, or when the text is empty after the conversion, the element is left out as before.
 
 ## Context
 

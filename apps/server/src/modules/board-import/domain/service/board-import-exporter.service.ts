@@ -202,7 +202,8 @@ export class BoardImportExporterService {
 	}
 
 	// A card that an attempt before left open continues after its last stored element. Title, colour, text and
-	// video conference can be written two times without harm, so only the other elements are stored. See ADR 0021.
+	// video conference can be written two times without harm, and a collaborative text editor is not written. So only
+	// the other elements are stored. See ADR 0021.
 	private async writeCard(
 		job: BoardImportJob,
 		columnIndex: number,

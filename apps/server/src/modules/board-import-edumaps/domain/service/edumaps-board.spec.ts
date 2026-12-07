@@ -172,6 +172,7 @@ describe('mapEdumapsExport', () => {
 										type: IntermediateElementType.COLLABORATIVE_TEXT,
 										url: 'https://team.edumaps.de/p/www_371448_84762_o4nzu9tdnc',
 									},
+									...text('<p>Teamtext vom 30.11.2026</p>'),
 								],
 							},
 							{

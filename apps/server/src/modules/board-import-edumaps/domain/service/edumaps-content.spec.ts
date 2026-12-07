@@ -198,13 +198,13 @@ describe(mapEdumapsContent.name, () => {
 	});
 
 	describe('when a paragraph starts with the link of a team text', () => {
-		it('should give a collaborative text with the address, without the caption', () => {
+		it('should give a collaborative text with the address and keep the caption as text', () => {
 			const url = 'https://team.edumaps.de/p/www_1_2_abc';
-			const content = `${url}\nTeam text of today\n\nAfter`;
+			const content = `${url} Team text\nof today\n\nAfter`;
 
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([collaborativeText(url), text('<p>After</p>')]);
+			expect(result).toEqual([collaborativeText(url), text('<p>Team text<br>of today</p><p>After</p>')]);
 		});
 	});
 
@@ -220,6 +220,16 @@ describe(mapEdumapsContent.name, () => {
 			['<check>\nA\n</check>', EdumapsNotSupportedKind.CHECKLIST, '<ul><li>A</li></ul>'],
 			['<check-yesno>\nA\nB\n</check-yesno>', EdumapsNotSupportedKind.CHECKLIST, '<ul><li>A</li><li>B</li></ul>'],
 			['<check-yesno>\nA\nB\n<check-yesno>', EdumapsNotSupportedKind.CHECKLIST, '<ul><li>A</li><li>B</li></ul>'],
+			[
+				'<check>\nA\n<check-yesno>\n</check>',
+				EdumapsNotSupportedKind.CHECKLIST,
+				'<ul><li>A</li><li>&lt;check-yesno&gt;</li></ul>',
+			],
+			[
+				'<poll>\nScan {qrcode: https://a.de }\nWait &&count:60&&\n&&count:30&&\n</poll>',
+				EdumapsNotSupportedKind.POLL,
+				'<ul><li>Scan https://a.de</li><li>Wait</li></ul>',
+			],
 			[
 				'<poll>\n**A**\n\n// note\n<b>\n</poll>',
 				EdumapsNotSupportedKind.POLL,

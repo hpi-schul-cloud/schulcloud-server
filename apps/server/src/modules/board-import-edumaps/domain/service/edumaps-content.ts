@@ -33,11 +33,12 @@ const EXTENSION = /\.[a-z\d]+$/i;
 const FILE_NAME_MAX_LENGTH = 100;
 const PATH_SEPARATORS = / ?[/\\] ?/g;
 
-const QR_CODE_START = '{qrcode:';
 const QR_CODE = String.raw`\{qrcode:([^{}]*)\}`;
 const QR_CODE_IN_LINE = new RegExp(QR_CODE, 'g');
 const QR_CODE_WIDGET = new RegExp(`^${QR_CODE}$`);
-const WIDGET = String.raw`\{qrcode:[^{}]*\}|&&count:[^&]*&&`;
+const COUNTDOWN = '&&count:[^&]*&&';
+const COUNTDOWN_IN_LINE = new RegExp(COUNTDOWN, 'g');
+const WIDGET = String.raw`\{qrcode:[^{}]*\}|${COUNTDOWN}`;
 const WIDGET_IN_LINE = new RegExp(WIDGET, 'g');
 // One match is a row of widgets with the spaces around them. A match starts only at the start of a run of spaces, so
 // a long run of spaces is not scanned again from each of its positions.
@@ -49,6 +50,16 @@ const WORD_CHARACTER = /^[\p{L}\p{N}]$/u;
 const WIDGET_START = /^<(poll|check|quiz|test)[\w-]*>$/;
 const BULLET = '- ';
 const CORRECT_ANSWER = /^#\s*/;
+
+// An entry of a widget cannot contain another widget. A QR code keeps its content as text.
+const toEntryText = (entry: string): string => {
+	const text = entry
+		.replace(QR_CODE_IN_LINE, (_qrCode: string, content: string) => content.trim())
+		.replace(COUNTDOWN_IN_LINE, '')
+		.trim();
+
+	return text;
+};
 
 const toBullets = (entries: string[]): string[] => entries.map((entry) => `${BULLET}${entry}`);
 
@@ -69,6 +80,7 @@ const toQuestionWithAnswers = ([question, ...answers]: string[]): string => {
 interface Widget {
 	kind: EdumapsNotSupportedKind;
 	end: RegExp;
+	isStartTagAlsoEnd?: boolean;
 	// Gives the entries of the widget as HTML. A widget without it has no text that a reader of the board may see.
 	toHtml?: (entries: string[]) => string;
 }
@@ -77,7 +89,10 @@ interface Widget {
 // checklist can also repeat its start tag, for example <check-yesno> and <check-yesno>.
 const WIDGETS = new Map<string, Widget>([
 	['poll', { kind: EdumapsNotSupportedKind.POLL, end: /^<\/poll[\w-]*>$/, toHtml: toEntryList }],
-	['check', { kind: EdumapsNotSupportedKind.CHECKLIST, end: /^<\/?check[\w-]*>$/, toHtml: toEntryList }],
+	[
+		'check',
+		{ kind: EdumapsNotSupportedKind.CHECKLIST, end: /^<\/check[\w-]*>$/, isStartTagAlsoEnd: true, toHtml: toEntryList },
+	],
 	['quiz', { kind: EdumapsNotSupportedKind.QUIZ, end: /^<\/quiz[\w-]*>$/, toHtml: toQuestionWithAnswers }],
 	// The marks of the solutions of a language exercise are not documented, so its lines do not become text.
 	['test', { kind: EdumapsNotSupportedKind.LANGUAGE_EXERCISE, end: /^<\/test[\w-]*>$/ }],
@@ -190,8 +205,7 @@ class BoxContent {
 	private mapNextLines(): void {
 		const line = this.lines[this.index].trim();
 		const widget = WIDGETS.get(WIDGET_START.exec(line)?.[1] ?? '');
-		const widgetEnd =
-			widget === undefined ? -1 : findEdumapsLineAfter(this.lines, this.index, widget.end, this.missingEnds);
+		const widgetEnd = widget === undefined ? -1 : this.findWidgetEnd(widget, line);
 		const codeEnd =
 			line === EDUMAPS_CODE_FENCE
 				? findEdumapsLineAfter(this.lines, this.index, EDUMAPS_CODE_FENCE, this.missingEnds)
@@ -204,7 +218,7 @@ class BoxContent {
 		} else if (widget !== undefined && widgetEnd !== -1) {
 			const entries = this.lines
 				.slice(this.index + 1, widgetEnd)
-				.map((entry) => entry.trim())
+				.map((entry) => toEntryText(entry))
 				.filter((entry) => entry !== '' && !isEdumapsEditorNote(entry));
 			const html = entries.length > 0 ? widget.toHtml?.(entries) : undefined;
 			this.addElement(toNotSupported(widget.kind, html));
@@ -213,6 +227,16 @@ class BoxContent {
 			this.mapTextLine(this.lines[this.index]);
 			this.index += 1;
 		}
+	}
+
+	private findWidgetEnd(widget: Widget, startLine: string): number {
+		const ends = widget.isStartTagAlsoEnd === true ? [widget.end, startLine] : [widget.end];
+		const foundEnds = ends
+			.map((end) => findEdumapsLineAfter(this.lines, this.index, end, this.missingEnds))
+			.filter((endIndex) => endIndex !== -1);
+		const widgetEnd = foundEnds.length > 0 ? Math.min(...foundEnds) : -1;
+
+		return widgetEnd;
 	}
 
 	private isStartOfParagraph(): boolean {
@@ -244,12 +268,11 @@ class BoxContent {
 			});
 		} else if (url.hostname === TEAM_TEXT_HOST) {
 			this.addElement({ type: IntermediateElementType.COLLABORATIVE_TEXT, url: url.href });
-			this.skipParagraph();
 		} else {
 			this.addElement({ type: IntermediateElementType.LINK, url: url.href });
-			if (firstCaptionLine !== '') {
-				this.mapTextLine(firstCaptionLine);
-			}
+		}
+		if (nameOfAddress === undefined && firstCaptionLine !== '') {
+			this.mapTextLine(firstCaptionLine);
 		}
 
 		return true;
@@ -272,21 +295,13 @@ class BoxContent {
 		return '';
 	}
 
-	private skipParagraph(): void {
-		while (this.index < this.lines.length && this.lines[this.index].trim() !== '') {
-			this.index += 1;
-		}
-	}
-
 	// A QR code of an address and a countdown have no text. They come after the block of text that contains them, so a
 	// spoiler, a table or a format around them stays whole. A line with only widgets belongs to the line before it.
 	// The content of another QR code stays in the text.
 	private mapTextLine(sourceLine: string): void {
-		const line = sourceLine.includes(QR_CODE_START)
-			? sourceLine.replace(QR_CODE_IN_LINE, (qrCode: string, content: string) =>
-					toUrl(content.trim()) === undefined ? content : qrCode
-				)
-			: sourceLine;
+		const line = sourceLine.replace(QR_CODE_IN_LINE, (qrCode: string, content: string) =>
+			toUrl(content.trim()) === undefined ? content : qrCode
+		);
 		const widgets = line.match(WIDGET_IN_LINE) ?? [];
 		// A space stays only between two words, so a format mark next to a widget still touches its text.
 		const text = line.replace(WIDGETS_IN_LINE, (match: string, offset: number) => {
