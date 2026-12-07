@@ -26,6 +26,7 @@ import {
 	BoardImportNoteType,
 	type BoardImportOpenCard,
 	type BoardPlan,
+	PlannedBoardLayout,
 	type PlannedCard,
 	PlannedCardColor,
 	type PlannedColumn,
@@ -493,12 +494,13 @@ export class BoardImportExporterService {
 	}
 
 	private async createBoard(job: BoardImportJob, session: BoardImportUserSession, plan: BoardPlan): Promise<EntityId> {
+		const layout = plan.layout === PlannedBoardLayout.LIST ? BoardLayout.LIST : BoardLayout.COLUMNS;
 		const board = await session.call((token) =>
 			this.boardsClient.createBoard(token, {
 				title: plan.title,
 				parentId: job.target.id,
 				parentType: job.target.type,
-				layout: BoardLayout.COLUMNS,
+				layout,
 			})
 		);
 

@@ -162,7 +162,27 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 				await service.readBoard(job, signal);
 
 				const { body } = httpClient.request.mock.calls[2][0];
-				expect(body).not.toMatch(/previewLink|chalkBoardPosition|timeLinePosition|created|modified/);
+				expect(body).not.toMatch(/previewLink|connections \{ id|created|modified/);
+			});
+
+			it('should ask for the position of a card on the world map', async () => {
+				const { job, signal } = setup();
+
+				await service.readBoard(job, signal);
+
+				const { body } = httpClient.request.mock.calls[2][0];
+				expect(body).toContain('worldMapPosition { lat lng }');
+			});
+
+			it('should ask for the position of a card on the timeline, in the blog and on the chalkboard', async () => {
+				const { job, signal } = setup();
+
+				await service.readBoard(job, signal);
+
+				const { body } = httpClient.request.mock.calls[2][0];
+				expect(body).toContain('timeLinePosition { position }');
+				expect(body).toContain('storyPosition { position }');
+				expect(body).toContain('chalkBoardPosition { top left width height connections { fromId toId label } }');
 			});
 		});
 
@@ -399,11 +419,15 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 			});
 		});
 
-		describe('when the board query gives the board and an error of an attachment link', () => {
+		describe.each([
+			['an attachment link', ['board', 'cards', 0, 'attachments', 0, 'downloadLink']],
+			['the map position of a card', ['board', 'cards', 0, 'worldMapPosition']],
+			['a field of the map position of a card', ['board', 'cards', 0, 'worldMapPosition', 'lat']],
+		])('when the board query gives the board and an error of %s', (_, path) => {
 			const setup = () => {
 				const { job, signal } = setupJobWithoutToken();
 				const body = JSON.stringify({
-					errors: [{ message: 'Link failed', path: ['board', 'cards', 0, 'attachments', 0, 'downloadLink'] }],
+					errors: [{ message: 'Field failed', path }],
 					data: { board: { id: boardId, name: boardTitle, type: 0, cards: [] } },
 				});
 				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
@@ -445,6 +469,60 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 			});
 		});
 
+		describe.each([
+			['the pinboard', 0, ['chalkBoardPosition', 'connections', 0, 'toId']],
+			['the pinboard', 0, ['timeLinePosition']],
+			['the chalkboard', 2, ['chalkBoardPosition', 'connections', 0, 'toId']],
+			['the chalkboard', 2, ['kanbanPosition', 'listId']],
+		])(
+			'when the board query gives %s and an error of a card field that the mapping does not need',
+			(_, type, pathInCard) => {
+				const setup = () => {
+					const { job, signal } = setupJobWithoutToken();
+					const body = JSON.stringify({
+						errors: [{ message: 'Field failed', path: ['board', 'cards', 0, ...pathInCard] }],
+						data: { board: { id: boardId, name: boardTitle, type, cards: [{ id: 'card', title: 'Card' }] } },
+					});
+					mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
+
+					return { job, signal };
+				};
+
+				it('should return the board', async () => {
+					const { job, signal } = setup();
+
+					const result = await service.readBoard(job, signal);
+
+					expectBoardOfFixture(result, job);
+				});
+			}
+		);
+
+		describe.each([
+			['the pinboard', 0, ['kanbanPosition', 'listId']],
+			['the chalkboard', 2, ['chalkBoardPosition', 'top']],
+			['the timeline', 1, ['title']],
+		])('when the board query gives %s and an error of a card field that the mapping needs', (_, type, pathInCard) => {
+			const setup = () => {
+				const { job, signal } = setupJobWithoutToken();
+				const body = JSON.stringify({
+					errors: [{ message: 'Field failed', path: ['board', 'cards', 0, ...pathInCard] }],
+					data: { board: { id: boardId, name: boardTitle, type, cards: [{ id: 'card', title: 'Card' }] } },
+				});
+				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
+
+				return { job, signal };
+			};
+
+			it('should throw an error that permits a new attempt', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expectTemporaryError(error);
+			});
+		});
+
 		describe('when the board query gives the board and an error without a path', () => {
 			const setup = () => {
 				const { job, signal } = setupJobWithoutToken();
@@ -466,10 +544,75 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 			});
 		});
 
-		describe('when the board is not a pinboard', () => {
+		describe('when the board is the world map of the test boards', () => {
 			const setup = () => {
 				const { job, signal } = setupJobWithoutToken();
-				const body = JSON.stringify({ data: { board: { id: boardId, name: boardTitle, type: 1, cards: [] } } });
+				const body = readTaskcardsFixture('board-world-map.json');
+				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
+				const expectedCardTitles = ['Valencia', 'Paris', 'Bamberg', 'München'];
+
+				return { job, signal, expectedCardTitles };
+			};
+
+			it('should return the board with one section with the cards from west to east', async () => {
+				const { job, signal, expectedCardTitles } = setup();
+
+				const result = await service.readBoard(job, signal);
+
+				expect(result.sections.map((section) => section.cards.map((card) => card.title))).toEqual([expectedCardTitles]);
+			});
+		});
+
+		describe('when the board is the timeline of the test boards', () => {
+			const setup = () => {
+				const { job, signal } = setupJobWithoutToken();
+				const body = readTaskcardsFixture('board-timeline.json');
+				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
+				const expectedCardTitles = [
+					'This is the first card',
+					'This the second',
+					"I'm the third!",
+					'4th',
+					'5th',
+					'6th',
+					'',
+				];
+
+				return { job, signal, expectedCardTitles };
+			};
+
+			it('should return the board with one section that has the cards in the order of the timeline', async () => {
+				const { job, signal, expectedCardTitles } = setup();
+
+				const result = await service.readBoard(job, signal);
+
+				expect(result.sections.map((section) => section.cards.map((card) => card.title))).toEqual([expectedCardTitles]);
+			});
+		});
+
+		describe('when the board is the chalkboard of the test boards', () => {
+			const setup = () => {
+				const { job, signal } = setupJobWithoutToken();
+				const body = readTaskcardsFixture('board-chalkboard.json');
+				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
+				const expectedCardTitles = ['Card on the top left', 'Top center', 'Right', 'Central card', 'Bottom left', ''];
+
+				return { job, signal, expectedCardTitles };
+			};
+
+			it('should return the board with one section with the cards from top to bottom', async () => {
+				const { job, signal, expectedCardTitles } = setup();
+
+				const result = await service.readBoard(job, signal);
+
+				expect(result.sections.map((section) => section.cards.map((card) => card.title))).toEqual([expectedCardTitles]);
+			});
+		});
+
+		describe('when the board has a type that the import does not support', () => {
+			const setup = () => {
+				const { job, signal } = setupJobWithoutToken();
+				const body = JSON.stringify({ data: { board: { id: boardId, name: boardTitle, type: 5, cards: [] } } });
 				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
 
 				return { job, signal };
@@ -485,12 +628,12 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 			});
 		});
 
-		describe('when the board is not a pinboard and the board query gives an error of another field', () => {
+		describe('when the board has a type that the import does not support and the board query gives an error of another field', () => {
 			const setup = () => {
 				const { job, signal } = setupJobWithoutToken();
 				const body = JSON.stringify({
 					errors: [{ message: 'Field failed', path: ['board', 'lists'] }],
-					data: { board: { id: boardId, name: boardTitle, type: 1, lists: null, cards: [] } },
+					data: { board: { id: boardId, name: boardTitle, type: 5, lists: null, cards: [] } },
 				});
 				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
 

@@ -25,6 +25,7 @@ import {
 	type BoardImportNote,
 	BoardImportNoteType,
 	BoardImportTargetType,
+	PlannedBoardLayout,
 	PlannedCardColor,
 	type PlannedElement,
 	PlannedElementType,
@@ -340,6 +341,54 @@ describe(BoardImportExporterService.name, () => {
 
 				expect(columnClient.updateBoardColumnTitle).not.toHaveBeenCalled();
 				expect(cardClient.updateCardTitle).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the plan has the layout of a single-column board', () => {
+			const setup = () => {
+				const { token, session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const listPlan = boardPlanFactory.build({
+					layout: PlannedBoardLayout.LIST,
+					columns: [
+						{ title: 'First', cards: [] },
+						{ title: 'Second', cards: [] },
+					],
+				});
+
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn()).mockResolvedValueOnce(buildColumn());
+
+				return { token, session, job, listPlan };
+			};
+
+			it('should create a single-column board', async () => {
+				const { token, session, job, listPlan } = setup();
+
+				await service.export(job, session, listPlan);
+
+				expect(boardsClient.createBoard).toHaveBeenCalledWith(token, expect.objectContaining({ layout: 'list' }));
+			});
+		});
+
+		describe('when a stored plan has one column and no layout', () => {
+			const setup = () => {
+				const { token, session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const planWithoutLayout = boardPlanFactory.build({ columns: [{ title: 'Section', cards: [] }] });
+
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
+
+				return { token, session, job, planWithoutLayout };
+			};
+
+			it('should create a multi-column board', async () => {
+				const { token, session, job, planWithoutLayout } = setup();
+
+				await service.export(job, session, planWithoutLayout);
+
+				expect(boardsClient.createBoard).toHaveBeenCalledWith(token, expect.objectContaining({ layout: 'columns' }));
 			});
 		});
 
