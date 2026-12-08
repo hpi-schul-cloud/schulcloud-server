@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { sanitizeRichText } from '@shared/controller/transformer';
+import { escape } from 'lodash';
 import {
 	BOARD_PLAN_VERSION,
 	type BoardImportNote,
@@ -174,30 +175,65 @@ export class BoardImportPlannerService {
 		if (element.type === IntermediateElementType.FILE && element.url !== undefined) {
 			const { url, mimeType, sizeInBytes } = element;
 			const name = this.toSingleLine(element.name);
+			const caption = this.toOptionalSingleLine(element.caption);
+			const alternativeText = this.toOptionalSingleLine(element.alternativeText);
 			const file: PlannedElement = {
 				type: PlannedElementType.FILE,
 				url,
 				name,
 				...(mimeType !== undefined && { mimeType }),
 				...(sizeInBytes !== undefined && { sizeInBytes }),
+				...(caption !== undefined && { caption }),
+				...(alternativeText !== undefined && { alternativeText }),
 			};
 
 			return [file];
 		}
 
-		// The switch of the instance for the link element is not checked. The client shows no link element when it is off.
-		const url = element.type === IntermediateElementType.LINK ? toSafeLinkUrl(element.url) : undefined;
-		if (url !== undefined) {
-			return [{ type: PlannedElementType.LINK, url }];
+		// The board has no element for a place. The name of the place stays as text, with a link to a search for it
+		// on OpenStreetMap.
+		if (element.type === IntermediateElementType.LOCATION && this.hasText(element.name)) {
+			const name = this.toSingleLine(element.name);
+			const url = `${MAP_URL}search?query=${encodeURIComponent(name)}`;
+			const { html } = convertBoardImportText(`<p>📍 <a href="${url}">${escape(name)}</a></p>`);
+			const text: PlannedElement = { type: PlannedElementType.TEXT, html };
+			notes.push({ type: BoardImportNoteType.ELEMENT_SIMPLIFIED, ...place, elementType: element.type });
+
+			return [text];
 		}
 
-		const note: BoardImportNote = { type: BoardImportNoteType.ELEMENT_LEFT_OUT, ...place, elementType: element.type };
-		if (element.type === IntermediateElementType.NOT_SUPPORTED) {
-			note.elementKind = element.kind;
-		}
-		notes.push(note);
+		// The switches of the instance for the link element and for the collaborative text editor are not checked. The
+		// client shows no element of a type that is off.
+		if (element.type === IntermediateElementType.COLLABORATIVE_TEXT) {
+			// The editor of the board starts empty, because the board API cannot set its text. A link to the text in
+			// the source comes after it, so the user can copy the text.
+			notes.push({ type: BoardImportNoteType.ELEMENT_SIMPLIFIED, ...place, elementType: element.type });
 
-		return [];
+			return [{ type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR }, ...this.planLink(element.url)];
+		}
+
+		const link = element.type === IntermediateElementType.LINK ? this.planLink(element.url) : [];
+		if (link.length > 0) {
+			return link;
+		}
+
+		const isNotSupported = element.type === IntermediateElementType.NOT_SUPPORTED;
+		const text = isNotSupported && element.html !== undefined ? this.planText(element.html, notes) : [];
+		notes.push({
+			type: text.length > 0 ? BoardImportNoteType.ELEMENT_SIMPLIFIED : BoardImportNoteType.ELEMENT_LEFT_OUT,
+			...place,
+			elementType: element.type,
+			...(isNotSupported && { elementKind: element.kind }),
+		});
+
+		return text;
+	}
+
+	private planLink(sourceUrl: string | undefined): PlannedElement[] {
+		const url = sourceUrl === undefined ? undefined : toSafeLinkUrl(sourceUrl);
+		const elements: PlannedElement[] = url === undefined ? [] : [{ type: PlannedElementType.LINK, url }];
+
+		return elements;
 	}
 
 	// The board has no map. The text shows where the card was on the map of the source, as a link to that place on
@@ -276,6 +312,13 @@ export class BoardImportPlannerService {
 		const hasText = text !== undefined && text.trim() !== '';
 
 		return hasText;
+	}
+
+	private toOptionalSingleLine(text: string | undefined): string | undefined {
+		const singleLine = text === undefined ? '' : this.toSingleLine(text);
+		const optionalSingleLine = singleLine === '' ? undefined : singleLine;
+
+		return optionalSingleLine;
 	}
 
 	private toSingleLine(text: string): string {
