@@ -124,6 +124,7 @@ const ignorePathsList = [
 	/|(.*\/usersModel\/[0-9a-f]{24}($|\/$))/,
 	/|(.*\/users($|\/$))/,
 	/|(.*\/users\/[0-9a-f]{24}($|\/$))/,
+	/|(.*\/users\/linkImport\/[0-9a-f]{24}($|\/$))/,
 	/|(.*\/publicTeachers($|\/$))/,
 	/|(.*\/publicTeachers\/[0-9a-f]{24}($|\/$))/,
 	/|(.*\/registrationPinsModel($|\/$))/,

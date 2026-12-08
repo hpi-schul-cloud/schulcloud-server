@@ -36,10 +36,7 @@ module.exports = (app) => {
 	const userService = app.service('/users');
 	userService.hooks(UserService.userHooks);
 
-	app.use('users/linkImport', new UserLinkImportService(userService));
-	app.service('users/linkImport').hooks({
-		before: { all: [hooks.disallow('external')] },
-	});
+	app.use('users/linkImport', new UserLinkImportService(userService)); // do not use hooks
 
 	/* publicTeachers Service */
 	app.use(

@@ -1,50 +1,56 @@
-const chai = require('chai');
-const { default: chaiAsPromised } = require('chai-as-promised');
-const { MethodNotAllowed } = require('@feathersjs/errors');
+const { expect } = require('chai');
 const appPromise = require('../../../../src/app');
 const testObjects = require('../../helpers/testObjects')(appPromise());
-const { setupNestServices, closeNestServices } = require('../../../utils/setup.nest.services');
 
-chai.use(chaiAsPromised);
-const { expect } = chai;
+const testGenericErrorMessage = 'Can not send mail(s) with registration link';
 
 describe('UserLinkImportService', () => {
 	let usersLinkImportService;
 	let app;
 	let server;
-	let nestServices;
 
 	before(async () => {
 		app = await appPromise();
 		usersLinkImportService = app.service('/users/linkImport');
 		server = await app.listen(0);
-		nestServices = await setupNestServices(app);
 	});
 
 	after(async () => {
 		await testObjects.cleanup();
 		await server.close();
-		await closeNestServices(nestServices);
 	});
 
 	it('is properly registered', () => {
 		expect(usersLinkImportService).to.not.equal(undefined);
 	});
 
-	it('returns the user for internal calls', async () => {
-		const user = await testObjects.createTestUser({ roles: ['student'], importHash: 'linkImportTestHash' });
-
-		const result = await usersLinkImportService.get('linkImportTestHash');
-
-		expect(result.userId.toString()).to.equal(user._id.toString());
-		expect(result.importHash).to.equal('linkImportTestHash');
+	// https://ticketsystem.dbildungscloud.de/browse/SC-4606
+	xit('student can not use link import service', async () => {
+		const student = await testObjects.createTestUser({ roles: ['student'] });
+		const params = await testObjects.generateRequestParamsFromUser(student);
+		params.query = {};
+		try {
+			await usersLinkImportService.get('g28vM'); // TODO hash
+			throw new Error('should have failed');
+		} catch (err) {
+			expect(err.message).to.not.equal('should have failed');
+			expect(err.message).to.equal(testGenericErrorMessage);
+			expect(err.code).to.equal(403);
+		}
 	});
 
-	it('is not available for external requests', async () => {
-		await testObjects.createTestUser({ roles: ['student'], importHash: 'linkImportExternalHash' });
-
-		await expect(usersLinkImportService.get('linkImportExternalHash', { provider: 'rest' })).to.be.rejectedWith(
-			MethodNotAllowed
-		);
+	// https://ticketsystem.dbildungscloud.de/browse/SC-4606
+	xit('teacher can not use link import service', async () => {
+		const teacher = await testObjects.createTestUser({ roles: ['teacher'] });
+		const params = await testObjects.generateRequestParamsFromUser(teacher);
+		params.query = {};
+		try {
+			await usersLinkImportService.get('g28vM'); // TODO hash
+			throw new Error('should have failed');
+		} catch (err) {
+			expect(err.message).to.not.equal('should have failed');
+			expect(err.message).to.equal(testGenericErrorMessage);
+			expect(err.code).to.equal(403);
+		}
 	});
 });

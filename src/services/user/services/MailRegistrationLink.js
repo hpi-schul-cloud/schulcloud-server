@@ -1,9 +1,8 @@
 /* eslint-disable no-await-in-loop */
 const { authenticate } = require('@feathersjs/authentication').hooks;
 const { Configuration } = require('@hpi-schul-cloud/commons');
-const { BadRequest, Forbidden } = require('../../../errors');
+const { BadRequest } = require('../../../errors');
 const { hasPermission } = require('../../../hooks');
-const { equal: equalIds } = require('../../../helper/compare').ObjectId;
 
 const mailContent = (firstName, lastName, registrationLink) => {
 	const SC_TITLE = Configuration.get('SC_TITLE');
@@ -48,10 +47,6 @@ class SendRegistrationLinkService {
 			mailUsers = users;
 		}
 
-		if (params && params.provider) {
-			await this.restrictToCurrentSchool(mailUsers, params);
-		}
-
 		let accounts = await this.app.service('nest-account-service').findMultipleByUserId(mailUsers.map((u) => u._id));
 		accounts = accounts.map((account) => String(account.userId));
 
@@ -81,7 +76,7 @@ class SendRegistrationLinkService {
 			if (!(mailUser.preferences || {}).registrationMailSend) {
 				const updatedPreferences = mailUser.preferences || {};
 				updatedPreferences.registrationMailSend = true;
-				await this.app.service('users').patch(mailUser._id, { preferences: updatedPreferences });
+				await this.app.service('users').patch(mailUser._id, { preferences: updatedPreferences }, params);
 			}
 			totalMailsSend += 1;
 		}
@@ -91,14 +86,6 @@ class SendRegistrationLinkService {
 			totalMailsSend,
 			alreadyRegisteredUsers: mailUsers - totalMailsSend,
 		};
-	}
-
-	async restrictToCurrentSchool(mailUsers, params) {
-		const currentUser = await this.app.service('usersModel').get(params.account.userId);
-		const isForeignUser = (user) => !user || !equalIds(user.schoolId, currentUser.schoolId);
-		if (mailUsers.some(isForeignUser)) {
-			throw new Forbidden('Registration links can only be sent to users of your school');
-		}
 	}
 
 	setup(app) {
