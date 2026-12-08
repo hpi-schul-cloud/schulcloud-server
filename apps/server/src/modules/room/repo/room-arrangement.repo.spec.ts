@@ -299,18 +299,18 @@ describe(RoomArrangementRepo.name, () => {
 				return { entity, r1, r2, r3, hidden, joined };
 			};
 
-			it('should adopt the order, keep hidden rooms in their slots and keep the revision', async () => {
+			it('should adopt the order, keep hidden rooms in their slots and raise the revision', async () => {
 				const { entity, r1, r2, r3, hidden, joined } = await setup();
 
 				const result = await repo.findOrCreateByUserId(entity.userId);
 
 				const expectedRoomIds = [r3.id, hidden.id, r1.id, r2.id, joined.id];
 				expect(result.ungroupedRoomIds).toEqual(expectedRoomIds);
-				expect(result.revision).toBe(3);
+				expect(result.revision).toBe(4);
 				const [stored] = await findStoredArrangements(entity.userId);
 				expect(stored).toEqual(
 					expect.objectContaining({
-						revision: 3,
+						revision: 4,
 						ungroupedRoomIds: expectedRoomIds,
 						items: expectedRoomIds.map((id) => {
 							return { id };
@@ -345,6 +345,34 @@ describe(RoomArrangementRepo.name, () => {
 
 				expect(result.ungroupedRoomIds).toEqual(concurrentRoomIds);
 				expect(result.revision).toBe(4);
+			});
+		});
+
+		describe('when a reconciling write was loaded before a legacy order was adopted', () => {
+			it('should not restore the old order', async () => {
+				const [r1, r2, joined] = roomArrangementRoomInfoFactory.buildList(3);
+				const entity = roomArrangementEntityFactory.build({
+					schemaVersion: 2,
+					revision: 1,
+					ungroupedRoomIds: [r1.id, r2.id],
+					groups: [],
+					confirmGroupDeletion: true,
+					items: [{ id: r1.id }, { id: r2.id }],
+				});
+				await em.persist(entity).flush();
+				em.clear();
+				const stale = await repo.findOrCreateByUserId(entity.userId);
+				await em
+					.getCollection(RoomArrangementEntity.name)
+					.updateOne({ _id: new ObjectId(entity.id) }, { $set: { items: [{ id: r2.id }, { id: r1.id }] } });
+				await repo.findOrCreateByUserId(entity.userId);
+
+				stale.reconcile([r1, r2, joined]);
+				const saved = await repo.updateReconciledIfRevisionMatches(stale);
+
+				expect(saved).toBe(false);
+				const [stored] = await findStoredArrangements(entity.userId);
+				expect(stored.ungroupedRoomIds).toEqual([r2.id, r1.id]);
 			});
 		});
 

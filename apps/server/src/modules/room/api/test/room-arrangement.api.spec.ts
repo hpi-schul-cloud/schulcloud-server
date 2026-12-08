@@ -1481,6 +1481,58 @@ describe('Room Arrangement Controller (API)', () => {
 				);
 			});
 		});
+
+		describe('when the ungrouped rooms are placed after the first group', () => {
+			it('should return and store the rooms in section order', async () => {
+				const { loggedInClient, account, user, rooms } = await setupUserWithRooms(3);
+				const first = await createGroup(loggedInClient, 'A');
+				const second = await createGroup(loggedInClient, 'B');
+				await moveRoom(loggedInClient, rooms[0].id, second.createdGroupId);
+				const arrangement = await moveRoom(loggedInClient, rooms[1].id, first.createdGroupId);
+				await loggedInClient.patch('group-order', {
+					expectedRevision: arrangement.revision,
+					groupIds: [first.createdGroupId, second.createdGroupId],
+					ungroupedIndex: 1,
+				});
+				const roomsClient = await roomsApiClient.login(account);
+
+				const response = await roomsClient.get();
+
+				const expectedRoomIds = [rooms[1].id, rooms[2].id, rooms[0].id];
+				expect((response.body as RoomListResponse).data.map((room) => room.id)).toEqual(expectedRoomIds);
+				const stored = await findStoredArrangement(user.id);
+				expect(stored.items.map((item) => item.id)).toEqual(expectedRoomIds);
+			});
+		});
+
+		describe('when a replica of the previous release reordered the rooms', () => {
+			it('should return the new order on both endpoints, keep archived rooms in place and raise the revision', async () => {
+				const { loggedInClient, account, user, rooms } = await setupUserWithRooms(4);
+				const { revision } = await getArrangement(loggedInClient);
+				await archiveRoom(rooms[1].id, true);
+				await em.getCollection(RoomArrangementEntity.name).updateOne(
+					{ user: new ObjectId(user.id) },
+					{
+						$set: {
+							items: [rooms[3].id, rooms[0].id, rooms[2].id].map((id) => {
+								return { id };
+							}),
+						},
+					}
+				);
+				const roomsClient = await roomsApiClient.login(account);
+
+				const roomsResponse = await roomsClient.get();
+				const arrangement = await getArrangement(loggedInClient);
+
+				const expectedVisibleRoomIds = [rooms[3].id, rooms[0].id, rooms[2].id];
+				expect((roomsResponse.body as RoomListResponse).data.map((room) => room.id)).toEqual(expectedVisibleRoomIds);
+				expect(arrangement.ungroupedRoomIds).toEqual(expectedVisibleRoomIds);
+				expect(arrangement.revision).toBe(revision + 1);
+				const stored = await findStoredArrangement(user.id);
+				expect(stored.ungroupedRoomIds).toEqual([rooms[3].id, rooms[1].id, rooms[0].id, rooms[2].id]);
+			});
+		});
 	});
 
 	describe('PATCH /rooms (legacy move)', () => {

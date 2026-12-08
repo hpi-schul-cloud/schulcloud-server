@@ -379,6 +379,36 @@ describe(Migration20261124120000.name, () => {
 		});
 	});
 
+	describe('when a duplicate arrangement is created after the merge', () => {
+		const setup = async () => {
+			const user = new ObjectId();
+			await createLegacyUserIndex();
+			await collection().insertMany([
+				{ _id: new ObjectId(), user, items: [] },
+				{ _id: new ObjectId(), user, items: [] },
+			]);
+			const migration = createMigration();
+			jest
+				.spyOn(
+					migration as unknown as { mergeDuplicateArrangements: () => Promise<number> },
+					'mergeDuplicateArrangements'
+				)
+				.mockResolvedValueOnce(0);
+
+			return { migration };
+		};
+
+		it('should fail and keep a non-unique user index', async () => {
+			const { migration } = await setup();
+
+			await expect(migration.up()).rejects.toThrow(/E11000/);
+
+			const index = await findUserIndex();
+			expect(index).toEqual(expect.objectContaining({ key: { user: 1 } }));
+			expect(index?.unique).toBeUndefined();
+		});
+	});
+
 	describe('down', () => {
 		describe('when the migration was applied', () => {
 			const setup = async () => {

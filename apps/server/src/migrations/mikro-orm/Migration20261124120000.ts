@@ -205,7 +205,13 @@ export class Migration20261124120000 extends Migration {
 			}
 		}
 
-		await collection.createIndex({ user: 1 }, { name: USER_INDEX_NAME, unique });
+		try {
+			await collection.createIndex({ user: 1 }, { name: USER_INDEX_NAME, unique });
+		} catch (error) {
+			// E.g. a duplicate a legacy replica created after the merge. Keep the lookup index until the migration is rerun.
+			await collection.createIndex({ user: 1 }, { name: USER_INDEX_NAME });
+			throw error;
+		}
 	}
 
 	private async listIndexes(): Promise<IndexDescription[]> {

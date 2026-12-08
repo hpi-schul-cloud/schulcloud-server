@@ -39,6 +39,24 @@ describe('RoomArrangement', () => {
 
 			expect(result).toEqual([r1.id, r3.id, r4.id, r2.id]);
 		});
+
+		it.each([
+			[1, ['g1', 'u', 'g2']],
+			[2, ['g1', 'g2', 'u']],
+		])('should place the ungrouped rooms at position %d', (ungroupedIndex, expectedSections) => {
+			const [u, g1, g2] = roomArrangementRoomInfoFactory.buildList(3);
+			const roomIds: Record<string, string> = { u: u.id, g1: g1.id, g2: g2.id };
+			const groups = [
+				roomGroupPropsFactory.build({ roomIds: [g1.id] }),
+				roomGroupPropsFactory.build({ roomIds: [g2.id] }),
+			];
+			const arrangement = roomArrangementFactory.build({ ungroupedRoomIds: [u.id], groups, ungroupedIndex });
+
+			expect(arrangement.getAllRoomIds()).toEqual(expectedSections.map((section) => roomIds[section]));
+			expect(arrangement.getVisibleRoomIdsInOrder([u, g1, g2])).toEqual(
+				expectedSections.map((section) => roomIds[section])
+			);
+		});
 	});
 
 	describe('constructor', () => {

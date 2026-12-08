@@ -66,8 +66,8 @@ export class RoomArrangementRepo {
 
 	/**
 	 * Returns the arrangement of the user. A missing arrangement is created atomically (upsert on the unique `user`
-	 * index), a legacy document is converted atomically and a legacy `items` write is adopted atomically. None of them
-	 * changes the revision of an existing arrangement.
+	 * index), a legacy document is converted atomically and a legacy `items` write is adopted atomically. Only the
+	 * adoption raises the revision of an existing arrangement.
 	 */
 	public async findOrCreateByUserId(userId: EntityId): Promise<RoomArrangement> {
 		for (let attempt = 0; attempt < MAX_INITIALIZATION_ATTEMPTS; attempt += 1) {
@@ -229,8 +229,9 @@ export class RoomArrangementRepo {
 	/**
 	 * Replicas of the previous release write only `items` (GET and PATCH /rooms), so during a rolling update or after a
 	 * rollback `items` can differ from the arrangement. This release always writes `items` as the projection of the
-	 * arrangement, so a difference means a legacy write: its order is adopted for an arrangement without groups and the
-	 * revision is kept, like the read-time reconciliation. Grouped arrangements cannot be created by legacy replicas;
+	 * arrangement, so a difference means a legacy write: its order is adopted for an arrangement without groups. The
+	 * revision is raised like for any other change of the order, so a write loaded before the adoption fails its
+	 * compare-and-swap instead of restoring the old order. Grouped arrangements cannot be created by legacy replicas;
 	 * there the next write replaces `items` again. Returns null if the document changed in the meantime.
 	 */
 	private async adoptLegacyItemsOrder(document: RoomArrangementDocument): Promise<RoomArrangementDocument | null> {
@@ -255,6 +256,7 @@ export class RoomArrangementRepo {
 					}),
 					updatedAt: new Date(),
 				},
+				$inc: { revision: 1 },
 			},
 			{ returnDocument: 'after' }
 		);

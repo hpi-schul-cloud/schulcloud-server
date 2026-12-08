@@ -217,7 +217,10 @@ export class RoomArrangementService {
 			return arrangement;
 		}
 
-		const saved = await this.roomArrangementRepo.updateIfRevisionMatches(arrangement);
+		// A command that changes nothing persists only the reconciliation and keeps the revision, like a read does.
+		const saved = changed
+			? await this.roomArrangementRepo.updateIfRevisionMatches(arrangement)
+			: await this.roomArrangementRepo.updateReconciledIfRevisionMatches(arrangement);
 		if (!saved) {
 			throw new RoomArrangementConflictError(RoomArrangementConflictReason.REVISION);
 		}

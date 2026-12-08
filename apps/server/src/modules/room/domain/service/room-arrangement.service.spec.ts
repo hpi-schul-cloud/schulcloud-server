@@ -274,22 +274,35 @@ describe(RoomArrangementService.name, () => {
 		});
 
 		describe('when reconciliation changes the arrangement of a no-op command', () => {
-			const setup = () => {
+			const setup = (saved: boolean) => {
 				const group = roomGroupPropsFactory.build();
 				const room = roomArrangementRoomInfoFactory.build();
-				const arrangement = roomArrangementFactory.build({ groups: [group] });
+				const arrangement = roomArrangementFactory.build({ groups: [group], revision: 2 });
 				repo.findOrCreateByUserId.mockResolvedValueOnce(arrangement);
-				repo.updateIfRevisionMatches.mockResolvedValueOnce(true);
+				repo.updateReconciledIfRevisionMatches.mockResolvedValueOnce(saved);
 
 				return { arrangement, group, room };
 			};
 
-			it('should write the reconciled arrangement', async () => {
-				const { arrangement, group, room } = setup();
+			it('should write only the reconciled arrangement and keep the revision', async () => {
+				const { arrangement, group, room } = setup(true);
 
-				await service.updateGroup(arrangement.userId, 0, [room], group.id, { collapsed: group.collapsed });
+				const result = await service.updateGroup(arrangement.userId, 2, [room], group.id, {
+					collapsed: group.collapsed,
+				});
 
-				expect(repo.updateIfRevisionMatches).toHaveBeenCalledTimes(1);
+				expect(repo.updateReconciledIfRevisionMatches).toHaveBeenCalledWith(arrangement);
+				expect(repo.updateIfRevisionMatches).not.toHaveBeenCalled();
+				expect(result.revision).toBe(2);
+				expect(result.ungroupedRoomIds).toEqual([room.id]);
+			});
+
+			it('should throw a conflict if the stored revision changed in the meantime', async () => {
+				const { arrangement, group, room } = setup(false);
+
+				const promise = service.updateGroup(arrangement.userId, 2, [room], group.id, { collapsed: group.collapsed });
+
+				await expect(promise).rejects.toThrow(RoomArrangementConflictError);
 			});
 		});
 
