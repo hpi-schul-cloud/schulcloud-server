@@ -1,0 +1,14 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: board-import-worker-pod-monitor
+  namespace: {{ NAMESPACE }}
+  labels:
+    app: board-import-worker
+spec:
+  selector:
+    matchLabels:
+      app: board-import-worker
+  podMetricsEndpoints:
+    - path: /metrics
+      port: api-metrics
