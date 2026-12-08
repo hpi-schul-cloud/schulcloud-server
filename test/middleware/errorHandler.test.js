@@ -560,6 +560,25 @@ describe('errorHandler', () => {
 				expect(missing.user).to.deep.equal({ status: 'No jwt is set.' });
 			});
 
+			it('should read the jwt from the cookie, as the authentication does', async () => {
+				const token = jwt.sign({ accountId: 'account1', userId: 'user1' }, 'test-key');
+				const otherToken = jwt.sign({ accountId: 'account2', userId: 'user2' }, 'test-key');
+				const withCookie = { ...createRequest(), headers: { cookie: `other=1; jwt=${token}` } };
+				const withBoth = {
+					...createRequest(),
+					headers: { cookie: `jwt=${token}`, authorization: `Bearer ${otherToken}` },
+				};
+				const withBrokenCookie = { ...createRequest(), headers: { cookie: 'jwt=broken' } };
+
+				const { line: fromCookie } = await handleAndWrite(new BadRequest('test'), withCookie);
+				const { line: cookieFirst } = await handleAndWrite(new BadRequest('test'), withBoth);
+				const { line: notDecoded } = await handleAndWrite(new BadRequest('test'), withBrokenCookie);
+
+				expect(fromCookie.user).to.deep.equal({ accountId: 'account1', userId: 'user1' });
+				expect(cookieFirst.user).to.deep.equal({ accountId: 'account1', userId: 'user1' });
+				expect(notDecoded.user).to.deep.equal({ status: 'Can not decode jwt.' });
+			});
+
 			it('should keep fields of the error that have the name of a logger field', async () => {
 				const error = new BadRequest('test');
 				error.level = 'error level';

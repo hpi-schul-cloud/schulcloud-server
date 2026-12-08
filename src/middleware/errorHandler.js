@@ -1,4 +1,5 @@
 const { Configuration } = require('@hpi-schul-cloud/commons');
+const cookie = require('cookie');
 const jwt = require('jsonwebtoken');
 const OpenApiValidator = require('express-openapi-validator');
 
@@ -20,6 +21,20 @@ const { redactSecretsInText } = require('../../dist/apps/server/infra/logger/url
 
 const MAX_LEVEL_FILTER = 12;
 
+// The same lookup as the authentication (CustomJwtStrategy): the jwt cookie first, then the Authorization header.
+// The browser sends the cookie, the legacy client sends the header.
+const getJwtFromRequest = (req) => {
+	const cookies = cookie.parse(req.headers.cookie || '');
+	if (cookies.jwt) {
+		return cookies.jwt;
+	}
+	if (req.headers.authorization) {
+		return req.headers.authorization.replace('Bearer ', '');
+	}
+
+	return undefined;
+};
+
 const getRequestInfo = (req) => {
 	const info = {
 		url: redactSecretsInText(req.originalUrl),
@@ -28,10 +43,8 @@ const getRequestInfo = (req) => {
 	};
 
 	try {
-		let decodedJWT;
-		if (req.headers.authorization) {
-			decodedJWT = jwt.decode(req.headers.authorization.replace('Bearer ', ''));
-		}
+		const token = getJwtFromRequest(req);
+		const decodedJWT = token ? jwt.decode(token) : undefined;
 
 		// user is always an object: a field that is sometimes a text and sometimes an object cannot be indexed in Loki.
 		if (decodedJWT && decodedJWT.accountId) {
@@ -45,7 +58,7 @@ const getRequestInfo = (req) => {
 					supportUserId: decodedJWT.supportUserId,
 				};
 			}
-		} else if (req.headers.authorization) {
+		} else if (token) {
 			info.user = { status: 'Can not decode jwt.' };
 		} else {
 			info.user = { status: 'No jwt is set.' };
