@@ -30,7 +30,7 @@ export class ServerPublicApiConfig {
 	@ConfigProperty('FEATURE_QUICK_NAVIGATION_ENABLED')
 	@StringToBoolean()
 	@IsBoolean()
-	public featureQuickNavigationEnabled = true;
+	public featureQuickNavigationEnabled = false;
 
 	@ConfigProperty('TEACHER_STUDENT_VISIBILITY__IS_VISIBLE')
 	@StringToBoolean()
