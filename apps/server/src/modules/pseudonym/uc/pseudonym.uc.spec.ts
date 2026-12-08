@@ -6,6 +6,7 @@ import { schoolEntityFactory } from '@modules/school/testing';
 import { User } from '@modules/user/repo';
 import { userFactory } from '@modules/user/testing';
 import { ForbiddenException } from '@nestjs/common';
+import { NotFoundLoggableException } from '@shared/common/loggable-exception';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { setupEntities } from '@testing/database';
 import { Pseudonym } from '../repo';
@@ -142,6 +143,56 @@ describe('PseudonymUc', () => {
 
 				await expect(func()).rejects.toThrow(ForbiddenException);
 			});
+		});
+
+		it('rejects an unknown pseudonym', async () => {
+			const requestingUser = userFactory.buildWithId();
+			authorizationService.getUserWithPermissions.mockResolvedValue(requestingUser);
+			pseudonymService.findOneByPseudonym.mockResolvedValue(null);
+
+			await expect(uc.resolvePseudonymForUser(requestingUser.id, 'missing')).rejects.toThrow(NotFoundLoggableException);
+		});
+	});
+
+	describe('resolveNameForUser', () => {
+		const setup = (student = false, deletedAt?: Date) => {
+			const schoolEntity = schoolEntityFactory.buildWithId();
+			const requestingUser = (student ? userFactory.asStudent() : userFactory.asTeacher()).buildWithId({
+				school: schoolEntity,
+			});
+			const targetUser = userFactory.buildWithId({
+				school: schoolEntity,
+				firstName: 'Ada',
+				lastName: 'Lovelace',
+				deletedAt,
+			});
+			const pseudonym = pseudonymFactory.build({ userId: targetUser.id });
+
+			authorizationService.getUserWithPermissions.mockImplementation((id) =>
+				Promise.resolve(id === requestingUser.id ? requestingUser : targetUser)
+			);
+			pseudonymService.findOneByPseudonym.mockResolvedValue(pseudonym);
+			schoolService.getSchoolById.mockResolvedValue(legacySchoolDoFactory.buildWithId());
+
+			return { requestingUser };
+		};
+
+		it('returns the authorized user name', async () => {
+			const { requestingUser } = setup();
+
+			await expect(uc.resolveNameForUser(requestingUser.id, 'pseudonym')).resolves.toBe('Ada Lovelace');
+		});
+
+		it('returns the authorized user name for students', async () => {
+			const { requestingUser } = setup(true);
+
+			await expect(uc.resolveNameForUser(requestingUser.id, 'pseudonym')).resolves.toBe('Ada Lovelace');
+		});
+
+		it('does not display a user deleted before the request', async () => {
+			const { requestingUser } = setup(false, new Date('2020-01-01'));
+
+			await expect(uc.resolveNameForUser(requestingUser.id, 'pseudonym')).resolves.toBe('???');
 		});
 	});
 });

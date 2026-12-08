@@ -9,7 +9,6 @@ import { CourseModule } from '@modules/course';
 import { CourseSynchronizationHistoryModule } from '@modules/course-synchronization-history';
 import { ErwinIdentifierModule } from '@modules/erwin-identifier';
 import { GroupModule } from '@modules/group';
-import { GroupLicenseModule } from '@modules/group-license';
 import { LegacySchoolModule } from '@modules/legacy-school';
 import { MediaSourceSyncModule } from '@modules/media-source-sync';
 import { MediaSourceModule } from '@modules/media-source/media-source.module';
@@ -17,7 +16,6 @@ import { RoleModule } from '@modules/role';
 import { SchoolModule } from '@modules/school';
 import { SchoolLicenseModule } from '@modules/school-license';
 import { SystemModule } from '@modules/system/system.module';
-import { TeamModule } from '@modules/team';
 import { ExternalToolModule } from '@modules/tool';
 import { SchoolExternalToolModule } from '@modules/tool/school-external-tool';
 import { UserModule } from '@modules/user';
@@ -59,8 +57,6 @@ import {
 		SystemModule,
 		LoggerModule,
 		GroupModule,
-		GroupLicenseModule,
-		TeamModule,
 		CourseModule,
 		SchulconnexClientModule.register(SCHULCONNEX_CLIENT_CONFIG_TOKEN, SchulconnexClientConfig),
 		UserLicenseModule,

@@ -108,6 +108,35 @@ describe(ColumnUc.name, () => {
 				await expect(uc.copyCard(user.id, card.id, 'school-id')).rejects.toThrow('Copied entity is not a card');
 			});
 		});
+
+		describe('when files could not be copied', () => {
+			it('should return the names of the failed files', async () => {
+				const { user, card } = setup();
+				const copiedCard = cardFactory.build();
+				boardNodeService.findByClassAndId.mockResolvedValueOnce(card);
+				boardNodeRule.can.mockReturnValueOnce(true);
+				authorizationService.getUserWithPermissions.mockResolvedValueOnce(user);
+				boardNodeAuthorizableService.getBoardAuthorizable.mockResolvedValueOnce(
+					boardNodeAuthorizableFactory.build({ boardNode: card })
+				);
+
+				const copyStatus: CopyStatus = {
+					status: CopyStatusEnum.PARTIAL,
+					type: CopyElementType.CARD,
+					elements: [{ type: CopyElementType.FILE, status: CopyStatusEnum.FAIL, title: 'video.mp4' }],
+					copyEntity: copiedCard,
+				};
+				columnBoardService.copyCard.mockResolvedValueOnce(copyStatus);
+
+				const result = await uc.copyCard(user.id, card.id, 'school-id');
+
+				expect(result).toEqual({
+					copyEntity: copiedCard,
+					status: CopyStatusEnum.PARTIAL,
+					failedFileNames: ['video.mp4'],
+				});
+			});
+		});
 	});
 
 	describe('moveCard', () => {
@@ -120,6 +149,57 @@ describe(ColumnUc.name, () => {
 				boardNodeService.findByClassAndId.mockResolvedValueOnce(cardWithoutParent);
 
 				await expect(uc.moveCard(user.id, card.id, column.id)).rejects.toThrow('Card has no parent column');
+			});
+		});
+
+		describe('when moving a card into a different board context', () => {
+			const setupCrossBoardMove = () => {
+				const { user } = setup();
+				const fromBoard = columnBoardFactory.build();
+				const toBoard = columnBoardFactory.build();
+				const fromColumn = columnFactory.build({ path: fromBoard.id });
+				const toColumn = columnFactory.build({ path: toBoard.id });
+				const card = cardFactory.build({ path: `${fromBoard.id},${fromColumn.id}` });
+
+				boardNodeService.findByClassAndId
+					.mockResolvedValueOnce(card)
+					.mockResolvedValueOnce(fromColumn)
+					.mockResolvedValueOnce(toColumn);
+
+				authorizationService.getUserWithPermissions.mockResolvedValueOnce(user);
+
+				const fromBoardNodeAuthorizable = boardNodeAuthorizableFactory.build();
+				const toBoardNodeAuthorizable = boardNodeAuthorizableFactory.build();
+				boardNodeAuthorizableService.getBoardAuthorizable
+					.mockResolvedValueOnce(fromBoardNodeAuthorizable)
+					.mockResolvedValueOnce(toBoardNodeAuthorizable);
+
+				columnBoardService.findById.mockResolvedValueOnce(fromBoard).mockResolvedValueOnce(toBoard);
+
+				return { user, card, toColumn };
+			};
+
+			describe('when the target board denies content creation (e.g. an archived room)', () => {
+				it('should throw forbidden', async () => {
+					const { user, card, toColumn } = setupCrossBoardMove();
+
+					boardNodeRule.can.mockImplementation((operation) => operation !== 'createCard');
+
+					await expect(uc.moveCard(user.id, card.id, toColumn.id)).rejects.toThrow();
+					expect(boardNodeService.move).not.toHaveBeenCalled();
+				});
+			});
+
+			describe('when the target board allows content creation', () => {
+				it('should move the card', async () => {
+					const { user, card, toColumn } = setupCrossBoardMove();
+
+					boardNodeRule.can.mockReturnValue(true);
+
+					await uc.moveCard(user.id, card.id, toColumn.id);
+
+					expect(boardNodeService.move).toHaveBeenCalledWith(card, toColumn, undefined);
+				});
 			});
 		});
 	});

@@ -31,14 +31,18 @@ const {
 	deleteWholeClassFromCourse,
 	removeColumnBoard,
 	removeContextExternalTools,
-	courseInviteHook,
 	patchPermissionHook,
 	restrictChangesToArchivedCourse,
 	removeSubstitutionDuplicates,
 	restrictChangesToSyncedCourse,
+	getPermissionHook,
+	preventMongoOperatorsInData,
+	validateCourseTeachers,
 } = require('../hooks/courses');
 
 const { checkScopePermissions } = require('../../helpers/scopePermissions/hooks');
+
+const validateExternalCourseData = iff(isProvider('external'), preventMongoOperatorsInData, validateCourseTeachers);
 
 class Courses {
 	constructor(options) {
@@ -112,10 +116,11 @@ const courseHooks = {
 			mapPaginationQuery,
 			addCollation,
 		],
-		get: [courseInviteHook, iff(isProvider('external'), getRestrictPopulatesHook(populateWhitelist))],
+		get: [getPermissionHook, iff(isProvider('external'), getRestrictPopulatesHook(populateWhitelist))],
 		create: [
 			injectUserId,
 			hasPermission('COURSE_CREATE'),
+			validateExternalCourseData,
 			splitClassIdsInGroupsAndClasses,
 			removeSubstitutionDuplicates,
 			restrictToCurrentSchoolIfNotLocal,
@@ -126,6 +131,7 @@ const courseHooks = {
 			restrictToCurrentSchoolIfNotLocal,
 			restrictToUsersOwnCoursesIfNotLocal,
 			restrictChangesToArchivedCourse,
+			validateExternalCourseData,
 			iff(isProvider('external'), preventPopulate),
 		],
 		patch: [
@@ -133,6 +139,7 @@ const courseHooks = {
 			restrictToCurrentSchoolIfNotLocal,
 			restrictChangesToArchivedCourse,
 			permitGroupOperation,
+			validateExternalCourseData,
 			restrictChangesToSyncedCourse,
 			splitClassIdsInGroupsAndClasses,
 			removeSubstitutionDuplicates,

@@ -32,4 +32,15 @@ export class PseudonymUc {
 
 		return foundPseudonym;
 	}
+
+	public async resolveNameForUser(requestingUserId: EntityId, pseudonym: string): Promise<string> {
+		const foundPseudonym = await this.resolvePseudonymForUser(requestingUserId, pseudonym);
+
+		const user = await this.authorizationService.getUserWithPermissions(foundPseudonym.userId);
+		if (user.deletedAt && user.deletedAt < new Date()) {
+			return '???';
+		}
+
+		return `${user.firstName} ${user.lastName}`;
+	}
 }

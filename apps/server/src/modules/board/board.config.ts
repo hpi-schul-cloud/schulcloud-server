@@ -27,11 +27,6 @@ export class BoardPublicApiConfig {
 	@IsBoolean()
 	public featureColumnBoardCollaborativeTextEditorEnabled = true;
 
-	@ConfigProperty('FEATURE_COLUMN_BOARD_SOCKET_ENABLED')
-	@StringToBoolean()
-	@IsBoolean()
-	public featureColumnBoardSocketEnabled = false;
-
 	@ConfigProperty('FEATURE_COLUMN_BOARD_FILE_FOLDER_ENABLED')
 	@StringToBoolean()
 	@IsBoolean()
@@ -63,11 +58,6 @@ export class BoardConfig extends BoardPublicApiConfig {
 	@StringToBoolean()
 	@IsBoolean()
 	public featureSchulconnexMediaLicenseEnabled = false;
-
-	@ConfigProperty('FEATURE_SCHULCONNEX_GROUP_SCHOOL_MEDIA_LICENSE_ENABLED')
-	@StringToBoolean()
-	@IsBoolean()
-	public featureSchulconnexGroupSchoolMediaLicenseEnabled = false;
 
 	@ConfigProperty('FEATURE_VIDIS_MEDIA_ACTIVATIONS_ENABLED')
 	@StringToBoolean()

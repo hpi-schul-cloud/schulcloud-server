@@ -1,5 +1,5 @@
 import { ConfigurationModule } from '@infra/configuration';
-import { MongoIoAdapter } from '@infra/socketio';
+import { MongoIoAdapter, type Socket as ServerSocket } from '@infra/socketio';
 import { EntityManager } from '@mikro-orm/mongodb';
 import { courseEntityFactory } from '@modules/course/testing';
 import { schoolEntityFactory } from '@modules/school/testing';
@@ -12,6 +12,7 @@ import { TestApiClient } from '@testing/test-api-client';
 import { TEST_JWT_CONFIG_TOKEN, TestJwtModuleConfig } from '@testing/test-jwt-module.config';
 import { type Socket } from 'socket.io-client';
 import { BoardCollaborationTestModule } from '../../board-collaboration.app.module';
+import { MetricsService } from '../../metrics/metrics.service';
 import {
 	BoardExternalReferenceType,
 	BoardLayout,
@@ -104,8 +105,101 @@ describe(BoardCollaborationGateway.name, () => {
 
 		em.clear();
 
-		return { columnBoardNode, columnNode, columnNode2, cardNodes, elementNodes };
+		return { columnBoardNode, columnNode, columnNode2, cardNodes, elementNodes, teacherAuthJwt };
 	};
+
+	describe('origin validation', () => {
+		it('should reject a connection attempt from an unknown origin', async () => {
+			const { teacherAuthJwt } = await setup();
+
+			const maliciousClient = await getSocketApiClient(app, teacherAuthJwt, 'https://evil.example');
+
+			try {
+				const error = await waitForEvent(maliciousClient, 'connect_error');
+
+				expect(error).toBeDefined();
+			} finally {
+				maliciousClient.disconnect();
+			}
+		});
+
+		it('should accept a connection without an Origin header, as browsers omit it on same-origin GET request', async () => {
+			const { teacherAuthJwt } = await setup();
+
+			const sameOriginClient = await getSocketApiClient(app, teacherAuthJwt, null);
+
+			const connectedSocket = await new Promise<unknown>((resolve, reject) => {
+				sameOriginClient.on('connect', () => resolve(sameOriginClient));
+				sameOriginClient.on('connect_error', reject);
+			});
+
+			expect(connectedSocket).toBeDefined();
+
+			sameOriginClient.disconnect();
+		});
+	});
+
+	describe('connection metrics', () => {
+		it('should start tracking a socket when its authenticated user becomes available after connect', () => {
+			const gateway = app.get(BoardCollaborationGateway);
+			const metricsService = app.get(MetricsService);
+			const incrementSpy = jest.spyOn(metricsService, 'incrementSchoolConnectionCount');
+			const decrementSpy = jest.spyOn(metricsService, 'decrementSchoolConnectionCount');
+			const socket = {
+				id: 'late-auth-metrics-test-socket',
+				handshake: { user: undefined },
+			} as unknown as ServerSocket;
+
+			gateway.handleConnection(socket);
+			socket.handshake.user = { schoolId: 'metrics-test-school' } as NonNullable<ServerSocket['handshake']['user']>;
+			gateway['getCurrentUser'](socket);
+			gateway['getCurrentUser'](socket);
+			socket.handshake.user = undefined;
+			gateway.handleDisconnect(socket);
+
+			expect(incrementSpy).toHaveBeenCalledTimes(1);
+			expect(incrementSpy).toHaveBeenCalledWith('metrics-test-school');
+			expect(decrementSpy).toHaveBeenCalledTimes(1);
+			expect(decrementSpy).toHaveBeenCalledWith('metrics-test-school');
+			incrementSpy.mockRestore();
+			decrementSpy.mockRestore();
+		});
+
+		it('should decrement the school recorded at connect when handshake user is unavailable at disconnect', () => {
+			const gateway = app.get(BoardCollaborationGateway);
+			const metricsService = app.get(MetricsService);
+			const incrementSpy = jest.spyOn(metricsService, 'incrementSchoolConnectionCount');
+			const decrementSpy = jest.spyOn(metricsService, 'decrementSchoolConnectionCount');
+			const socket = {
+				id: 'metrics-test-socket',
+				handshake: { user: { schoolId: 'metrics-test-school' } },
+			} as unknown as ServerSocket;
+
+			gateway.handleConnection(socket);
+			socket.handshake.user = undefined;
+			gateway.handleDisconnect(socket);
+
+			expect(incrementSpy).toHaveBeenCalledWith('metrics-test-school');
+			expect(decrementSpy).toHaveBeenCalledWith('metrics-test-school');
+			incrementSpy.mockRestore();
+			decrementSpy.mockRestore();
+		});
+
+		it('should not decrement a school for an untracked socket', () => {
+			const gateway = app.get(BoardCollaborationGateway);
+			const metricsService = app.get(MetricsService);
+			const decrementSpy = jest.spyOn(metricsService, 'decrementSchoolConnectionCount');
+			const socket = {
+				id: 'untracked-metrics-test-socket',
+				handshake: { user: undefined },
+			} as unknown as ServerSocket;
+
+			gateway.handleDisconnect(socket);
+
+			expect(decrementSpy).not.toHaveBeenCalled();
+			decrementSpy.mockRestore();
+		});
+	});
 
 	describe('validation errors', () => {
 		it('should answer with failure', async () => {
@@ -171,7 +265,9 @@ describe(BoardCollaborationGateway.name, () => {
 					copiedColumn: ColumnProps;
 				};
 
-				expect(Object.keys(success)).toEqual(expect.arrayContaining(['columnId', 'duplicatedColumn']));
+				expect(Object.keys(success)).toEqual(
+					expect.arrayContaining(['columnId', 'duplicatedColumn', 'failedFileNames'])
+				);
 			});
 		});
 
@@ -200,7 +296,7 @@ describe(BoardCollaborationGateway.name, () => {
 					copiedCard: CardProps;
 				};
 
-				expect(Object.keys(success)).toEqual(expect.arrayContaining(['cardId', 'duplicatedCard']));
+				expect(Object.keys(success)).toEqual(expect.arrayContaining(['cardId', 'duplicatedCard', 'failedFileNames']));
 			});
 		});
 

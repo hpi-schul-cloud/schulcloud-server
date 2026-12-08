@@ -11,10 +11,14 @@ let config: Config.InitialOptions = {
 	testPathIgnorePatterns: ['^src', '^test'],
 	// Jest bypasses Node 24's native require(esm); compile ESM-only test dependencies to CJS for its custom runtime
 	transformIgnorePatterns: [
-		'/node_modules/(?!(@faker-js/faker|sanitize-html|htmlparser2|dom-serializer|domelementtype|domutils|entities|domhandler)/)',
+		'/node_modules/(?!(@faker-js/faker|sanitize-html|htmlparser2|dom-serializer|domelementtype|domutils|entities|domhandler|request-filtering-agent|promise-breaker|color|color-string|color-convert|color-name)/)',
 	],
 	transform: {
 		'node_modules/@faker-js/faker/.+\\.js$': ['babel-jest', { presets: [['@babel/preset-env', { targets: { node: 'current' } }]] }],
+		'node_modules/(request-filtering-agent|promise-breaker|color|color-string|color-convert|color-name)/.+\\.js$': [
+			'babel-jest',
+			{ presets: [['@babel/preset-env', { targets: { node: 'current' } }]] },
+		],
 		'node_modules/(sanitize-html|sanitize-html/node_modules/(htmlparser2|dom-serializer|domelementtype|domutils|entities|domhandler))/.+\\.js$':
 			['babel-jest', { presets: [['@babel/preset-env', { targets: { node: 'current' } }]] }],
 		'^.+\\.(t|j)s$': 'ts-jest',
@@ -36,6 +40,9 @@ let config: Config.InitialOptions = {
 		'^@modules/(.*)$': '<rootDir>/apps/server/src/modules/$1',
 		'^@shared/(.*)$': '<rootDir>/apps/server/src/shared/$1',
 		'^@testing/(.*)$': '<rootDir>/apps/server/src/testing/$1',
+		// Legacy feathers code requires compiled Nest code from dist (e.g. src/logger). Jest has no build, it uses the sources,
+		// which are then the same module instances the Nest code under test uses (e.g. the SecretRegistry).
+		'^(?:\\.\\./)+dist/apps/server/(.*)$': '<rootDir>/apps/server/src/$1',
 	},
 	maxWorkers: (() => {
 		const envValue = process.env.JEST_MAX_WORKERS;

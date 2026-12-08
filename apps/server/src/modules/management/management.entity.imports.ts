@@ -1,4 +1,5 @@
 import { AccountEntity } from '@modules/account/repo';
+import { BoardImportJobEntity } from '@modules/board-import/repo/entity';
 import { BoardNodeEntity } from '@modules/board/repo/entity';
 import { ClassEntity } from '@modules/class/entity';
 import { CourseEntity } from '@modules/course/repo/course.entity';
@@ -19,15 +20,15 @@ import { DashboardEntity, DashboardGridElementEntity } from '@modules/learnroom/
 import { SchoolSystemOptionsEntity } from '@modules/legacy-school/entity';
 import { LessonEntity, Material } from '@modules/lesson/repo';
 import { MediaSourceEntity } from '@modules/media-source/entity';
-import { CourseNews, News, SchoolNews, TeamNews } from '@modules/news/repo';
+import { CourseNews, News, SchoolNews } from '@modules/news/repo';
 import { OauthSessionTokenEntity } from '@modules/oauth/entity';
 import { ExternalToolPseudonymEntity } from '@modules/pseudonym/entity';
 import { RegistrationEntity } from '@modules/registration';
 import { RegistrationPinEntity } from '@modules/registration-pin/entity';
+import { ReleaseEntity, ReleaseImageEntity } from '@modules/releases/entity';
 import { Role } from '@modules/role/repo';
 import { RoomMembershipEntity } from '@modules/room-membership/repo/entity/room-membership.entity';
 import { RoomEntity } from '@modules/room/repo/entity';
-import { GroupLicenseEntity, MediaGroupLicenseEntity } from '@modules/group-license/entity';
 import { MediaSchoolLicenseEntity, SchoolLicenseEntity } from '@modules/school-license/entity';
 import {
 	CountyEmbeddable,
@@ -41,7 +42,6 @@ import {
 import { ShareToken } from '@modules/sharing/entity/share-token.entity';
 import { SystemEntity } from '@modules/system/repo';
 import { Submission, Task } from '@modules/task/repo';
-import { TeamEntity, TeamUserEntity } from '@modules/team/repo';
 import { ContextExternalToolEntity, LtiDeepLinkTokenEntity } from '@modules/tool/context-external-tool/repo';
 import { ExternalToolEntity } from '@modules/tool/external-tool/repo';
 import { SchoolExternalToolEntity } from '@modules/tool/school-external-tool/repo';
@@ -79,6 +79,8 @@ export const ENTITIES = [
 	News,
 	ExternalToolPseudonymEntity,
 	RegistrationEntity,
+	ReleaseEntity,
+	ReleaseImageEntity,
 	Role,
 	RoomEntity,
 	RoomMembershipEntity,
@@ -95,9 +97,6 @@ export const ENTITIES = [
 	SystemEntity,
 	Task,
 	TaskBoardElement,
-	TeamEntity,
-	TeamNews,
-	TeamUserEntity,
 	User,
 	UserLoginMigrationEntity,
 	VideoConferenceEntity,
@@ -108,11 +107,10 @@ export const ENTITIES = [
 	InstanceEntity,
 	SchoolLicenseEntity,
 	MediaSchoolLicenseEntity,
-	GroupLicenseEntity,
-	MediaGroupLicenseEntity,
 	OauthSessionTokenEntity,
 	LtiDeepLinkTokenEntity,
 	RuntimeConfigEntity,
+	BoardImportJobEntity,
 ];
 
 export const TEST_ENTITIES = [...ENTITIES];

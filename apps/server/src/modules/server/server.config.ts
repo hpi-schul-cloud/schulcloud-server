@@ -27,11 +27,6 @@ export class ServerPublicApiConfig {
 	@IsBoolean()
 	public adminTablesDisplayConsentColumn = true;
 
-	@ConfigProperty('FEATURE_TEAMS_ENABLED')
-	@StringToBoolean()
-	@IsBoolean()
-	public featureTeamsEnabled = true;
-
 	@ConfigProperty('FEATURE_QUICK_NAVIGATION_ENABLED')
 	@StringToBoolean()
 	@IsBoolean()
