@@ -23,6 +23,26 @@ describe('parseTaskcardsLink', () => {
 				expected: { boardId, token, baseUrl: 'https://www.taskcards.de' },
 			},
 			{
+				link: `https://www.taskcards.de/#/board/${boardId}/view/${token}`,
+				expected: { boardId, token, baseUrl: 'https://www.taskcards.de' },
+			},
+			{
+				link: `https://www.taskcards.de/board/${boardId}/view/${token}`,
+				expected: { boardId, token, baseUrl: 'https://www.taskcards.de' },
+			},
+			{
+				link: `https://www.taskcards.de/#/board/${boardId}/view/other?token=${token}`,
+				expected: { boardId, token, baseUrl: 'https://www.taskcards.de' },
+			},
+			{
+				link: `https://www.taskcards.de/#/board/${boardId}/card/view/other`,
+				expected: { boardId, token: undefined, baseUrl: 'https://www.taskcards.de' },
+			},
+			{
+				link: `https://www.taskcards.de/#/board/${boardId}/view`,
+				expected: { boardId, token: undefined, baseUrl: 'https://www.taskcards.de' },
+			},
+			{
 				link: `https://www.taskcards.de/#/board/${boardId}?token=`,
 				expected: { boardId, token: undefined, baseUrl: 'https://www.taskcards.de' },
 			},
@@ -71,6 +91,7 @@ describe('parseTaskcardsLink', () => {
 		it.each([
 			`https://www.taskcards.de/#/board/${boardId}?token=..`,
 			`https://www.taskcards.de/#/board/${boardId}?token=.`,
+			`https://www.taskcards.de/#/board/${boardId}/view/..`,
 			`https://www.taskcards.de/board/${boardId}?token=a%2Fb`,
 		])('should return undefined for "%s"', (link: string) => {
 			const result = parseTaskcardsLink(link);

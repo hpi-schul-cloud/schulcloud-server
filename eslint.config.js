@@ -361,6 +361,23 @@ const noNewLoggableClasses = [
 	},
 ];
 
+// Every app has to be created with createNestApp, which sets up the JSON startup logs.
+const noDirectNestFactory = {
+	name: 'schulcloud/no-direct-nest-factory',
+	files: ['apps/server/src/apps/**/*.ts'],
+	ignores: ['apps/server/src/apps/**/*.spec.ts', 'apps/server/src/apps/helpers/create-nest-app.ts'],
+	rules: {
+		'no-restricted-properties': [
+			'error',
+			{
+				object: 'NestFactory',
+				property: 'create',
+				message: "Create the app with createNestApp from './helpers', it sets up the JSON startup logs.",
+			},
+		],
+	},
+};
+
 const dtoFiles = {
 	name: 'schulcloud/dtos',
 	files: [
@@ -417,6 +434,7 @@ module.exports = [
 	entityFiles,
 	// before dtoFiles, which sets its own no-restricted-syntax rule
 	...noNewLoggableClasses,
+	noDirectNestFactory,
 	dtoFiles,
 	singleClassFiles,
 ];

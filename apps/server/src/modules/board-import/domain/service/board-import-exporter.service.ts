@@ -4,6 +4,7 @@ import {
 	type BoardResponse,
 	BoardsClientAdapter,
 	CardClientAdapter,
+	type CardResponseElementsInner,
 	Colors,
 	ColumnClientAdapter,
 	ContentElementType,
@@ -20,18 +21,22 @@ import { type BoardImportJob } from '../do';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import {
 	type BoardImportCheckpoint,
+	BoardImportFileTransferFailure,
 	type BoardImportNote,
 	BoardImportNoteType,
 	type BoardImportOpenCard,
 	type BoardPlan,
+	PlannedBoardLayout,
 	type PlannedCard,
 	PlannedCardColor,
 	type PlannedColumn,
 	type PlannedElement,
 	PlannedElementType,
+	type PlannedFileElement,
 } from '../type';
 import { BoardImportFileTransferService } from './board-import-file-transfer.service';
 import { BoardImportLinkPreviewService } from './board-import-link-preview.service';
+import { toSafeLinkUrl } from './board-import-link-url';
 import { type BoardImportUserSession } from './board-import-user-session';
 
 const CONTENT_ELEMENT_TYPES: Record<PlannedElementType, ContentElementType> = {
@@ -39,6 +44,7 @@ const CONTENT_ELEMENT_TYPES: Record<PlannedElementType, ContentElementType> = {
 	[PlannedElementType.LINK]: ContentElementType.LINK,
 	[PlannedElementType.VIDEO_CONFERENCE]: ContentElementType.VIDEO_CONFERENCE,
 	[PlannedElementType.FILE]: ContentElementType.FILE,
+	[PlannedElementType.COLLABORATIVE_TEXT_EDITOR]: ContentElementType.COLLABORATIVE_TEXT_EDITOR,
 };
 
 type ElementData =
@@ -65,7 +71,7 @@ const CARD_COLORS: Record<PlannedCardColor, Colors> = {
 };
 
 // Creates the board of a board plan through the API of the board, and continues it from the checkpoints of the job.
-// See ADR 0015, ADR 0016, ADR 0018, ADR 0019 and ADR 0021.
+// See ADR 0015, ADR 0016, ADR 0018, ADR 0019, ADR 0021 and ADR 0022.
 @Injectable()
 export class BoardImportExporterService {
 	constructor(
@@ -196,7 +202,8 @@ export class BoardImportExporterService {
 	}
 
 	// A card that an attempt before left open continues after its last stored element. Title, colour, text and
-	// video conference can be written two times without harm, so only the other elements are stored. See ADR 0021.
+	// video conference can be written two times without harm, and a collaborative text editor is not written. So only
+	// the other elements are stored. See ADR 0021.
 	private async writeCard(
 		job: BoardImportJob,
 		columnIndex: number,
@@ -220,24 +227,24 @@ export class BoardImportExporterService {
 				continue;
 			}
 
-			const isWritten = await this.writeElement(elementId, plannedElement, job.source.type, isContinued, session);
+			const noteType = await this.writeElement(job, openCard, elementId, plannedElement, isContinued, session);
 			if (!putsFileIntoStorage(plannedElement)) {
 				continue;
 			}
 
-			const notes: BoardImportNote[] = isWritten
-				? []
-				: [
+			const notes: BoardImportNote[] = noteType
+				? [
 						{
-							type: BoardImportNoteType.ELEMENT_LEFT_OUT,
+							type: noteType,
 							sectionTitle: plannedColumn.title,
 							cardTitle: plannedCard.title,
 							elementType: plannedElement.type,
 						},
-					];
+					]
+				: [];
 			await this.boardImportJobRepo.setWrittenElements(job.id, job.attempts, columnIndex, index + 1, notes);
 			// The note is stored first. Thus a new attempt does not need the element that is deleted here.
-			if (!isWritten) {
+			if (noteType) {
 				await session.call((token) => this.cardClient.deleteCardElement(token, elementId));
 			}
 		}
@@ -281,29 +288,49 @@ export class BoardImportExporterService {
 	private async createElement(
 		cardId: EntityId,
 		type: ContentElementType,
-		session: BoardImportUserSession
+		session: BoardImportUserSession,
+		toPosition?: number
 	): Promise<EntityId> {
-		const element = await session.call((token) => this.cardClient.createCardElement(token, cardId, { type }));
+		const element = await session.call((token) =>
+			this.cardClient.createCardElement(token, cardId, { type, toPosition })
+		);
 
 		return element.id;
 	}
 
-	// Returns false when the element must be left out.
+	// Resolves with the type of the note when the card must not keep the element.
 	private async writeElement(
+		job: BoardImportJob,
+		openCard: BoardImportOpenCard,
 		elementId: EntityId,
 		plannedElement: PlannedElement,
-		sourceType: string,
 		isContinued: boolean,
 		session: BoardImportUserSession
-	): Promise<boolean> {
+	): Promise<BoardImportNoteType | undefined> {
 		// The file storage needs the element as the parent of the file, so the file comes after the element.
 		if (plannedElement.type === PlannedElementType.FILE) {
 			// A card that continues can have the file already.
-			const isTransferred = isContinued
-				? await this.fileTransferService.transferIfMissing(elementId, plannedElement, sourceType, session)
-				: await this.fileTransferService.transfer(elementId, plannedElement, sourceType, session);
-			if (!isTransferred) {
-				return false;
+			const transferFailure = isContinued
+				? await this.fileTransferService.transferIfMissing(job, elementId, plannedElement, session)
+				: await this.fileTransferService.transfer(job, elementId, plannedElement, session);
+			const linkFromBefore = isContinued
+				? await this.findLinkFromBefore(openCard, elementId, plannedElement, session)
+				: undefined;
+			if (transferFailure !== undefined) {
+				this.logger.warning('Board import file not transferred', { jobId: job.id, transferFailure });
+				const noteType = await this.replaceFileByLink(
+					openCard.cardId,
+					elementId,
+					plannedElement,
+					transferFailure,
+					linkFromBefore,
+					session
+				);
+
+				return noteType;
+			}
+			if (linkFromBefore !== undefined) {
+				await session.call((token) => this.cardClient.deleteCardElement(token, linkFromBefore));
 			}
 		}
 
@@ -312,7 +339,84 @@ export class BoardImportExporterService {
 			await session.call((token) => this.cardClient.updateCardElement(token, elementId, { data }));
 		}
 
-		return true;
+		return undefined;
+	}
+
+	// Puts a link to the file in the source at the place of the file element. See ADR 0022.
+	// The address of a file that the source did not give is broken, so that file gets no link.
+	private async replaceFileByLink(
+		cardId: EntityId,
+		fileElementId: EntityId,
+		file: PlannedFileElement,
+		transferFailure: BoardImportFileTransferFailure,
+		linkFromBefore: EntityId | undefined,
+		session: BoardImportUserSession
+	): Promise<BoardImportNoteType> {
+		const url = transferFailure === BoardImportFileTransferFailure.NOT_AVAILABLE ? undefined : toSafeLinkUrl(file.url);
+		if (url === undefined) {
+			if (linkFromBefore !== undefined) {
+				await session.call((token) => this.cardClient.deleteCardElement(token, linkFromBefore));
+			}
+
+			return BoardImportNoteType.ELEMENT_LEFT_OUT;
+		}
+
+		const linkElementId = linkFromBefore ?? (await this.createLinkBefore(cardId, fileElementId, session));
+
+		// No preview: its request would go to a source that can be slow, for each file that is not transferred.
+		const content = { url, title: file.caption ?? file.name, description: '', imageUrl: '', originalImageUrl: '' };
+		const data: LinkElementContentBody = { type: ContentElementType.LINK, content };
+		await session.call((token) => this.cardClient.updateCardElement(token, linkElementId, { data }));
+
+		return BoardImportNoteType.FILE_REPLACED_BY_LINK;
+	}
+
+	private async createLinkBefore(
+		cardId: EntityId,
+		fileElementId: EntityId,
+		session: BoardImportUserSession
+	): Promise<EntityId> {
+		// The card can have fewer elements than the plan, so the position comes from the card.
+		const elements = await this.getCardElements(cardId, session);
+		const index = elements.findIndex((element) => element.id === fileElementId);
+		const toPosition = index === -1 ? undefined : index;
+		const linkElementId = await this.createElement(cardId, ContentElementType.LINK, session, toPosition);
+
+		return linkElementId;
+	}
+
+	// An attempt before can stop after it created the link and before it stored the note. The link is not in the plan
+	// and is empty or has the address of the file.
+	private async findLinkFromBefore(
+		openCard: BoardImportOpenCard,
+		fileElementId: EntityId,
+		file: PlannedFileElement,
+		session: BoardImportUserSession
+	): Promise<EntityId | undefined> {
+		const elements = await this.getCardElements(openCard.cardId, session);
+		const index = elements.findIndex((element) => element.id === fileElementId);
+		const elementBefore = index > 0 ? elements.at(index - 1) : undefined;
+		const linkUrl =
+			elementBefore?.type === ContentElementType.LINK && 'url' in elementBefore.content
+				? elementBefore.content.url
+				: undefined;
+		const isLinkForFile =
+			elementBefore !== undefined &&
+			(linkUrl === '' || (linkUrl !== undefined && linkUrl === toSafeLinkUrl(file.url))) &&
+			!openCard.elementIds.includes(elementBefore.id);
+		const linkFromBefore = isLinkForFile ? elementBefore.id : undefined;
+
+		return linkFromBefore;
+	}
+
+	private async getCardElements(
+		cardId: EntityId,
+		session: BoardImportUserSession
+	): Promise<CardResponseElementsInner[]> {
+		const cards = await session.call((token) => this.cardClient.getAllBoardCardsByIds(token, [cardId]));
+		const elements = cards.data.at(0)?.elements ?? [];
+
+		return elements;
 	}
 
 	private async buildElementData(
@@ -321,12 +425,14 @@ export class BoardImportExporterService {
 		session: BoardImportUserSession
 	): Promise<ElementData | undefined> {
 		if (plannedElement.type === PlannedElementType.FILE) {
-			// A new file element has an empty caption, so an empty caption needs no request.
-			if (plannedElement.name === '') {
+			const caption = plannedElement.caption ?? plannedElement.name;
+			const alternativeText = plannedElement.alternativeText ?? '';
+			// A new file element has an empty caption and an empty alternative text, so empty values need no request.
+			if (caption === '' && alternativeText === '') {
 				return undefined;
 			}
 
-			return { type: ContentElementType.FILE, content: { caption: plannedElement.name, alternativeText: '' } };
+			return { type: ContentElementType.FILE, content: { caption, alternativeText } };
 		}
 
 		if (plannedElement.type === PlannedElementType.VIDEO_CONFERENCE) {
@@ -336,6 +442,11 @@ export class BoardImportExporterService {
 			}
 
 			return { type: ContentElementType.VIDEO_CONFERENCE, content: { title: plannedElement.title } };
+		}
+
+		// A collaborative text editor has no content that the board API can set.
+		if (plannedElement.type === PlannedElementType.COLLABORATIVE_TEXT_EDITOR) {
+			return undefined;
 		}
 
 		if (plannedElement.type === PlannedElementType.LINK) {
@@ -392,12 +503,13 @@ export class BoardImportExporterService {
 	}
 
 	private async createBoard(job: BoardImportJob, session: BoardImportUserSession, plan: BoardPlan): Promise<EntityId> {
+		const layout = plan.layout === PlannedBoardLayout.LIST ? BoardLayout.LIST : BoardLayout.COLUMNS;
 		const board = await session.call((token) =>
 			this.boardsClient.createBoard(token, {
 				title: plan.title,
 				parentId: job.target.id,
 				parentType: job.target.type,
-				layout: BoardLayout.COLUMNS,
+				layout,
 			})
 		);
 

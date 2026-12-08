@@ -28,6 +28,8 @@ export interface BoardImportJobProps extends AuthorizableObject {
 
 	attempts: number;
 
+	createdAt?: Date;
+
 	startedAt?: Date;
 
 	boardId?: EntityId;
@@ -68,6 +70,10 @@ export class BoardImportJob extends DomainObject<BoardImportJobProps> {
 
 	get attempts(): number {
 		return this.props.attempts;
+	}
+
+	get createdAt(): Date | undefined {
+		return this.props.createdAt;
 	}
 
 	get startedAt(): Date | undefined {
@@ -125,6 +131,12 @@ export class BoardImportJob extends DomainObject<BoardImportJobProps> {
 		const deadline = new Date(startedAt.getTime() + maxDurationInMs);
 
 		return deadline;
+	}
+
+	public hasAttemptsLeft(maxAttempts: number): boolean {
+		const hasAttemptsLeft = this.props.attempts < maxAttempts;
+
+		return hasAttemptsLeft;
 	}
 
 	public isClosed(): boolean {

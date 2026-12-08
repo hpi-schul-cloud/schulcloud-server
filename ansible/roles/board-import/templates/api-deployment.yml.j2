@@ -56,6 +56,9 @@ spec:
         - containerPort: 3352
           name: api
           protocol: TCP
+        - containerPort: 9090
+          name: api-metrics
+          protocol: TCP
         env:
         - name: NODE_OPTIONS
           value: "--max-old-space-size={{ ((BOARD_IMPORT_API_MEMORY_LIMITS | regex_replace('Gi', '')|int * 1024 * 0.8)|int) }}"
