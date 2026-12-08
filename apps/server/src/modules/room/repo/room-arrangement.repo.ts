@@ -1,7 +1,7 @@
 import { EntityManager, ObjectId } from '@mikro-orm/mongodb';
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { EntityId } from '@shared/domain/types';
-import { uniq } from 'lodash';
+import { isEqual, uniq } from 'lodash';
 import { RoomArrangement } from '../domain/do/room-arrangement.do';
 import { RoomArrangementItem, RoomGroupProps } from '../domain/type';
 import { ROOM_ARRANGEMENT_SCHEMA_VERSION, RoomArrangementEntity } from './entity';
@@ -34,25 +34,48 @@ const isDuplicateKeyError = (error: unknown): boolean =>
 const isCurrentSchema = (document: RoomArrangementDocument): boolean =>
 	document.schemaVersion === ROOM_ARRANGEMENT_SCHEMA_VERSION;
 
+/**
+ * Applies the order of a legacy `items` write to the ungrouped rooms: rooms in both lists take the order of `items`,
+ * rooms only in `ungroupedRoomIds` (e.g. archived ones the legacy read dropped) keep their slots, rooms only in
+ * `items` are appended.
+ */
+const applyLegacyItemsOrder = (ungroupedRoomIds: EntityId[], items: RoomArrangementItem[]): EntityId[] => {
+	const itemRoomIds = uniq(items.map((item) => item.id));
+	const itemRoomIdSet = new Set(itemRoomIds);
+	const ungroupedRoomIdSet = new Set(ungroupedRoomIds);
+
+	const reorderedRoomIds = itemRoomIds.filter((id) => ungroupedRoomIdSet.has(id));
+	let nextReordered = 0;
+	const mergedRoomIds = ungroupedRoomIds.map((id) => {
+		if (!itemRoomIdSet.has(id)) {
+			return id;
+		}
+		const reorderedRoomId = reorderedRoomIds[nextReordered];
+		nextReordered += 1;
+
+		return reorderedRoomId;
+	});
+	const appendedRoomIds = itemRoomIds.filter((id) => !ungroupedRoomIdSet.has(id));
+
+	return [...mergedRoomIds, ...appendedRoomIds];
+};
+
 @Injectable()
 export class RoomArrangementRepo {
 	constructor(private readonly em: EntityManager) {}
 
 	/**
 	 * Returns the arrangement of the user. A missing arrangement is created atomically (upsert on the unique `user`
-	 * index), a legacy document is converted atomically. Neither changes the revision of an existing arrangement.
+	 * index), a legacy document is converted atomically and a legacy `items` write is adopted atomically. None of them
+	 * changes the revision of an existing arrangement.
 	 */
 	public async findOrCreateByUserId(userId: EntityId): Promise<RoomArrangement> {
 		for (let attempt = 0; attempt < MAX_INITIALIZATION_ATTEMPTS; attempt += 1) {
 			const document = await this.upsertByUserId(userId);
 
-			if (document && isCurrentSchema(document)) {
-				return this.mapToDomainObject(document);
-			}
-
-			const converted = document ? await this.convertLegacyDocument(document) : null;
-			if (converted) {
-				return this.mapToDomainObject(converted);
+			const initialized = document ? await this.initializeDocument(document) : null;
+			if (initialized) {
+				return this.mapToDomainObject(initialized);
 			}
 		}
 
@@ -192,6 +215,51 @@ export class RoomArrangementRepo {
 
 			return document;
 		}
+	}
+
+	/** Returns null if the document changed in the meantime. */
+	private initializeDocument(document: RoomArrangementDocument): Promise<RoomArrangementDocument | null> {
+		const initialized = isCurrentSchema(document)
+			? this.adoptLegacyItemsOrder(document)
+			: this.convertLegacyDocument(document);
+
+		return initialized;
+	}
+
+	/**
+	 * Replicas of the previous release write only `items` (GET and PATCH /rooms), so during a rolling update or after a
+	 * rollback `items` can differ from the arrangement. This release always writes `items` as the projection of the
+	 * arrangement, so a difference means a legacy write: its order is adopted for an arrangement without groups and the
+	 * revision is kept, like the read-time reconciliation. Grouped arrangements cannot be created by legacy replicas;
+	 * there the next write replaces `items` again. Returns null if the document changed in the meantime.
+	 */
+	private async adoptLegacyItemsOrder(document: RoomArrangementDocument): Promise<RoomArrangementDocument | null> {
+		const ungroupedRoomIds = document.ungroupedRoomIds ?? [];
+		if ((document.groups ?? []).length > 0) {
+			return document;
+		}
+
+		const reorderedRoomIds = applyLegacyItemsOrder(ungroupedRoomIds, document.items ?? []);
+		if (isEqual(reorderedRoomIds, ungroupedRoomIds)) {
+			return document;
+		}
+
+		const collection = this.em.getCollection<RoomArrangementDocument>(RoomArrangementEntity.name);
+		const adopted = await collection.findOneAndUpdate(
+			{ _id: document._id, revision: document.revision, items: document.items },
+			{
+				$set: {
+					ungroupedRoomIds: reorderedRoomIds,
+					items: reorderedRoomIds.map((id) => {
+						return { id };
+					}),
+					updatedAt: new Date(),
+				},
+			},
+			{ returnDocument: 'after' }
+		);
+
+		return adopted;
 	}
 
 	private async convertLegacyDocument(document: RoomArrangementDocument): Promise<RoomArrangementDocument | null> {

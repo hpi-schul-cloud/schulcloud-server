@@ -1,4 +1,5 @@
 import { EntityManager, MikroORM, ObjectId } from '@mikro-orm/mongodb';
+import { InternalServerErrorException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { cleanupCollections } from '@testing/cleanup-collections';
 import { MongoMemoryDatabaseModule } from '@testing/database';
@@ -46,8 +47,21 @@ describe(RoomArrangementRepo.name, () => {
 	});
 
 	afterEach(async () => {
+		jest.restoreAllMocks();
 		await cleanupCollections(em);
 	});
+
+	type FindOneAndUpdate = (...args: unknown[]) => Promise<unknown>;
+
+	const spyOnFindOneAndUpdate = () => {
+		const collectionPrototype = Object.getPrototypeOf(em.getCollection(RoomArrangementEntity.name)) as {
+			findOneAndUpdate: FindOneAndUpdate;
+		};
+		const original = collectionPrototype.findOneAndUpdate;
+		const spy = jest.spyOn(collectionPrototype, 'findOneAndUpdate');
+
+		return { spy, original };
+	};
 
 	const findStoredArrangements = (userId: string): Promise<StoredRoomArrangement[]> =>
 		em
@@ -265,6 +279,153 @@ describe(RoomArrangementRepo.name, () => {
 				const [stored] = await findStoredArrangements(entity.userId);
 				expect(stored.ungroupedCollapsed).toBeUndefined();
 				expect(stored.ungroupedIndex).toBeUndefined();
+			});
+		});
+
+		describe('when a legacy replica wrote another order to the items of an arrangement without groups', () => {
+			const setup = async () => {
+				const [r1, r2, r3, hidden, joined] = roomArrangementRoomInfoFactory.buildList(5);
+				const entity = roomArrangementEntityFactory.build({
+					schemaVersion: 2,
+					revision: 3,
+					ungroupedRoomIds: [r1.id, hidden.id, r2.id, r3.id],
+					groups: [],
+					confirmGroupDeletion: true,
+					items: [{ id: r3.id }, { id: r1.id }, { id: r2.id }, { id: joined.id }],
+				});
+				await em.persist(entity).flush();
+				em.clear();
+
+				return { entity, r1, r2, r3, hidden, joined };
+			};
+
+			it('should adopt the order, keep hidden rooms in their slots and keep the revision', async () => {
+				const { entity, r1, r2, r3, hidden, joined } = await setup();
+
+				const result = await repo.findOrCreateByUserId(entity.userId);
+
+				const expectedRoomIds = [r3.id, hidden.id, r1.id, r2.id, joined.id];
+				expect(result.ungroupedRoomIds).toEqual(expectedRoomIds);
+				expect(result.revision).toBe(3);
+				const [stored] = await findStoredArrangements(entity.userId);
+				expect(stored).toEqual(
+					expect.objectContaining({
+						revision: 3,
+						ungroupedRoomIds: expectedRoomIds,
+						items: expectedRoomIds.map((id) => {
+							return { id };
+						}),
+					})
+				);
+			});
+
+			it('should use the stored document if it changes before the order is adopted', async () => {
+				const { entity, r1, r2, r3, hidden } = await setup();
+				const concurrentRoomIds = [r2.id, r1.id, hidden.id, r3.id];
+				const { spy, original } = spyOnFindOneAndUpdate();
+				spy.mockImplementationOnce(async function (this: unknown, ...args: unknown[]) {
+					const document = await original.apply(this, args);
+					await em.getCollection(RoomArrangementEntity.name).updateOne(
+						{ _id: new ObjectId(entity.id) },
+						{
+							$set: {
+								ungroupedRoomIds: concurrentRoomIds,
+								items: concurrentRoomIds.map((id) => {
+									return { id };
+								}),
+							},
+							$inc: { revision: 1 },
+						}
+					);
+
+					return document;
+				});
+
+				const result = await repo.findOrCreateByUserId(entity.userId);
+
+				expect(result.ungroupedRoomIds).toEqual(concurrentRoomIds);
+				expect(result.revision).toBe(4);
+			});
+		});
+
+		describe('when a legacy read dropped hidden rooms from the items', () => {
+			it('should not write', async () => {
+				const [r1, r2, hidden] = roomArrangementRoomInfoFactory.buildList(3);
+				const entity = roomArrangementEntityFactory.build({
+					schemaVersion: 2,
+					revision: 2,
+					ungroupedRoomIds: [r1.id, hidden.id, r2.id],
+					groups: [],
+					confirmGroupDeletion: true,
+					items: [{ id: r1.id }, { id: r2.id }],
+				});
+				await em.persist(entity).flush();
+				em.clear();
+				const [before] = await findStoredArrangements(entity.userId);
+
+				const result = await repo.findOrCreateByUserId(entity.userId);
+
+				expect(result.ungroupedRoomIds).toEqual([r1.id, hidden.id, r2.id]);
+				const [after] = await findStoredArrangements(entity.userId);
+				expect(after).toEqual(before);
+			});
+		});
+
+		describe('when a legacy replica wrote the items of an arrangement with groups', () => {
+			it('should keep the arrangement and not write', async () => {
+				const [r1, r2, r3] = roomArrangementRoomInfoFactory.buildList(3);
+				const group = roomGroupPropsFactory.build({ roomIds: [r3.id] });
+				const entity = roomArrangementEntityFactory.build({
+					schemaVersion: 2,
+					revision: 2,
+					ungroupedRoomIds: [r1.id, r2.id],
+					groups: [group],
+					confirmGroupDeletion: true,
+					items: [{ id: r3.id }, { id: r2.id }, { id: r1.id }],
+				});
+				await em.persist(entity).flush();
+				em.clear();
+				const [before] = await findStoredArrangements(entity.userId);
+
+				const result = await repo.findOrCreateByUserId(entity.userId);
+
+				expect(result.ungroupedRoomIds).toEqual([r1.id, r2.id]);
+				expect(result.groups[0].roomIds).toEqual([r3.id]);
+				const [after] = await findStoredArrangements(entity.userId);
+				expect(after).toEqual(before);
+			});
+		});
+
+		describe('when a concurrent request inserts the arrangement first', () => {
+			it('should return the inserted arrangement', async () => {
+				const userId = new ObjectId().toHexString();
+				const existing = await repo.findOrCreateByUserId(userId);
+				spyOnFindOneAndUpdate().spy.mockRejectedValueOnce(
+					Object.assign(new Error('E11000 duplicate key'), { code: 11000 })
+				);
+
+				const result = await repo.findOrCreateByUserId(userId);
+
+				expect(result.id).toBe(existing.id);
+			});
+		});
+
+		describe('when the upsert fails with another error', () => {
+			it('should throw it', async () => {
+				const error = new Error('connection lost');
+				spyOnFindOneAndUpdate().spy.mockRejectedValueOnce(error);
+
+				await expect(repo.findOrCreateByUserId(new ObjectId().toHexString())).rejects.toBe(error);
+			});
+		});
+
+		describe('when the arrangement cannot be initialized in any attempt', () => {
+			it('should throw an internal server error', async () => {
+				spyOnFindOneAndUpdate().spy.mockResolvedValue(null);
+
+				await expect(repo.findOrCreateByUserId(new ObjectId().toHexString())).rejects.toThrow(
+					InternalServerErrorException
+				);
 			});
 		});
 	});

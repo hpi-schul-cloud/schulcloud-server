@@ -954,6 +954,39 @@ describe('RoomArrangement', () => {
 			});
 		});
 
+		describe('when the position of the ungrouped section changes', () => {
+			it('should set it and return true', () => {
+				const groups = roomGroupPropsFactory.buildList(2);
+				const arrangement = roomArrangementFactory.build({ groups, ungroupedIndex: 0 });
+
+				const result = arrangement.updatePreferences({ ungroupedIndex: 2 });
+
+				expect(result).toBe(true);
+				expect(arrangement.ungroupedIndex).toBe(2);
+			});
+		});
+
+		describe('when the position of the ungrouped section is unchanged', () => {
+			it('should return false', () => {
+				const groups = roomGroupPropsFactory.buildList(2);
+				const arrangement = roomArrangementFactory.build({ groups, ungroupedIndex: 1 });
+
+				const result = arrangement.updatePreferences({ ungroupedIndex: 1 });
+
+				expect(result).toBe(false);
+			});
+		});
+
+		describe('when the position of the ungrouped section is invalid', () => {
+			it.each([-1, 1.5, 3])('should throw for position %p and keep the position', (ungroupedIndex) => {
+				const groups = roomGroupPropsFactory.buildList(2);
+				const arrangement = roomArrangementFactory.build({ groups, ungroupedIndex: 1 });
+
+				expect(() => arrangement.updatePreferences({ ungroupedIndex })).toThrow(RoomArrangementInvalidGroupOrderError);
+				expect(arrangement.ungroupedIndex).toBe(1);
+			});
+		});
+
 		describe('when both values change', () => {
 			it('should change both', () => {
 				const arrangement = roomArrangementFactory.build({ confirmGroupDeletion: true, groupingHintDismissed: false });

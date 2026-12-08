@@ -38,11 +38,8 @@ const compareByCreatedAtAndId = (a: RoomArrangementRoomInfo, b: RoomArrangementR
 	if (byCreatedAt !== 0) {
 		return byCreatedAt;
 	}
-	if (a.id === b.id) {
-		return 0;
-	}
 
-	return a.id < b.id ? -1 : 1;
+	return a.id.localeCompare(b.id);
 };
 
 export class RoomArrangement extends DomainObject<RoomArrangementProps> {
