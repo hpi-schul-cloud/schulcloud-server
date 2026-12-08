@@ -1,7 +1,5 @@
 /* istanbul ignore file */
 
-import { NestFactory } from '@nestjs/core';
-
 // register source-map-support for debugging
 import { install as sourceMapInstall } from 'source-map-support';
 
@@ -15,7 +13,7 @@ import { InternalServerModule } from '@modules/internal-server/internal-server.a
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { type SwaggerDocumentOptions } from '@nestjs/swagger';
 import express from 'express';
-import { enableOpenApiDocs } from './helpers';
+import { createNestApp, enableOpenApiDocs } from './helpers';
 import { createMetricsServer } from './helpers/metrics.server';
 
 async function bootstrap(): Promise<void> {
@@ -23,11 +21,8 @@ async function bootstrap(): Promise<void> {
 
 	const nestExpress = express();
 	const nestExpressAdapter = new ExpressAdapter(nestExpress);
-	const nestApp = await NestFactory.create(BoardCollaborationModule, nestExpressAdapter, { bufferLogs: true });
+	const nestApp = await createNestApp(BoardCollaborationModule, nestExpressAdapter);
 	const legacyLogger = await nestApp.resolve(LegacyLogger);
-	nestApp.useLogger(legacyLogger);
-	// Nest only flushes buffered startup logs in app.listen(), which is not used here.
-	nestApp.flushLogs();
 	nestApp.enableCors({ exposedHeaders: ['Content-Disposition'] });
 
 	const ioAdapter = new MongoIoAdapter(nestApp);
@@ -49,7 +44,7 @@ async function bootstrap(): Promise<void> {
 
 	const internalServerExpress = express();
 	const internalServerExpressAdapter = new ExpressAdapter(internalServerExpress);
-	const internalServerApp = await NestFactory.create(InternalServerModule, internalServerExpressAdapter);
+	const internalServerApp = await createNestApp(InternalServerModule, internalServerExpressAdapter);
 	await internalServerApp.init();
 
 	nestExpress.use('/internal', internalServerExpress);
