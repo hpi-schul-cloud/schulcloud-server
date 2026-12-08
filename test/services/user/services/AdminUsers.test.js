@@ -403,10 +403,26 @@ describe('AdminUsersService', () => {
 			updateFromDifferentSchool('student', 'patch', adminStudentsService));
 		it('do not allow patch teacher from other schools', () =>
 			updateFromDifferentSchool('teacher', 'patch', adminTeachersService));
-		it('do not allow update students from other schools', () =>
-			updateFromDifferentSchool('student', 'update', adminStudentsService));
-		it('do not allow update teacher from other schools', () =>
-			updateFromDifferentSchool('teacher', 'update', adminTeachersService));
+
+		const updateIsNotAvailable = async (role, service) => {
+			const school = await testObjects.createTestSchool();
+			const admin = await testObjects.createTestUser({ roles: ['administrator'], schoolId: school._id });
+			const user = await testObjects.createTestUser({ roles: [role], schoolId: school._id });
+			const params = await testObjects.generateRequestParamsFromUser(admin);
+			params.query = {};
+
+			await expect(service.update(user._id.toString(), { firstName: 'Anne' }, params)).to.be.rejectedWith(
+				MethodNotAllowed
+			);
+
+			const notUpdatedUser = await app.service('usersModel').get(user._id);
+			expect(notUpdatedUser.firstName).to.equal(user.firstName);
+		};
+
+		it('update is not available for external requests (student)', () =>
+			updateIsNotAvailable('student', adminStudentsService));
+		it('update is not available for external requests (teacher)', () =>
+			updateIsNotAvailable('teacher', adminTeachersService));
 
 		const updateUserWithOtherRole = async (type) => {
 			const school = await testObjects.createTestSchool();
@@ -441,8 +457,6 @@ describe('AdminUsersService', () => {
 
 		it('do not allow patch users without the student role via the students route', () =>
 			updateUserWithOtherRole('patch'));
-		it('do not allow update users without the student role via the students route', () =>
-			updateUserWithOtherRole('update'));
 
 		const useEmailTwice = async (role, type, service) => {
 			const school = await testObjects.createTestSchool({

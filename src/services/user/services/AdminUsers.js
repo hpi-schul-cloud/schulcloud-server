@@ -2,6 +2,7 @@
 /* eslint-disable class-methods-use-this */
 /* eslint-disable no-underscore-dangle */
 const { authenticate } = require('@feathersjs/authentication').hooks;
+const { disallow } = require('feathers-hooks-common');
 const moment = require('moment');
 
 const { Forbidden, BadRequest } = require('../../../errors');
@@ -193,8 +194,9 @@ class AdminUsers {
 const adminHookGenerator = (kind) => ({
 	before: {
 		all: [authenticate('jwt')],
+		get: [disallow('external')],
 		create: [restrictToCurrentSchool, hasSchoolPermission(`${kind}_CREATE`), blockDisposableEmail('email')],
-		update: [restrictToCurrentSchool,hasSchoolPermission(`${kind}_EDIT`), protectImmutableAttributes, blockDisposableEmail('email')],
+		update: [disallow('external')],
 		patch: [restrictToCurrentSchool, hasSchoolPermission(`${kind}_EDIT`), protectImmutableAttributes, blockDisposableEmail('email')],
 	},
 	after: {
