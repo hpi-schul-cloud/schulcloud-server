@@ -1,4 +1,5 @@
 const { expect } = require('chai');
+const { MethodNotAllowed } = require('@feathersjs/errors');
 const { ObjectId } = require('mongoose').Types;
 const appPromise = require('../../../../src/app');
 const { setupNestServices, closeNestServices } = require('../../../utils/setup.nest.services');
@@ -441,70 +442,40 @@ describe('user service', () => {
 			});
 		});
 
-		it('student can edit himself', async () => {
+		it('is not available for external requests', async () => {
 			const student = await testObjects.createTestUser({ roles: ['student'] });
 			const params = await testObjects.generateRequestParamsFromUser(student);
 			params.query = {};
-			const result = await app.service('users').patch(student._id, { firstName: 'Bruce' }, params);
-			expect(result).to.not.to.equal(undefined);
-			expect(result.firstName).to.equal('Bruce');
+
+			await expect(app.service('users').patch(student._id, { firstName: 'Bruce' }, params)).to.be.rejectedWith(
+				MethodNotAllowed
+			);
+
+			const result = await app.service('users').get(student._id);
+			expect(result.firstName).to.equal(student.firstName);
 		});
 
-		it('ignore schoolId', async () => {
-			const { _id: schoolId } = await testObjects.createTestSchool();
-			const { _id: otherSchoolId } = await testObjects.createTestSchool();
-			const targetUser = await testObjects.createTestUser({ roles: ['student'], schoolId });
-			const actingUser = await testObjects.createTestUser({ roles: ['administrator'], schoolId });
-			const params = await testObjects.generateRequestParamsFromUser(actingUser);
-
-			const result = await app.service('users').patch(targetUser._id, { schoolId: otherSchoolId }, params);
-			expect(equalIds(result.schoolId, schoolId)).to.equal(true);
-		});
-
-		it('ignore roles', async () => {
+		it('is not available for external requests of administrators', async () => {
 			const { _id: schoolId } = await testObjects.createTestSchool();
 			const targetUser = await testObjects.createTestUser({ roles: ['student'], schoolId });
 			const actingUser = await testObjects.createTestUser({ roles: ['administrator'], schoolId });
 			const params = await testObjects.generateRequestParamsFromUser(actingUser);
+			params.query = {};
 
-			await app.service('users').patch(targetUser._id, { roles: ['superhero'] }, params);
+			await expect(app.service('users').patch(targetUser._id, { roles: ['superhero'] }, params)).to.be.rejectedWith(
+				MethodNotAllowed
+			);
+
 			const result = await app.service('users').get(targetUser._id, { query: { $populate: 'roles' } });
 			expect(result.roles[0].name).to.equal('student');
 		});
 
-		it('fail to patch user on other school', async () => {
-			const school = await testObjects.createTestSchool();
-			const otherSchool = await testObjects.createTestSchool();
-			const studentToDelete = await testObjects.createTestUser({ roles: ['student'], schoolId: otherSchool._id });
-			const actingUser = await testObjects.createTestUser({ roles: ['administrator'], schoolId: school._id });
-			const params = await testObjects.generateRequestParamsFromUser(actingUser);
+		it('patches the user for internal calls', async () => {
+			const student = await testObjects.createTestUser({ roles: ['student'] });
 
-			try {
-				await app.service('users').patch(studentToDelete._id, { lastName: 'Vader' }, params);
-				throw new Error('should have failed');
-			} catch (err) {
-				expect(err.message).to.not.equal('should have failed');
-				expect(err.code).to.equal(404);
-				expect(err.message).to.equal(`no record found for id '${studentToDelete._id.toString()}'`);
-			}
-		});
+			const result = await app.service('users').patch(student._id, { firstName: 'Bruce' });
 
-		it('should throws an error, when performing PATCH with populate in query params', async () => {
-			const student = await testObjects.createTestUser({
-				roles: ['student'],
-				birthday: Date.now(),
-				ldapId: 'thisisauniqueid',
-			});
-			const params = await testObjects.generateRequestParamsFromUser(student);
-			params.query = { $populate: 'not_whitelisted' };
-			try {
-				await app.service('users').patch(student._id, { lastName: 'Vader' }, params);
-				throw new Error('should have failed.');
-			} catch (err) {
-				expect(err.message).to.not.equal('should have failed.');
-				expect(err.message).equal('populate not supported');
-				expect(err.code).to.equal(400);
-			}
+			expect(result.firstName).to.equal('Bruce');
 		});
 	});
 
