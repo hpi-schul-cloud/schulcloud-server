@@ -21,7 +21,6 @@ import { FeathersRosterService } from '@modules/roster';
 import { cookieCredentialCsrfMiddleware } from '@modules/server';
 import { ServerModule } from '@modules/server/server.app.module';
 import { ContextExternalToolService } from '@modules/tool/context-external-tool';
-import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import express from 'express';
 import { join } from 'node:path';
@@ -29,7 +28,7 @@ import { join } from 'node:path';
 // register source-map-support for debugging
 import { JwtWhitelistAdapter } from '@infra/jwt-whitelist';
 import { install as sourceMapInstall } from 'source-map-support';
-import { AppStartLoggable, enableOpenApiDocs } from './helpers';
+import { AppStartLoggable, createNestApp, enableOpenApiDocs } from './helpers';
 import { createMetricsServer } from './helpers/metrics.server';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import legacyAppPromise = require('../../../../src/app');
@@ -49,15 +48,10 @@ async function bootstrap(): Promise<void> {
 	// See: https://docs.nestjs.com/migration-guide#query-parameters-parsing
 	nestExpress.set('query parser', 'extended');
 	const nestExpressAdapter = new ExpressAdapter(nestExpress);
-	const nestApp = await NestFactory.create(ServerModule, nestExpressAdapter, { bufferLogs: true });
+	const nestApp = await createNestApp(ServerModule, nestExpressAdapter);
 	const orm = nestApp.get(MikroORM);
 
-	// WinstonLogger
 	const legacyLogger = await nestApp.resolve(LegacyLogger);
-	nestApp.useLogger(legacyLogger);
-	// Nest only flushes buffered startup logs in app.listen(), which is not used here.
-	nestApp.flushLogs();
-
 	const logger = await nestApp.resolve(Logger);
 	const loggerConfig = await nestApp.resolve<LoggerConfig>(LOGGER_CONFIG_TOKEN);
 	nestApp.use(createRequestLoggerMiddleware(loggerConfig));
@@ -83,7 +77,7 @@ async function bootstrap(): Promise<void> {
 	// create the internal server module on a separate express instance
 	const internalServerExpress = express();
 	const internalServerExpressAdapter = new ExpressAdapter(internalServerExpress);
-	const internalServerApp = await NestFactory.create(InternalServerModule, internalServerExpressAdapter);
+	const internalServerApp = await createNestApp(InternalServerModule, internalServerExpressAdapter);
 	await internalServerApp.init();
 
 	// provide NestJS mail service to feathers app
