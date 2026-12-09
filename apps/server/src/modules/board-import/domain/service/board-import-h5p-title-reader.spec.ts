@@ -236,7 +236,11 @@ describe(BoardImportH5pTitleReader.name, () => {
 
 		describe('when the file has no title that can be read', () => {
 			const h5pJson = buildH5pJson('Title');
-			const deflated = deflateRawSync(Buffer.alloc(H5P_JSON_MAX_SIZE_IN_BYTES + 1, 'a'));
+			// Valid JSON with a title, so only the size limit keeps the title out.
+			const largeH5pJson = Buffer.from(
+				JSON.stringify({ title: 'Title', pad: 'x'.repeat(H5P_JSON_MAX_SIZE_IN_BYTES) }),
+				'utf8'
+			);
 
 			it.each<[string, Buffer]>([
 				['is empty', Buffer.alloc(0)],
@@ -253,13 +257,10 @@ describe(BoardImportH5pTitleReader.name, () => {
 					buildEntry({ name: 'h5p.json', content: h5pJson, method: METHOD_DEFLATED }),
 				],
 				[
-					'has an h5p.json with a content above the size limit',
-					buildEntry({ name: 'h5p.json', content: deflated, method: METHOD_DEFLATED }),
+					'has a compressed h5p.json with a content above the size limit',
+					buildEntry({ name: 'h5p.json', content: deflateRawSync(largeH5pJson), method: METHOD_DEFLATED }),
 				],
-				[
-					'has an h5p.json above the size limit',
-					buildEntry({ name: 'h5p.json', content: h5pJson, sizeInHeader: H5P_JSON_MAX_SIZE_IN_BYTES + 1 }),
-				],
+				['has an h5p.json above the size limit', buildEntry({ name: 'h5p.json', content: largeH5pJson })],
 				['has an h5p.json with another compression', buildEntry({ name: 'h5p.json', content: h5pJson, method: 12 })],
 				[
 					'has an h5p.json without a size in the header and without a data descriptor',
@@ -279,13 +280,7 @@ describe(BoardImportH5pTitleReader.name, () => {
 				],
 				[
 					'has an h5p.json above the size limit that ends with a data descriptor',
-					Buffer.concat([
-						buildEntryWithDataDescriptor({
-							name: 'h5p.json',
-							content: Buffer.alloc(H5P_JSON_MAX_SIZE_IN_BYTES + 1, ' '),
-						}),
-						directory,
-					]),
+					Buffer.concat([buildEntryWithDataDescriptor({ name: 'h5p.json', content: largeH5pJson }), directory]),
 				],
 			])('should give no title for a file that %s', (_case, file) => {
 				const result = readTitle([file]);

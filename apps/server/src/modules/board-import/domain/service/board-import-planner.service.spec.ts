@@ -678,19 +678,12 @@ describe(BoardImportPlannerService.name, () => {
 				return { board, expectedElements };
 			};
 
-			it('should mark each file with the extension of H5P in its name or address and plan no other element for it', () => {
+			it('should mark each file with the extension of H5P in its name or address, plan no other element and write no note', () => {
 				const { board, expectedElements } = setup();
 
 				const result = service.plan(board);
 
 				expect(result.columns[0].cards[0].elements).toStrictEqual(expectedElements);
-			});
-
-			it('should write no note', () => {
-				const { board } = setup();
-
-				const result = service.plan(board);
-
 				expect(result.notes).toEqual([]);
 			});
 		});

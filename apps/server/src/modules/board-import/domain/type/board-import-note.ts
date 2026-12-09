@@ -24,8 +24,8 @@ export interface BoardImportNote {
 	// The name of the element type in the intermediate model or in the board plan. It is text, so that a note does
 	// not depend on a version of a model.
 	elementType?: string;
-	// The kind of an element that the intermediate model has no type for, or of a file that the board keeps only as
-	// a file.
+	// The kind of an element that the intermediate model has no type for, or of a file with content that the board
+	// cannot run.
 	elementKind?: string;
 }
 

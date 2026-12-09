@@ -1488,6 +1488,7 @@ describe('Board Import Worker (import as the user)', () => {
 					type: PlannedElementType.FILE,
 					url: 'https://www.edumaps.de/file/2573465209542401875.png/81yofct',
 					name: 'SVS.png',
+					caption: 'SVS.png',
 				},
 				{ type: PlannedElementType.TEXT, html: '<p>Dann wieder Text</p>' },
 			];
@@ -1518,8 +1519,10 @@ describe('Board Import Worker (import as the user)', () => {
 					type: PlannedElementType.FILE,
 					url: 'https://playout.edumaps.de/h5p/de.siemensstiftung.114444.h5p',
 					name: `${h5pCardTitle}.h5p`,
+					caption: h5pCardTitle,
 					isH5p: true,
 				},
+				{ type: PlannedElementType.TEXT, html: expect.stringContaining('<p>Interactive exercise: ') as string },
 			];
 			const h5pNote = {
 				type: BoardImportNoteType.ELEMENT_SIMPLIFIED,
@@ -1667,13 +1670,13 @@ describe('Board Import Worker (import as the user)', () => {
 			return elements;
 		};
 
-		it('should plan only a file element for an H5P file and store a note for each H5P file', async () => {
+		it('should plan the H5P file only as a file element before the text of the box and store a note for each H5P file', async () => {
 			const { id, expectedH5pElements, expectedH5pNotes } = await setup();
 
 			await publishJob(amqpConnection, id);
 
 			const finishedJob = await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
-			expect(finishedJob.plan?.columns[1].cards[3].elements.slice(0, 1)).toEqual(expectedH5pElements);
+			expect(finishedJob.plan?.columns[1].cards[3].elements).toEqual(expectedH5pElements);
 			expect(finishedJob.checkpoints?.[1].notes).toEqual(expectedH5pNotes);
 		});
 
