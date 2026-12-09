@@ -138,7 +138,6 @@ const ignorePathsList = [
 	/|(.*\/users\/mail\/registrationLink($|\/$))/,
 	/|(.*\/users\/qrRegistrationLink($|\/$))/,
 	/|(.*\/users\/[0-9a-f]{24}\/skipregistration($|\/$))/,
-	/|(.*\/users\/skipregistration($|\/$))/,
 	/|(.*\/registrationSchool\/[0-9a-f]{24}($|\/$))/,
 	/|(.*\/users\/api($|\/$))/,
 	/|(.*\/courses\/api($|\/$))/,

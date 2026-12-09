@@ -180,4 +180,8 @@ export class UserMikroOrmRepo extends BaseRepo<User> {
 		}
 		await this._em.nativeUpdate(User, { id: userId }, update);
 	}
+
+	public async updateDiscoverable(userId: EntityId, discoverable: boolean): Promise<void> {
+		await this._em.nativeUpdate(User, { id: userId }, { discoverable });
+	}
 }
