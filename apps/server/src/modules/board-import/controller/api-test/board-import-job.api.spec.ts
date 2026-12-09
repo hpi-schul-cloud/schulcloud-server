@@ -1466,7 +1466,7 @@ describe('Board Import Worker (import as the user)', () => {
 				return Promise.resolve(answer);
 			});
 			const uploadedH5pLink = 'https://www.edumaps.de/file/11379516270189492021.h5p/lv8e443';
-			const expectedPlayerLinks = [...Object.keys(playerPages), uploadedH5pLink];
+			const expectedPlayerLinks = Object.keys(playerPages);
 			const expectedBoardTitle = 'Testboard';
 			const expectedTarget = { parentId: entity.targetId.toHexString(), parentType: entity.targetType };
 			const expectedColumnTitles = ['💡 Basics', '🎬 More colors and files', '✍️ More things', 'Unsupported stuff'];

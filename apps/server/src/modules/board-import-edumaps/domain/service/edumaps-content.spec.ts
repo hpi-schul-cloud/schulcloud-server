@@ -498,6 +498,7 @@ describe('isEdumapsPlayerLink', () => {
 		'https://www.edumaps.de/file/123.png/key',
 		'https://www.edumaps.de/file/123.JPG/key',
 		'https://www.edumaps.de/file/123.pdf/key',
+		'https://www.edumaps.de/file/123.h5p/key',
 		'https://playout.edumaps.de/mp3/sodix-1.mp3',
 		'not an address',
 	])('should be false for %s', (address) => {
