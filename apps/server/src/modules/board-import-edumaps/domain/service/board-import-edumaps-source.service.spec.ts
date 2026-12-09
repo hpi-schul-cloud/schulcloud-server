@@ -37,7 +37,7 @@ describe(BoardImportEdumapsSourceService.name, () => {
 	};
 
 	describe('when the service is created', () => {
-		const expectedFileHosts = ['www.edumaps.de', 'playout.edumaps.de'];
+		const expectedFileHosts = ['www.edumaps.de', 'playout.edumaps.de', 'team.edumaps.de'];
 
 		it('should register itself as the source Edumaps', () => {
 			const result = registry.findByType(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE);

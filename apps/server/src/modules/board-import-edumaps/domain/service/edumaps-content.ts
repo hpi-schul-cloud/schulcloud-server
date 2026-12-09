@@ -25,9 +25,14 @@ const UPLOAD_HOST = 'www.edumaps.de';
 const UPLOAD_PATH = /^\/file\/([^/]+)/;
 // A file of the media library: https://playout.edumaps.de/<type>/<name>
 const MEDIA_LIBRARY_HOST = 'playout.edumaps.de';
-// The mapper makes file elements only for these hosts, so the worker must load files only from them.
+// The mapper makes file elements only for these hosts. The worker loads files only from them and from the host of
+// the team texts.
 export const EDUMAPS_FILE_HOSTS: readonly string[] = [UPLOAD_HOST, MEDIA_LIBRARY_HOST];
-const TEAM_TEXT_HOST = 'team.edumaps.de';
+// A team text is a pad of an Etherpad: https://team.edumaps.de/p/<pad>
+export const EDUMAPS_TEAM_TEXT_HOST = 'team.edumaps.de';
+const TEAM_TEXT_PATH = /^\/p\/[^/]+$/;
+// The export of an Etherpad gives the text of a pad as HTML, with its formats and without its authors.
+const TEAM_TEXT_EXPORT_PATH = '/export/html';
 const EXTENSION = /\.[a-z\d]+$/i;
 // A caption can be a long text. The name of the file keeps only its start.
 const FILE_NAME_MAX_LENGTH = 100;
@@ -138,6 +143,18 @@ const toUrl = (address: string): URL | undefined => {
 	const url = ADDRESS.test(address) && URL.canParse(address) ? new URL(address) : undefined;
 
 	return url;
+};
+
+// Gives the address of the text of a team text, or undefined when the address is not a pad.
+// The worker loads only with HTTPS.
+const toTeamTextExportUrl = (url: URL): string | undefined => {
+	const path = url.pathname.replace(/\/$/, '');
+	if (url.protocol !== 'https:' || !TEAM_TEXT_PATH.test(path)) {
+		return undefined;
+	}
+	const exportUrl = `${url.origin}${path}${TEAM_TEXT_EXPORT_PATH}`;
+
+	return exportUrl;
 };
 
 // Gives the name of the file in the address, or undefined when the address is not a file of Edumaps.
@@ -275,8 +292,13 @@ class BoxContent {
 				url: url.href,
 				...(captionWithoutType !== '' && { caption: captionWithoutType }),
 			});
-		} else if (url.hostname === TEAM_TEXT_HOST) {
-			this.addElement({ type: IntermediateElementType.COLLABORATIVE_TEXT, url: url.href });
+		} else if (url.hostname === EDUMAPS_TEAM_TEXT_HOST) {
+			const textUrl = toTeamTextExportUrl(url);
+			this.addElement({
+				type: IntermediateElementType.COLLABORATIVE_TEXT,
+				url: url.href,
+				...(textUrl !== undefined && { textUrl }),
+			});
 		} else {
 			this.addElement({ type: IntermediateElementType.LINK, url: url.href });
 		}

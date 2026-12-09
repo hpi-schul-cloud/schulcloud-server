@@ -26,6 +26,7 @@ import {
 	BoardImportNoteType,
 	BoardImportTargetType,
 	H5P_ELEMENT_KIND,
+	IntermediateElementType,
 	PlannedBoardLayout,
 	PlannedCardColor,
 	type PlannedElement,
@@ -1267,7 +1268,7 @@ describe(BoardImportExporterService.name, () => {
 			});
 		});
 
-		describe('when a card of the plan has a collaborative text editor', () => {
+		describe('when a card of the plan has a collaborative text editor without a text of the source', () => {
 			const setup = () => {
 				const { token, session } = setupSession();
 				const job = boardImportJobFactory.build();
@@ -1318,6 +1319,198 @@ describe(BoardImportExporterService.name, () => {
 				await service.export(job, session, planWithEditor);
 
 				expect(cardClient.updateCardElement.mock.calls).toEqual([[token, textElement.id, textParams(text1)]]);
+			});
+		});
+
+		describe('when a card of the plan has a collaborative text editor with a text of the source', () => {
+			const textUrl = 'https://files.example/p/pad/export/html';
+			const sourceUrl = 'https://files.example/p/pad';
+			const expectedNote: BoardImportNote = {
+				type: BoardImportNoteType.ELEMENT_SIMPLIFIED,
+				sectionTitle: 'Column',
+				cardTitle: 'Card',
+				elementType: IntermediateElementType.COLLABORATIVE_TEXT,
+			};
+			const linkContent = { url: sourceUrl, title: '', description: '', imageUrl: '', originalImageUrl: '' };
+			const html = '<strong>Text</strong> of the source';
+			const editorParams = {
+				data: { type: ContentElementType.COLLABORATIVE_TEXT_EDITOR, content: { html } },
+			};
+
+			const buildPlan = () => {
+				const editor: PlannedElement = {
+					type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR,
+					source: { url: sourceUrl, textUrl },
+				};
+				const planWithEditor = boardPlanFactory.build({
+					columns: [
+						{
+							title: 'Column',
+							cards: [{ title: 'Card', elements: [editor, { type: PlannedElementType.TEXT, html: text1 }] }],
+						},
+					],
+				});
+
+				return planWithEditor;
+			};
+
+			const mockTransferText = (transferFailure?: BoardImportFileTransferFailure): void => {
+				fileTransferService.transferText.mockImplementationOnce(async (_job, _textUrl, _session, write) => {
+					if (transferFailure === undefined) {
+						await write(html);
+					}
+
+					return transferFailure;
+				});
+			};
+
+			const setup = (transferFailure: BoardImportFileTransferFailure | undefined) => {
+				const { token, session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const planWithEditor = buildPlan();
+				const card = buildCard(undefined, [newId(), newId()]);
+				const [editorElement, textElement] = card.elements;
+				const linkElementId = newId();
+
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
+				columnClient.createCard.mockResolvedValueOnce(card);
+				mockTransferText(transferFailure);
+				cardClient.getAllBoardCardsByIds.mockResolvedValueOnce({ data: [card] });
+				cardClient.createCardElement.mockResolvedValueOnce(
+					createMock<CardControllerCreateElement201Response>({ id: linkElementId })
+				);
+
+				return { token, session, job, planWithEditor, card, editorElement, textElement, linkElementId };
+			};
+
+			describe('when the text is transferred', () => {
+				it('should load the text of the source', async () => {
+					const { session, job, planWithEditor } = setup(undefined);
+
+					await service.export(job, session, planWithEditor);
+
+					expect(fileTransferService.transferText).toHaveBeenCalledWith(job, textUrl, session, expect.any(Function));
+				});
+
+				it('should set the text as the content of the editor and create no link', async () => {
+					const { token, session, job, planWithEditor, editorElement, textElement } = setup(undefined);
+
+					await service.export(job, session, planWithEditor);
+
+					expect(cardClient.createCardElement).not.toHaveBeenCalled();
+					expect(cardClient.updateCardElement.mock.calls).toEqual([
+						[token, editorElement.id, editorParams],
+						[token, textElement.id, textParams(text1)],
+					]);
+				});
+
+				it('should store the written element without a note', async () => {
+					const { session, job, planWithEditor } = setup(undefined);
+
+					await service.export(job, session, planWithEditor);
+
+					expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 1, []]]);
+				});
+			});
+
+			describe('when the text is not transferred', () => {
+				it('should put a link to the text in the source before the editor', async () => {
+					const { token, session, job, planWithEditor, card, linkElementId } = setup(
+						BoardImportFileTransferFailure.REFUSED
+					);
+
+					await service.export(job, session, planWithEditor);
+
+					expect(cardClient.createCardElement.mock.calls).toEqual([
+						[token, card.id, { type: ContentElementType.LINK, toPosition: 0 }],
+					]);
+					expect(cardClient.updateCardElement).toHaveBeenCalledWith(token, linkElementId, {
+						data: { type: ContentElementType.LINK, content: linkContent },
+					});
+				});
+
+				it('should keep the editor and store a note that the element is simplified', async () => {
+					const { session, job, planWithEditor } = setup(BoardImportFileTransferFailure.REFUSED);
+
+					await service.export(job, session, planWithEditor);
+
+					expect(cardClient.deleteCardElement).not.toHaveBeenCalled();
+					expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 1, [expectedNote]]]);
+				});
+
+				it('should log the failure without the address of the text', async () => {
+					const { session, job, planWithEditor } = setup(BoardImportFileTransferFailure.REFUSED);
+
+					await service.export(job, session, planWithEditor);
+
+					expect(logger.warning).toHaveBeenCalledWith('Board import text not transferred', {
+						jobId: job.id,
+						transferFailure: BoardImportFileTransferFailure.REFUSED,
+					});
+				});
+			});
+
+			describe('when the card is open from an attempt before', () => {
+				const setupOpenCard = (hasLinkFromBefore: boolean) => {
+					const { token, session } = setupSession();
+					const planWithEditor = buildPlan();
+					const cardId = newId();
+					const elementIds = [newId(), newId()];
+					const job = boardImportJobFactory.build({
+						boardId: newId(),
+						checkpoints: [
+							{ columnId: newId(), cardIds: [], notes: [], openCard: { cardId, elementIds, writtenElements: 0 } },
+						],
+					});
+					const linkElement = createMock<CardResponse['elements'][number]>({
+						id: newId(),
+						type: ContentElementType.LINK,
+						content: { url: '', title: '' },
+					});
+					const card = buildCard(undefined, elementIds);
+					if (hasLinkFromBefore) {
+						card.elements.splice(0, 0, linkElement);
+					}
+
+					boardsClient.getBoardSkeletonById.mockResolvedValueOnce(createMock<BoardResponse>());
+					mockTransferText();
+					cardClient.getAllBoardCardsByIds.mockResolvedValueOnce({ data: [card] });
+
+					return { token, session, job, planWithEditor, elementIds, linkElement };
+				};
+
+				describe('when the attempt before created the link and did not store the note', () => {
+					it('should write the link again and not transfer the text', async () => {
+						const { token, session, job, planWithEditor, linkElement } = setupOpenCard(true);
+
+						await service.export(job, session, planWithEditor);
+
+						expect(fileTransferService.transferText).not.toHaveBeenCalled();
+						expect(cardClient.createCardElement).not.toHaveBeenCalled();
+						expect(cardClient.updateCardElement).toHaveBeenCalledWith(token, linkElement.id, {
+							data: { type: ContentElementType.LINK, content: linkContent },
+						});
+					});
+
+					it('should store the note', async () => {
+						const { session, job, planWithEditor } = setupOpenCard(true);
+
+						await service.export(job, session, planWithEditor);
+
+						expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 1, [expectedNote]]]);
+					});
+				});
+
+				describe('when the element before the editor is not a link from an attempt before', () => {
+					it('should set the text', async () => {
+						const { token, session, job, planWithEditor, elementIds } = setupOpenCard(false);
+
+						await service.export(job, session, planWithEditor);
+
+						expect(cardClient.updateCardElement).toHaveBeenCalledWith(token, elementIds[0], editorParams);
+					});
+				});
 			});
 		});
 
