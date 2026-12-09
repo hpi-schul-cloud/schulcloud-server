@@ -643,6 +643,51 @@ describe(BoardImportPlannerService.name, () => {
 			});
 		});
 
+		describe('when a card has H5P files', () => {
+			const setup = () => {
+				const fileUrl = 'https://files.source.example/attachments/1';
+				const h5pUrl = 'https://files.source.example/h5p/exercise.H5P?signature=1';
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{
+									title: 'Card',
+									elements: [
+										{ type: IntermediateElementType.TEXT, html: '<p>Before</p>' },
+										{ type: IntermediateElementType.FILE, name: 'Exercise.h5p', url: fileUrl, sizeInBytes: 1 },
+										{ type: IntermediateElementType.FILE, name: 'Caption of the exercise', url: h5pUrl },
+										{ type: IntermediateElementType.FILE, name: 'h5p.pdf', url: fileUrl },
+										{ type: IntermediateElementType.FILE, name: 'Caption', url: 'h5p/exercise.h5p' },
+									],
+								},
+							],
+						},
+					],
+				});
+				const type = PlannedElementType.FILE;
+				const expectedElements = [
+					{ type: PlannedElementType.TEXT, html: '<p>Before</p>' },
+					{ type, url: fileUrl, name: 'Exercise.h5p', sizeInBytes: 1, isH5p: true },
+					{ type, url: h5pUrl, name: 'Caption of the exercise', isH5p: true },
+					{ type, url: fileUrl, name: 'h5p.pdf' },
+					{ type, url: 'h5p/exercise.h5p', name: 'Caption' },
+				];
+
+				return { board, expectedElements };
+			};
+
+			it('should mark each file with the extension of H5P in its name or address, plan no other element and write no note', () => {
+				const { board, expectedElements } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards[0].elements).toStrictEqual(expectedElements);
+				expect(result.notes).toEqual([]);
+			});
+		});
+
 		describe('when a card has a collaborative text', () => {
 			const setup = (url?: string) => {
 				const board = intermediateBoardFactory.build({
