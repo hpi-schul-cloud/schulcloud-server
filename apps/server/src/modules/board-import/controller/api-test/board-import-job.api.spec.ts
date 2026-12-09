@@ -1506,6 +1506,8 @@ describe('Board Import Worker (import as the user)', () => {
 				return Promise.resolve(card);
 			});
 			sourceHttpClient.requestFile.mockImplementation(() => Promise.resolve(Readable.from(['content'])));
+			const expectedTeamText = 'Text of the team text';
+			const expectedTeamTextUrl = 'https://team.edumaps.de/p/www_371448_84762_o4nzu9tdnc/export/html';
 			const playerPages: Record<string, string> = {
 				'https://www.edumaps.de/file/5801504382325554623.mp4/o507fq7':
 					'<video controls><source src="/u/1/5801504382325554623.mp4" type="video/mp4"></video>',
@@ -1514,6 +1516,9 @@ describe('Board Import Worker (import as the user)', () => {
 				'https://www.edumaps.de/file/15611058630230047387.mp3/l0qjho5': '<p>No player</p>',
 			};
 			sourceHttpClient.requestFilePage.mockImplementation(({ url }) => {
+				if (url === expectedTeamTextUrl) {
+					return Promise.resolve({ status: 200, url, body: expectedTeamText });
+				}
 				const page = playerPages[url];
 				const answer =
 					page === undefined ? { status: 200, url } : { status: 200, url, body: `<html><body>${page}</body></html>` };
@@ -1594,7 +1599,6 @@ describe('Board Import Worker (import as the user)', () => {
 				{ cardTitle: 'Countdown', elementType: IntermediateElementType.NOT_SUPPORTED, elementKind: 'countdown' },
 			];
 			const expectedSimplifiedElements = [
-				{ cardTitle: 'Collaboration', elementType: IntermediateElementType.COLLABORATIVE_TEXT },
 				{ cardTitle: 'Questions', elementType: IntermediateElementType.NOT_SUPPORTED, elementKind: 'poll' },
 				{ cardTitle: 'Checkboxes', elementType: IntermediateElementType.NOT_SUPPORTED, elementKind: 'checklist' },
 			];
@@ -1618,6 +1622,8 @@ describe('Board Import Worker (import as the user)', () => {
 				expectedH5pNotes,
 				expectedLeftOutElements,
 				expectedSimplifiedElements,
+				expectedTeamText,
+				expectedTeamTextUrl,
 				expectedCardColor,
 				expectedColumnColor,
 			};
@@ -1690,13 +1696,16 @@ describe('Board Import Worker (import as the user)', () => {
 		});
 
 		it('should request the uploaded links except images and PDFs and the files from the source and send the files to the file storage', async () => {
-			const { id, expectedFiles, expectedPlayerLinks } = await setup();
+			const { id, expectedFiles, expectedPlayerLinks, expectedTeamTextUrl } = await setup();
 
 			await publishJob(amqpConnection, id);
 
 			await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
 			expect(sourceHttpClient.request).not.toHaveBeenCalled();
-			expect(sourceHttpClient.requestFilePage.mock.calls.map(([request]) => request.url)).toEqual(expectedPlayerLinks);
+			expect(sourceHttpClient.requestFilePage.mock.calls.map(([request]) => request.url)).toEqual([
+				...expectedPlayerLinks,
+				expectedTeamTextUrl,
+			]);
 			expect(sourceHttpClient.requestFile.mock.calls.map(([request]) => request.url)).toEqual(
 				expectedFiles.map((file) => file.url)
 			);
@@ -1745,7 +1754,7 @@ describe('Board Import Worker (import as the user)', () => {
 			expect(leftOutElements).toEqual(expectedLeftOutElements);
 		});
 
-		it('should simplify the team text, the poll and the checklist with an import note', async () => {
+		it('should simplify the poll and the checklist with an import note', async () => {
 			const { id, expectedSimplifiedElements } = await setup();
 
 			await publishJob(amqpConnection, id);
@@ -1755,19 +1764,33 @@ describe('Board Import Worker (import as the user)', () => {
 			expect(simplifiedElements).toEqual(expectedSimplifiedElements);
 		});
 
-		it('should create a collaborative text editor for the team text', async () => {
-			const { id } = await setup();
+		it('should create a collaborative text editor with the text of the team text', async () => {
+			const { id, expectedTeamText, expectedTeamTextUrl } = await setup();
 
 			await publishJob(amqpConnection, id);
 
 			await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
 			expect(columnClient.createCard).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
-				requiredEmptyElements: [
-					ContentElementType.COLLABORATIVE_TEXT_EDITOR,
-					ContentElementType.LINK,
-					ContentElementType.RICH_TEXT,
-				],
+				requiredEmptyElements: [ContentElementType.COLLABORATIVE_TEXT_EDITOR, ContentElementType.RICH_TEXT],
 			});
+			expect(sourceHttpClient.requestFilePage).toHaveBeenCalledWith(
+				expect.objectContaining({ url: expectedTeamTextUrl })
+			);
+			expect(cardClient.updateCardElement).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+				data: { type: ContentElementType.COLLABORATIVE_TEXT_EDITOR, content: { html: expectedTeamText } },
+			});
+		});
+
+		it('should not store the text of the team text in the job', async () => {
+			const { id, expectedTeamText } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			const finishedJob = await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			expect(cardClient.updateCardElement).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+				data: { type: ContentElementType.COLLABORATIVE_TEXT_EDITOR, content: { html: expectedTeamText } },
+			});
+			expect(JSON.stringify(finishedJob)).not.toContain(expectedTeamText);
 		});
 
 		it('should not store the content in the plan of the job', async () => {

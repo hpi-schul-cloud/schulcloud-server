@@ -48,6 +48,8 @@ interface IntermediateCollaborativeTextElement {
 	type: IntermediateElementType.COLLABORATIVE_TEXT;
 	// The address of the text in the source.
 	url?: string;
+	// The address on a file host of the source that gives the content of the text as HTML.
+	textUrl?: string;
 }
 
 // Content of the source that the model has no type for. The source decides the value of kind.

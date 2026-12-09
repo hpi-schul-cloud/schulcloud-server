@@ -11,7 +11,7 @@ import {
 	BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
 	BOARD_IMPORT_EDUMAPS_SWITCH_KEY,
 } from '../../board-import-edumaps.constants';
-import { EDUMAPS_FILE_HOSTS } from './edumaps-content';
+import { EDUMAPS_FILE_HOSTS, EDUMAPS_TEAM_TEXT_HOST } from './edumaps-content';
 import { EdumapsExportError, isEdumapsExportError, parseEdumapsExport } from './edumaps-export';
 
 const ERROR_TYPES: Record<EdumapsExportError, ErrorType> = {
@@ -32,7 +32,7 @@ const ERROR_TYPES: Record<EdumapsExportError, ErrorType> = {
 	},
 };
 
-// Edumaps has no share link in the import. The board is not requested from Edumaps, only its files.
+// Edumaps has no share link in the import. The board is not requested from Edumaps, only its files and team texts.
 @Injectable()
 export class BoardImportEdumapsSourceService implements BoardImportSourceDefinition {
 	public readonly type = BOARD_IMPORT_EDUMAPS_SOURCE_TYPE;
@@ -41,7 +41,8 @@ export class BoardImportEdumapsSourceService implements BoardImportSourceDefinit
 
 	public readonly boardHosts: string[] = [];
 
-	public readonly fileHosts: string[] = [...EDUMAPS_FILE_HOSTS];
+	// The worker loads the content of a team text as a file.
+	public readonly fileHosts: string[] = [...EDUMAPS_FILE_HOSTS, EDUMAPS_TEAM_TEXT_HOST];
 
 	public readonly importFile: BoardImportFileDefinition = {
 		maxSizeInBytes: BOARD_IMPORT_EDUMAPS_EXPORT_MAX_SIZE_IN_BYTES,
