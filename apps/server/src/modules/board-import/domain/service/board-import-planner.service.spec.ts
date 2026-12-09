@@ -689,7 +689,7 @@ describe(BoardImportPlannerService.name, () => {
 			});
 		});
 
-		describe('when a card has a collaborative text', () => {
+		describe('when a card has a collaborative text without an address of its text', () => {
 			const setup = (url?: string) => {
 				const board = intermediateBoardFactory.build({
 					sections: [
@@ -717,13 +717,13 @@ describe(BoardImportPlannerService.name, () => {
 				return { board, expectedEditor, expectedNotes };
 			};
 
-			it('should plan an editor and a link to the text in the source', () => {
+			it('should plan a link to the text in the source and an editor', () => {
 				const url = 'https://team.example.com/p/pad';
 				const { board, expectedEditor } = setup(url);
 
 				const result = service.plan(board);
 
-				expect(result.columns[0].cards[0].elements).toEqual([expectedEditor, { type: PlannedElementType.LINK, url }]);
+				expect(result.columns[0].cards[0].elements).toEqual([{ type: PlannedElementType.LINK, url }, expectedEditor]);
 			});
 
 			it.each([undefined, 'javascript:alert(1)'])('should plan only the editor for the address %s', (url) => {
@@ -741,6 +741,60 @@ describe(BoardImportPlannerService.name, () => {
 
 				expect(result.notes).toEqual(expectedNotes);
 			});
+		});
+
+		describe('when a card has a collaborative text with an address of its text', () => {
+			const setup = (url?: string) => {
+				const textUrl = 'https://team.example.com/p/pad/export/html';
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{
+									title: 'Card',
+									elements: [
+										{ type: IntermediateElementType.COLLABORATIVE_TEXT, textUrl, ...(url !== undefined && { url }) },
+									],
+								},
+							],
+						},
+					],
+				});
+
+				return { board, textUrl };
+			};
+
+			it('should plan only an editor with the address of the text and the address in the source', () => {
+				const url = 'https://team.example.com/p/pad';
+				const { board, textUrl } = setup(url);
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards[0].elements).toEqual([
+					{ type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR, source: { url, textUrl } },
+				]);
+			});
+
+			it('should write no note', () => {
+				const { board } = setup('https://team.example.com/p/pad');
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual([]);
+			});
+
+			it.each([undefined, 'javascript:alert(1)'])(
+				'should plan an empty editor with a note for the address %s',
+				(url) => {
+					const { board } = setup(url);
+
+					const result = service.plan(board);
+
+					expect(result.columns[0].cards[0].elements).toEqual([{ type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR }]);
+					expect(result.notes).toHaveLength(1);
+				}
+			);
 		});
 
 		describe('when a card has an element without a type in the model that has a text', () => {

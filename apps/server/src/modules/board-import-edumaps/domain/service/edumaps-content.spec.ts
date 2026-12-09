@@ -24,8 +24,8 @@ describe(mapEdumapsContent.name, () => {
 	const notSupported = (kind: EdumapsNotSupportedKind, html?: string): IntermediateElement => {
 		return { type: IntermediateElementType.NOT_SUPPORTED, kind, ...(html !== undefined && { html }) };
 	};
-	const collaborativeText = (url: string): IntermediateElement => {
-		return { type: IntermediateElementType.COLLABORATIVE_TEXT, url };
+	const collaborativeText = (url: string, textUrl?: string): IntermediateElement => {
+		return { type: IntermediateElementType.COLLABORATIVE_TEXT, url, ...(textUrl !== undefined && { textUrl }) };
 	};
 
 	describe('when the content is empty', () => {
@@ -211,14 +211,33 @@ describe(mapEdumapsContent.name, () => {
 	});
 
 	describe('when a paragraph starts with the link of a team text', () => {
-		it('should give a collaborative text with the address and keep the caption as text', () => {
+		it('should give a collaborative text with the address and the address of its text, and keep the caption as text', () => {
 			const url = 'https://team.edumaps.de/p/www_1_2_abc';
+			const textUrl = 'https://team.edumaps.de/p/www_1_2_abc/export/html';
 			const content = `${url} Team text\nof today\n\nAfter`;
 
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([collaborativeText(url), text('<p>Team text<br>of today</p><p>After</p>')]);
+			expect(result).toEqual([collaborativeText(url, textUrl), text('<p>Team text<br>of today</p><p>After</p>')]);
 		});
+
+		it('should give the address of the text without the query of the address', () => {
+			const url = 'https://team.edumaps.de/p/www_1_2_abc/?lang=de';
+			const textUrl = 'https://team.edumaps.de/p/www_1_2_abc/export/html';
+
+			const result = mapEdumapsContent(url);
+
+			expect(result).toEqual([collaborativeText(url, textUrl)]);
+		});
+
+		it.each(['http://team.edumaps.de/p/www_1_2_abc', 'https://team.edumaps.de/', 'https://team.edumaps.de/p/a/b'])(
+			'should give no address of the text for %s',
+			(url) => {
+				const result = mapEdumapsContent(url);
+
+				expect(result).toEqual([collaborativeText(new URL(url).href)]);
+			}
+		);
 	});
 
 	describe('when the content has a widget', () => {

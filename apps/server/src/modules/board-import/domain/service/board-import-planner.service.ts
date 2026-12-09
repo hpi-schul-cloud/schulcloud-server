@@ -204,11 +204,21 @@ export class BoardImportPlannerService {
 		// The switches of the instance for the link element and for the collaborative text editor are not checked. The
 		// client shows no element of a type that is off.
 		if (element.type === IntermediateElementType.COLLABORATIVE_TEXT) {
-			// The editor of the board starts empty, because the board API cannot set its text. A link to the text in
-			// the source comes after it, so the user can copy the text.
+			// The exporter loads the text. It also writes the link and the note when the editor does not get the text.
+			const url = element.url === undefined ? undefined : toSafeLinkUrl(element.url);
+			if (url !== undefined && element.textUrl !== undefined) {
+				const editor: PlannedElement = {
+					type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR,
+					source: { url, textUrl: element.textUrl },
+				};
+
+				return [editor];
+			}
+
+			// The editor stays empty. A link to the text in the source comes before it, so the user can copy the text.
 			notes.push({ type: BoardImportNoteType.ELEMENT_SIMPLIFIED, ...place, elementType: element.type });
 
-			return [{ type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR }, ...this.planLink(element.url)];
+			return [...this.planLink(element.url), { type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR }];
 		}
 
 		const link = element.type === IntermediateElementType.LINK ? this.planLink(element.url) : [];

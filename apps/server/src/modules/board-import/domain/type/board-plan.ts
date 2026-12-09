@@ -47,9 +47,15 @@ export interface PlannedFileElement {
 	isH5p?: boolean;
 }
 
-// The editor is empty. The board creates its text when a user opens the element.
+// The plan holds no text of the source. Without source, the editor stays empty.
 interface PlannedCollaborativeTextEditorElement {
 	type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR;
+	source?: {
+		// The address of the text in the source, for a link when the editor does not get the text.
+		url: string;
+		// The address on a file host of the source that gives the first text of the editor as HTML.
+		textUrl: string;
+	};
 }
 
 export type PlannedElement =
