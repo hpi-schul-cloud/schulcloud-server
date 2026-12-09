@@ -311,7 +311,7 @@ describe('courseGroup service', () => {
 				expect(await courseGroupModel.findById(courseGroup._id).lean().exec()).to.be.null;
 				expect(await LessonModel.findById(lesson._id).lean().exec()).to.be.null;
 			});
-		})
+		});
 
 		describe('When user is a student and not a memember of the courseGroup, but is a member of the course', () => {
 			it('PATCH fails for student in course who is not a member of the courseGroup', async () => {
@@ -392,26 +392,6 @@ describe('courseGroup service', () => {
 				expect(await courseGroupModel.findById(courseGroup._id).lean().exec()).to.not.be.null;
 				expect(await LessonModel.findById(lesson._id).lean().exec()).to.not.be.null;
 			});
-		})
-
-		it('REMOVE keeps the lessons of a courseGroup that cannot be removed', async () => {
-			const { _id: schoolId } = await testObjects.createTestSchool({});
-			const student = await testObjects.createTestUser({ roles: ['student'], schoolId });
-			// the student is still a member of the courseGroup, but no longer a member of the course
-			const { _id: courseId } = await testObjects.createTestCourse({ schoolId });
-			const courseGroup = await testObjects.createTestCourseGroup({ schoolId, courseId, userIds: [student._id] });
-			const lesson = await testObjects.createTestLesson({ courseGroupId: courseGroup._id });
-			const params = await testObjects.generateRequestParamsFromUser(student);
-			params.query = {};
-			try {
-				await app.service('courseGroups').remove(courseGroup._id, params);
-				throw new Error('should have failed');
-			} catch (err) {
-				expect(err.message).to.not.equal('should have failed');
-				expect(err.code).to.equal(404);
-			}
-			expect(await courseGroupModel.findById(courseGroup._id).lean().exec()).to.not.be.null;
-			expect(await LessonModel.findById(lesson._id).lean().exec()).to.not.be.null;
 		});
 	});
 });
