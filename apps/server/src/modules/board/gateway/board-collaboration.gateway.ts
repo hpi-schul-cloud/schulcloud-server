@@ -23,7 +23,7 @@ import {
 	ContentElementResponseFactory,
 } from '../controller/mapper';
 import { MoveCardResponseMapper } from '../controller/mapper/move-card-response.mapper';
-import { AnyBoardNode, ColumnBoard } from '../domain';
+import { AnyBoardNode, ColumnBoard, ContentElementType } from '../domain';
 import { WebsocketOriginRejectedLoggableException } from '../loggable';
 import { MetricsService } from '../metrics/metrics.service';
 import { TrackExecutionTime } from '../metrics/track-execution-time.decorator';
@@ -533,6 +533,14 @@ export class BoardCollaborationGateway implements OnGatewayConnection, OnGateway
 	public async updateElement(socket: Socket, data: UpdateContentElementMessageParams): Promise<void> {
 		const emitter = this.buildBoardSocketEmitter({ socket, action: 'update-element' });
 		const { userId } = this.getCurrentUser(socket);
+
+		// Only the REST API sets the first text of an editor. The room would get the full HTML.
+		if (data.data.type === ContentElementType.COLLABORATIVE_TEXT_EDITOR) {
+			emitter.emitFailure(data);
+
+			return;
+		}
+
 		try {
 			const element = await this.elementUc.updateElement(userId, data.elementId, data.data.content);
 			emitter.emitToClientAndRoom(data, element);

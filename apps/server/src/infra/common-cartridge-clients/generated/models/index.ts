@@ -15,6 +15,8 @@ export * from './card-list-response';
 export * from './card-response';
 export * from './card-response-elements-inner';
 export * from './card-skeleton-response';
+export * from './collaborative-text-editor-content-body';
+export * from './collaborative-text-editor-element-content-body';
 export * from './collaborative-text-editor-element-response';
 export * from './color-body-params';
 export * from './colors';
