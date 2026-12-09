@@ -31,6 +31,8 @@ export class BoardImportUc {
 			throw new FeatureDisabledLoggableException('FEATURE_BOARD_IMPORT_ENABLED');
 		}
 
+		// Before the source, so that a user at the limit cannot make the API parse an export file.
+		await this.boardImportJobService.checkOpenJobLimit(userId);
 		const source = await this.resolveEnabledSource(input);
 		const job = await this.boardImportJobService.create(userId, source, target);
 

@@ -30,6 +30,7 @@ import {
 	waitForEvent,
 } from '../../testing';
 import { CardUc } from '../../uc/card.uc';
+import { ElementUc } from '../../uc/element.uc';
 import { BoardCollaborationGateway } from '../board-collaboration.gateway';
 
 describe(BoardCollaborationGateway.name, () => {
@@ -975,6 +976,28 @@ describe(BoardCollaborationGateway.name, () => {
 				const failure = await waitForEvent(unauthorizedIoClient, 'update-element-failure');
 
 				expect(failure).toEqual(payload);
+			});
+		});
+
+		describe('when the content is for a collaborative text editor', () => {
+			it('should answer with failure and not update the element', async () => {
+				const { elementNodes } = await setup();
+				const updateElementSpy = jest.spyOn(app.get(ElementUc), 'updateElement');
+
+				const payload = {
+					elementId: elementNodes[0].id,
+					data: {
+						type: ContentElementType.COLLABORATIVE_TEXT_EDITOR,
+						content: { html: '<strong>text</strong>' },
+					},
+				};
+
+				ioClient.emit('update-element-request', payload);
+				const failure = await waitForEvent(ioClient, 'update-element-failure');
+
+				expect(failure).toEqual(payload);
+				expect(updateElementSpy).not.toHaveBeenCalled();
+				updateElementSpy.mockRestore();
 			});
 		});
 	});
