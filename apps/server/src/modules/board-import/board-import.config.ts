@@ -1,11 +1,14 @@
 import { ConfigProperty, Configuration } from '@infra/configuration';
 import { StringToBoolean, StringToNumber } from '@shared/controller/transformer';
+import { CommaSeparatedStringToArray } from '@shared/controller/transformer/comma-separated-string-to-array.transformer';
 import {
+	IsArray,
 	IsBoolean,
 	IsInt,
 	IsNumber,
 	IsPositive,
 	IsUrl,
+	Matches,
 	Max,
 	Min,
 	type ValidationArguments,
@@ -63,6 +66,21 @@ export class BoardImportConfig {
 	@Max(49)
 	public jobRetentionInDays = 30;
 
+	// The number of jobs without an end status that one user can have.
+	@ConfigProperty('BOARD_IMPORT_MAX_OPEN_JOBS_PER_USER')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	public maxOpenJobsPerUser = 30;
+
+	// Only open jobs younger than this count for the limit, so that a job that never gets an end status does not block
+	// its user until it expires. Keep it above the time that a job can wait in the queue and run.
+	@ConfigProperty('BOARD_IMPORT_OPEN_JOB_MAX_AGE_IN_HOURS')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	public openJobMaxAgeInHours = 6;
+
 	@ConfigProperty('BOARD_IMPORT_JOB_MAX_ATTEMPTS')
 	@StringToNumber()
 	@IsInt()
@@ -96,6 +114,27 @@ export class BoardImportConfig {
 }
 
 const MAX_TIMER_DELAY_IN_SECONDS = MAX_TIMER_DELAY_IN_MINUTES * 60;
+const MAX_TIMER_DELAY_IN_MILLISECONDS = MAX_TIMER_DELAY_IN_SECONDS * 1000;
+// An entry must equal the host of the URL, which the URL parser gives in lowercase. There are no wildcards.
+const MIN_INTERVAL_OF_HOST_PATTERN = /^([a-z0-9.-]+)=(\d+)$/;
+
+// An entry that does not match the pattern is left to @Matches.
+const HasMinIntervalOfHostBelowTimerMax = (): PropertyDecorator =>
+	ValidateBy(
+		{
+			name: 'hasMinIntervalOfHostBelowTimerMax',
+			validator: {
+				validate: (value: unknown): boolean => {
+					const match = typeof value === 'string' ? MIN_INTERVAL_OF_HOST_PATTERN.exec(value) : null;
+					const isBelowTimerMax = !match || Number(match[2]) <= MAX_TIMER_DELAY_IN_MILLISECONDS;
+
+					return isBelowTimerMax;
+				},
+				defaultMessage: (): string => `each interval in $property must be at most ${MAX_TIMER_DELAY_IN_MILLISECONDS}`,
+			},
+		},
+		{ each: true }
+	);
 
 // The limits for one request to a source. See ADR 0013.
 @Configuration()
@@ -118,6 +157,54 @@ export class BoardImportSourceRequestConfig {
 	@IsInt()
 	@Min(0)
 	public maxRedirects = 3;
+
+	// The minimum time between two requests of one worker to the same host. See ADR 0024.
+	@ConfigProperty('BOARD_IMPORT_SOURCE_REQUEST_MIN_INTERVAL_IN_MILLISECONDS')
+	@StringToNumber()
+	@IsInt()
+	@Min(0)
+	@Max(MAX_TIMER_DELAY_IN_MILLISECONDS)
+	public minIntervalInMilliseconds = 200;
+
+	// The minimum interval of single hosts, each as <host name>=<milliseconds>.
+	@ConfigProperty('BOARD_IMPORT_SOURCE_REQUEST_MIN_INTERVALS_BY_HOST')
+	@CommaSeparatedStringToArray()
+	@IsArray()
+	@Matches(MIN_INTERVAL_OF_HOST_PATTERN, { each: true })
+	@HasMinIntervalOfHostBelowTimerMax()
+	public minIntervalsByHost: string[] = [];
+
+	// The number of retries of one request after an answer with a status for a temporary error.
+	@ConfigProperty('BOARD_IMPORT_SOURCE_REQUEST_MAX_RETRIES')
+	@StringToNumber()
+	@IsInt()
+	@Min(0)
+	public maxRetries = 3;
+
+	// The delay before the first retry. It doubles with each retry.
+	@ConfigProperty('BOARD_IMPORT_SOURCE_REQUEST_RETRY_DELAY_IN_MILLISECONDS')
+	@StringToNumber()
+	@IsInt()
+	@Min(0)
+	@Max(MAX_TIMER_DELAY_IN_MILLISECONDS)
+	public retryDelayInMilliseconds = 1000;
+
+	// The longest wait before one retry. When the source names a longer time, the attempt fails without a retry.
+	@ConfigProperty('BOARD_IMPORT_SOURCE_REQUEST_MAX_RETRY_DELAY_IN_SECONDS')
+	@StringToNumber()
+	@IsInt()
+	@Min(0)
+	@Max(MAX_TIMER_DELAY_IN_SECONDS)
+	public maxRetryDelayInSeconds = 30;
+
+	public getMinIntervalInMilliseconds(host: string): number {
+		const intervalOfHost = this.minIntervalsByHost
+			.map((entry) => MIN_INTERVAL_OF_HOST_PATTERN.exec(entry))
+			.find((match) => match?.[1] === host);
+		const minInterval = intervalOfHost ? Number(intervalOfHost[2]) : this.minIntervalInMilliseconds;
+
+		return minInterval;
+	}
 }
 
 // The limits for one file. A file above a limit becomes a link to the file in the source. See ADR 0022.
