@@ -1,10 +1,11 @@
 /* istanbul ignore file */
 
 import { BoardImportWorkerAppModule } from '@modules/board-import/board-import-worker.app.module';
-import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import express from 'express';
 import { install as sourceMapInstall } from 'source-map-support';
+import { createNestApp } from './helpers';
+import { createMetricsServer } from './helpers/metrics.server';
 
 async function bootstrap(): Promise<void> {
 	sourceMapInstall();
@@ -12,7 +13,10 @@ async function bootstrap(): Promise<void> {
 	const internalServerExpress = express();
 	const internalServerExpressAdapter = new ExpressAdapter(internalServerExpress);
 
-	const nestApp = await NestFactory.create(BoardImportWorkerAppModule, internalServerExpressAdapter);
+	const nestApp = await createNestApp(BoardImportWorkerAppModule, internalServerExpressAdapter);
+
+	await createMetricsServer(nestApp, 'Board Import Worker App');
+
 	await nestApp.init();
 
 	const port = 4456;

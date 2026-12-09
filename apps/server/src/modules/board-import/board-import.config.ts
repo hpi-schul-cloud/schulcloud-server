@@ -69,7 +69,8 @@ export class BoardImportConfig {
 	@Min(1)
 	public jobMaxAttempts = 3;
 
-	// Must stay below the acknowledgement timeout of RabbitMQ, see ADR 0008.
+	// Must stay below the acknowledgement timeout of RabbitMQ, see ADR 0008. The import API and the worker must have the
+	// same value, because the API uses it for the metric of the overdue jobs.
 	@ConfigProperty('BOARD_IMPORT_JOB_MAX_DURATION_IN_MINUTES')
 	@StringToNumber()
 	@IsNumber()
