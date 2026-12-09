@@ -14,6 +14,7 @@ import {
 	BoardImportSourceService,
 	BoardImportSourceUnknownLoggableException,
 } from '../domain';
+import { BoardImportJobLimitReachedLoggableException } from '../domain/error';
 import { boardImportJobFactory } from '../testing';
 import { BoardImportUc } from './board-import.uc';
 
@@ -103,6 +104,36 @@ describe(BoardImportUc.name, () => {
 				expect(boardImportSourceService.resolveSource).not.toHaveBeenCalled();
 				expect(boardImportSourceService.resolveFileSource).not.toHaveBeenCalled();
 				expect(runtimeConfigService.getBoolean).not.toHaveBeenCalled();
+				expect(boardImportJobService.create).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the user has reached the job limit', () => {
+			const setup = () => {
+				const { job, input } = setupFileJob();
+				const error = new BoardImportJobLimitReachedLoggableException(job.userId);
+				config.featureBoardImportEnabled = true;
+
+				boardImportJobService.checkOpenJobLimit.mockRejectedValueOnce(error);
+
+				return { job, input, error };
+			};
+
+			it('should pass the error', async () => {
+				const { job, input, error } = setup();
+
+				await expect(uc.startImport(job.userId, input, job.target)).rejects.toBe(error);
+
+				expect(boardImportJobService.checkOpenJobLimit).toHaveBeenCalledWith(job.userId);
+			});
+
+			it('should not read the switch, parse the file or create a job', async () => {
+				const { job, input } = setup();
+
+				await expect(uc.startImport(job.userId, input, job.target)).rejects.toThrow();
+
+				expect(runtimeConfigService.getBoolean).not.toHaveBeenCalled();
+				expect(boardImportSourceService.resolveFileSource).not.toHaveBeenCalled();
 				expect(boardImportJobService.create).not.toHaveBeenCalled();
 			});
 		});

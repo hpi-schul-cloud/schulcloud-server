@@ -1,7 +1,6 @@
 import {
-	BoardImportJobLogReason,
-	BoardImportJobRejectedError,
 	type BoardImportSource,
+	IntermediateAnnotationType,
 	type IntermediateBoard,
 	type IntermediateCard,
 	IntermediateElementType,
@@ -40,8 +39,13 @@ describe('mapEdumapsExport', () => {
 	};
 
 	const text = (html: string): IntermediateCard['elements'] => [{ type: IntermediateElementType.TEXT, html }];
-	const file = (name: string, url?: string): IntermediateCard['elements'][number] => {
-		return { type: IntermediateElementType.FILE, name, ...(url !== undefined && { url }) };
+	const file = (name: string, url?: string, caption?: string): IntermediateCard['elements'][number] => {
+		return {
+			type: IntermediateElementType.FILE,
+			name,
+			...(url !== undefined && { url }),
+			...(caption !== undefined && { caption }),
+		};
 	};
 	const notSupported = (kind: EdumapsNotSupportedKind, html?: string): IntermediateCard['elements'][number] => {
 		return { type: IntermediateElementType.NOT_SUPPORTED, kind, ...(html !== undefined && { html }) };
@@ -88,12 +92,17 @@ describe('mapEdumapsExport', () => {
 									...text('<p>Uploading a video:</p>'),
 									file(
 										'Screencast_From_2026-11-30_16-09-31.mp4',
-										'https://www.edumaps.de/file/5801504382325554623.mp4/o507fq7'
+										'https://www.edumaps.de/file/5801504382325554623.mp4/o507fq7',
+										'Screencast_From_2026-11-30_16-09-31.mp4'
 									),
 									...text('<p>Recorded audio:</p>'),
-									file('Klackklack.mp3', 'https://www.edumaps.de/file/12475503967514792322.mp3/507lshb'),
+									file('Klackklack.mp3', 'https://www.edumaps.de/file/12475503967514792322.mp3/507lshb', 'Klackklack'),
 									...text('<p>Uploaded audio:</p>'),
-									file('Hummel_bee.mp3', 'https://www.edumaps.de/file/15611058630230047387.mp3/l0qjho5'),
+									file(
+										'Hummel_bee.mp3',
+										'https://www.edumaps.de/file/15611058630230047387.mp3/l0qjho5',
+										'Hummel_bee.mp3'
+									),
 								],
 							},
 						],
@@ -125,7 +134,8 @@ describe('mapEdumapsExport', () => {
 								elements: [
 									file(
 										'True or false questions: Modes of vaccine action.h5p',
-										'https://playout.edumaps.de/h5p/de.siemensstiftung.114444.h5p'
+										'https://playout.edumaps.de/h5p/de.siemensstiftung.114444.h5p',
+										'True or false questions: Modes of vaccine action'
 									),
 									...text(
 										'<p>Interactive exercise: With this exercise, students independently review and reinforce content on ' +
@@ -139,7 +149,11 @@ describe('mapEdumapsExport', () => {
 							{
 								title: 'Nur wohin? (Einfache Sprache / mp3)',
 								elements: [
-									file('Nur wohin? (Einfache Sprache-mp3).mp3', 'https://playout.edumaps.de/mp3/sodix-0001094029.mp3'),
+									file(
+										'Nur wohin? (Einfache Sprache-mp3).mp3',
+										'https://playout.edumaps.de/mp3/sodix-0001094029.mp3',
+										'Nur wohin? (Einfache Sprache / mp3)'
+									),
 									...text(
 										'<p>Alina möchte ihren Geburtstag mit allen Lieblingsmenschen feiern. Doch es ist gar nicht so einfach, ' +
 											'einen Ort dafür zu finden. Eine Geschichte über gesellschaftliche Barrieren und den Willen, sie zu ' +
@@ -147,6 +161,12 @@ describe('mapEdumapsExport', () => {
 											'Einfacher Sprache.</p>' +
 											'<p><a href="https://www.edumaps.de/search/freemedia?id=sodix-0001094029">Medienquelle</a></p>'
 									),
+								],
+							},
+							{
+								title: '',
+								elements: [
+									file('11379516270189492021.h5p', 'https://www.edumaps.de/file/11379516270189492021.h5p/lv8e443'),
 								],
 							},
 						],
@@ -161,7 +181,7 @@ describe('mapEdumapsExport', () => {
 								collapsed: true,
 								elements: [
 									...text('<p>Hier steht text, dann ein Bild</p>'),
-									file('SVS.png', 'https://www.edumaps.de/file/2573465209542401875.png/81yofct'),
+									file('SVS.png', 'https://www.edumaps.de/file/2573465209542401875.png/81yofct', 'SVS.png'),
 									...text('<p>Dann wieder Text</p>'),
 								],
 							},
@@ -193,7 +213,8 @@ describe('mapEdumapsExport', () => {
 								elements: [
 									file(
 										'Arbeitsblatt "OER 04 Was haben Staatsschulden mit mir zu tun?".odt',
-										'https://playout.edumaps.de/odt/sodix-0001004518.odt'
+										'https://playout.edumaps.de/odt/sodix-0001004518.odt',
+										'Arbeitsblatt "OER 04 Was haben Staatsschulden mit mir zu tun?"'
 									),
 									...text(
 										'<p>Auch bei Staatsschulden gilt: Wer heute Kredite aufnimmt, muss sie in der Zukunft zurückzahlen. ' +
@@ -209,7 +230,8 @@ describe('mapEdumapsExport', () => {
 								elements: [
 									file(
 										'Sound collage: Types of noise.mp3',
-										'https://playout.edumaps.de/mp3/de.siemensstiftung.101794.mp3'
+										'https://playout.edumaps.de/mp3/de.siemensstiftung.101794.mp3',
+										'Sound collage: Types of noise'
 									),
 									...text(
 										'<p>Recording: Sound collage, suitable for conscious differentiation of different sources and causes ' +
@@ -269,13 +291,206 @@ describe('mapEdumapsExport', () => {
 		});
 	});
 
-	describe('when the map is not a pinboard', () => {
-		it.each(['1', '2', '3', '4', 1, '17'])('should reject the job for the map format %j', (mapformat) => {
-			const edumapsExport = buildExport({ mapformat });
+	describe('when the map is a timeline', () => {
+		const setup = () => {
+			const paths = [
+				{ title: 'First', boxes: [{ title: 'Box 1', position: '120 80' }] },
+				{ title: 'Second', boxes: [{ title: 'Box 2' }, { title: 'Box 3' }] },
+			];
+			const edumapsExport = buildExport({ mapformat: '1' }, paths);
+			const pinboard = mapEdumapsExport(buildExport({}, paths), source);
 
-			const map = (): IntermediateBoard => mapEdumapsExport(edumapsExport, source);
+			return { edumapsExport, pinboard };
+		};
 
-			expect(map).toThrow(new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_BOARD_TYPE_NOT_SUPPORTED));
+		it('should map each column to a section, as for a pinboard', () => {
+			const { edumapsExport, pinboard } = setup();
+
+			const result = mapEdumapsExport(edumapsExport, source);
+
+			expect(result).toEqual(pinboard);
+			expect(result.sections).toHaveLength(2);
+		});
+	});
+
+	describe('when the export is the sticker wall of the test boards', () => {
+		const setup = () => {
+			const edumapsExport = parseExport(readEdumapsFixture('export-sticker-wall.json'));
+			const columnColors = ['#2563eb', '#ea580c'];
+			const expectedCards = [
+				expect.objectContaining({ title: 'Auswahl', color: columnColors[0], position: { top: 0, left: 0 } }),
+				expect.objectContaining({ title: 'Testbox', color: columnColors[0], position: { top: 0, left: 350 } }),
+				expect.objectContaining({ title: 'Colorful!', color: '#2ecc4024', position: { top: 0, left: 700 } }),
+				expect.objectContaining({ color: columnColors[1], position: { top: -58, left: 1091 } }),
+			];
+
+			return { edumapsExport, expectedCards };
+		};
+
+		it('should map all boxes to one section with the title of the map, each with its position', () => {
+			const { edumapsExport, expectedCards } = setup();
+
+			const result = mapEdumapsExport(edumapsExport, source);
+
+			expect(result.sections).toEqual([{ title: edumapsExport.title, cards: expectedCards }]);
+		});
+
+		it('should map the arrow to an annotation', () => {
+			const { edumapsExport } = setup();
+
+			const result = mapEdumapsExport(edumapsExport, source);
+
+			expect(result.annotations).toEqual([{ type: IntermediateAnnotationType.ARROW }]);
+		});
+	});
+
+	describe('when a box of a gallery or journal has a position', () => {
+		it.each(['3', '4'])('should not map the position for the map format %j', (mapformat) => {
+			const edumapsExport = buildExport({ mapformat }, [{ boxes: [{ title: 'Box', position: '120 80' }] }]);
+
+			const result = mapEdumapsExport(edumapsExport, source);
+
+			expect(result.sections[0].cards[0].position).toBeUndefined();
+		});
+	});
+
+	describe('when the map has arrows and labels', () => {
+		const setup = () => {
+			const edumapsExport = parseExport({
+				formatversion: 3,
+				mapdata: { title: 'Map', mapformat: '2' },
+				arrows: [{ position: '0 0 50 50' }, 'not an arrow'],
+				labels: [{ position: '0 0 50 50', content: 'Label' }],
+			});
+			const expectedAnnotations = [
+				{ type: IntermediateAnnotationType.ARROW },
+				{ type: IntermediateAnnotationType.LABEL },
+			];
+
+			return { edumapsExport, expectedAnnotations };
+		};
+
+		it('should map each arrow and label to an annotation without content', () => {
+			const { edumapsExport, expectedAnnotations } = setup();
+
+			const result = mapEdumapsExport(edumapsExport, source);
+
+			expect(result.annotations).toEqual(expectedAnnotations);
+		});
+	});
+
+	describe('when a map of another format than the sticker wall has arrows and labels', () => {
+		it.each(['0', '1', '3', '4', '99'])('should map no annotations for the map format %j', (mapformat) => {
+			const edumapsExport = parseExport({
+				formatversion: 3,
+				mapdata: { title: 'Map', mapformat },
+				arrows: [{ position: '0 0 50 50' }],
+				labels: [{ position: '0 0 50 50', content: 'Label' }],
+			});
+
+			const result = mapEdumapsExport(edumapsExport, source);
+
+			expect(result).not.toHaveProperty('annotations');
+		});
+	});
+
+	describe('when the map has no arrows and labels', () => {
+		it('should map no annotations', () => {
+			const edumapsExport = buildExport({ mapformat: '2' }, []);
+
+			const result = mapEdumapsExport(edumapsExport, source);
+
+			expect(result).not.toHaveProperty('annotations');
+		});
+	});
+
+	describe('when a box of a sticker wall has no readable position', () => {
+		it.each([null, undefined, '', '120', '120 80 40', 'x y', '1.5 2'])(
+			'should map the box without a position for %j',
+			(position) => {
+				const edumapsExport = buildExport({ mapformat: '2' }, [{ boxes: [{ title: 'Box', position }] }]);
+
+				const result = mapEdumapsExport(edumapsExport, source);
+
+				expect(result.sections[0].cards[0].position).toBeUndefined();
+			}
+		);
+	});
+
+	describe('when the map has no columns in its format', () => {
+		const setup = () => {
+			const from = '2027-07-01T08:00:00Z';
+			const until = '2027-08-01T08:00:00Z';
+			const columnColor = '#2563eb';
+			const boxColor = '#ea580c';
+			const paths = [
+				{
+					title: 'Column',
+					annotation: 'Description',
+					color: columnColor,
+					flags: '8',
+					visiblefrom: from,
+					visibleuntil: until,
+					boxes: [{ title: 'First' }, { title: 'Second', color: boxColor, visiblefrom: until }],
+				},
+				{ title: 'Other column', boxes: [{ title: 'Third' }] },
+			];
+			const expectedCards = [
+				expect.objectContaining({
+					title: 'First',
+					color: columnColor,
+					hidden: true,
+					visibleFrom: from,
+					visibleUntil: until,
+				}),
+				expect.objectContaining({
+					title: 'Second',
+					color: boxColor,
+					hidden: true,
+					visibleFrom: until,
+					visibleUntil: until,
+				}),
+				{ title: 'Third', elements: [] },
+			];
+
+			return { paths, expectedCards };
+		};
+
+		it.each(['2', '3', '4'])(
+			'should give the colour and the visibility of the column to its boxes for the map format %j',
+			(mapformat) => {
+				const { paths, expectedCards } = setup();
+				const edumapsExport = buildExport({ mapformat }, paths);
+
+				const result = mapEdumapsExport(edumapsExport, source);
+
+				expect(result.sections).toEqual([{ title: edumapsExport.title, cards: expectedCards }]);
+				expect(result).not.toHaveProperty('layoutNotKnown');
+			}
+		);
+	});
+
+	describe('when a box of a map without columns has a colour that is not visible', () => {
+		it.each(['#ea580c00', 'not a colour'])('should give the colour of the column to the box for %j', (boxColor) => {
+			const columnColor = '#2563eb';
+			const paths = [{ color: columnColor, boxes: [{ title: 'Box', color: boxColor }] }];
+			const edumapsExport = buildExport({ mapformat: '3' }, paths);
+
+			const result = mapEdumapsExport(edumapsExport, source);
+
+			expect(result.sections[0].cards[0].color).toBe(columnColor);
+		});
+	});
+
+	describe('when the map format is not known', () => {
+		it.each(['5', 17])('should map the map as a pinboard and mark the layout as not known for %j', (mapformat) => {
+			const paths = [{ title: 'Column', boxes: [{ title: 'Box', position: '120 80' }] }];
+			const edumapsExport = buildExport({ mapformat }, paths);
+			const pinboard = mapEdumapsExport(buildExport({}, paths), source);
+
+			const result = mapEdumapsExport(edumapsExport, source);
+
+			expect(result).toEqual({ ...pinboard, layoutNotKnown: true });
 		});
 	});
 
@@ -286,6 +501,7 @@ describe('mapEdumapsExport', () => {
 			const result = mapEdumapsExport(edumapsExport, source);
 
 			expect(result.sections).toEqual([]);
+			expect(result).not.toHaveProperty('layoutNotKnown');
 		});
 	});
 

@@ -1,5 +1,6 @@
 export { BoardImportFileTransferFailure } from './board-import-file-transfer-failure.enum';
-export { BoardImportNote, BoardImportNoteType } from './board-import-note';
+export { BoardImportFileTransferResult } from './board-import-file-transfer-result';
+export { BoardImportNote, BoardImportNoteType, H5P_ELEMENT_KIND } from './board-import-note';
 export { BoardImportJobCount } from './board-import-job-count';
 export { BoardImportJobLogReason } from './board-import-job-log-reason.enum';
 export { BoardImportJobStatus } from './board-import-job-status.enum';
@@ -20,6 +21,8 @@ export { BoardImportInput } from './board-import-input';
 export { BoardImportSource } from './board-import-source';
 export { BoardImportTarget, BoardImportTargetType } from './board-import-target';
 export {
+	IntermediateAnnotation,
+	IntermediateAnnotationType,
 	IntermediateBackground,
 	IntermediateBoard,
 	IntermediateCard,

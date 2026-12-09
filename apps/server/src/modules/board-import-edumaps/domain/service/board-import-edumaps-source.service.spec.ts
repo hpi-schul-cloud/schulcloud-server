@@ -77,6 +77,18 @@ describe(BoardImportEdumapsSourceService.name, () => {
 				return { content };
 			};
 
+			it('should not throw for the sticker wall of the test boards', () => {
+				const content = readEdumapsFixture('export-sticker-wall.json');
+
+				expect(() => service.importFile.check(content)).not.toThrow();
+			});
+
+			it.each(['1', '2', '3', '4', '17'])('should not throw for the map format %j', (mapformat) => {
+				const content = JSON.stringify({ formatversion: 3, mapdata: { title: 'Map', mapformat } });
+
+				expect(() => service.importFile.check(content)).not.toThrow();
+			});
+
 			it('should not throw', () => {
 				const { content } = setup();
 
@@ -112,16 +124,18 @@ describe(BoardImportEdumapsSourceService.name, () => {
 					content: JSON.stringify({ formatversion: 2, mapdata: { title: '', subtitle: secret } }),
 					type: 'BOARD_IMPORT_EDUMAPS_MAP_TITLE_MISSING',
 				},
-				{
-					content: JSON.stringify({ formatversion: 2, mapdata: { title: secret, mapformat: '1' } }),
-					type: 'BOARD_IMPORT_EDUMAPS_MAP_TYPE_NOT_SUPPORTED',
-				},
 			])('should throw a file rejected exception with the type $type for "$content"', ({ content, type }) => {
 				const error = checkError(content);
 
 				expect(error).toBeInstanceOf(BoardImportFileRejectedLoggableException);
 				expect(error).toHaveProperty('type', type);
 				expect(error).toHaveProperty('message', expect.not.stringContaining(secret));
+			});
+
+			it('should give a message without a format version number for an unsupported format version', () => {
+				const error = checkError(JSON.stringify({ formatversion: 1, mapdata: { title: 'Map' } }));
+
+				expect(error).toHaveProperty('message', 'The file is not an Edumaps export of a supported format version.');
 			});
 
 			it('should throw the same exception through the registered definition', () => {

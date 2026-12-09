@@ -56,7 +56,7 @@ import {
 	PlannedElementType,
 } from '../../domain';
 import { BoardImportSourceReaderRegistryService } from '../../domain/service/board-import-source-reader-registry.service';
-import { PlannedCardColor } from '../../domain/type';
+import { H5P_ELEMENT_KIND, PlannedCardColor } from '../../domain/type';
 import { BoardImportRunnerService } from '../../domain/service/board-import-runner.service';
 import { BoardImportSourceHttpClientService } from '../../domain/service/board-import-source-http-client.service';
 import { BoardImportJobEntity } from '../../repo/entity';
@@ -336,6 +336,44 @@ describe('Board Import Controller (API)', () => {
 			});
 		});
 
+		describe('when the user has as many open jobs as the limit permits', () => {
+			const setup = async () => {
+				const { loggedInClient, teacherUser } = await setupLoggedInClient();
+				const { source, target } = buildTaskcardsJob();
+				const body = { link: source.link, targetType: target.type, targetId: target.id };
+				const type = 'BOARD_IMPORT_JOB_LIMIT_REACHED';
+				const { maxOpenJobsPerUser } = app.get<BoardImportConfig>(BOARD_IMPORT_CONFIG_TOKEN);
+				const openJobs = boardImportJobEntityFactory.buildList(maxOpenJobsPerUser, {
+					userId: new ObjectId(teacherUser.id),
+					status: BoardImportJobStatus.RUNNING,
+				});
+				await em.persist(openJobs).flush();
+				em.clear();
+
+				return { loggedInClient, body, type };
+			};
+
+			it('should return status 429 with the type of the error', async () => {
+				const { loggedInClient, body, type } = await setup();
+
+				const response = await loggedInClient.post('', body);
+
+				expect(response.status).toEqual(429);
+				expect(response.body).toEqual(expect.objectContaining({ type }));
+			});
+
+			it('should not store a job', async () => {
+				const { loggedInClient, body } = await setup();
+
+				const countBefore = await em.count(BoardImportJobEntity);
+
+				await loggedInClient.post('', body);
+
+				const countAfter = await em.count(BoardImportJobEntity);
+				expect(countAfter).toEqual(countBefore);
+			});
+		});
+
 		describe('when the source is switched on again', () => {
 			const setup = async () => {
 				const { loggedInClient } = await setupLoggedInClient();
@@ -354,6 +392,30 @@ describe('Board Import Controller (API)', () => {
 				const response = await loggedInClient.post('', body);
 
 				expect(rejectedResponse.status).toEqual(403);
+				expect(response.status).toEqual(201);
+			});
+		});
+
+		describe('when the content is the Edumaps export of a sticker wall', () => {
+			const setup = async () => {
+				const { loggedInClient } = await setupLoggedInClient();
+				const { target } = buildTaskcardsJob();
+				const content = readEdumapsFixture('export-sticker-wall.json');
+				const body = {
+					sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
+					content,
+					targetType: target.type,
+					targetId: target.id,
+				};
+
+				return { loggedInClient, body };
+			};
+
+			it('should return status 201', async () => {
+				const { loggedInClient, body } = await setup();
+
+				const response = await loggedInClient.post('', body);
+
 				expect(response.status).toEqual(201);
 			});
 		});
@@ -444,13 +506,6 @@ describe('Board Import Controller (API)', () => {
 				content: '{"formatversion":2,"mapdata":{"tags":"secret tags"}}',
 				status: 400,
 				type: 'BOARD_IMPORT_EDUMAPS_MAP_TITLE_MISSING',
-			},
-			{
-				name: 'is the export of a map that is not a pinboard',
-				sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
-				content: '{"formatversion":2,"mapdata":{"title":"Map","mapformat":"1"}}',
-				status: 400,
-				type: 'BOARD_IMPORT_EDUMAPS_MAP_TYPE_NOT_SUPPORTED',
 			},
 			{
 				name: 'has the type of a source that accepts only links',
@@ -1465,12 +1520,13 @@ describe('Board Import Worker (import as the user)', () => {
 
 				return Promise.resolve(answer);
 			});
+			const uploadedH5pLink = 'https://www.edumaps.de/file/11379516270189492021.h5p/lv8e443';
 			const expectedPlayerLinks = Object.keys(playerPages);
 			const expectedBoardTitle = 'Testboard';
 			const expectedTarget = { parentId: entity.targetId.toHexString(), parentType: entity.targetType };
 			const expectedColumnTitles = ['💡 Basics', '🎬 More colors and files', '✍️ More things', 'Unsupported stuff'];
-			const expectedCardCount = 17;
-			const expectedElementCount = 29;
+			const expectedCardCount = 18;
+			const expectedElementCount = 30;
 			const expectedText = '<p>Comments, likes and evaluations</p>';
 			const expectedFormattedText = [
 				'<p><strong>Die </strong>3 <span style="color:#af1b1b">stärksten</span> Ideen <i>markieren</i> <u>😋</u> ',
@@ -1487,6 +1543,7 @@ describe('Board Import Worker (import as the user)', () => {
 					type: PlannedElementType.FILE,
 					url: 'https://www.edumaps.de/file/2573465209542401875.png/81yofct',
 					name: 'SVS.png',
+					caption: 'SVS.png',
 				},
 				{ type: PlannedElementType.TEXT, html: '<p>Dann wieder Text</p>' },
 			];
@@ -1500,6 +1557,7 @@ describe('Board Import Worker (import as the user)', () => {
 					name: 'True or false questions: Modes of vaccine action.h5p',
 				},
 				{ url: 'https://playout.edumaps.de/mp3/sodix-0001094029.mp3', name: 'Nur wohin? (Einfache Sprache-mp3).mp3' },
+				{ url: uploadedH5pLink, name: '11379516270189492021.h5p' },
 				{ url: 'https://www.edumaps.de/file/2573465209542401875.png/81yofct', name: 'SVS.png' },
 				{
 					url: 'https://playout.edumaps.de/odt/sodix-0001004518.odt',
@@ -1509,6 +1567,27 @@ describe('Board Import Worker (import as the user)', () => {
 					url: 'https://playout.edumaps.de/mp3/de.siemensstiftung.101794.mp3',
 					name: 'Sound collage: Types of noise.mp3',
 				},
+			];
+			const h5pCardTitle = 'True or false questions: Modes of vaccine action';
+			const expectedH5pElements = [
+				{
+					type: PlannedElementType.FILE,
+					url: 'https://playout.edumaps.de/h5p/de.siemensstiftung.114444.h5p',
+					name: `${h5pCardTitle}.h5p`,
+					caption: h5pCardTitle,
+					isH5p: true,
+				},
+				{ type: PlannedElementType.TEXT, html: expect.stringContaining('<p>Interactive exercise: ') as string },
+			];
+			const h5pNote = {
+				type: BoardImportNoteType.ELEMENT_SIMPLIFIED,
+				sectionTitle: '🎬 More colors and files',
+				elementType: PlannedElementType.FILE,
+				elementKind: H5P_ELEMENT_KIND,
+			};
+			const expectedH5pNotes = [
+				{ ...h5pNote, cardTitle: h5pCardTitle },
+				{ ...h5pNote, cardTitle: '' },
 			];
 			const expectedLeftOutElements = [
 				{ cardTitle: 'Testbox', elementType: IntermediateElementType.FILE },
@@ -1535,6 +1614,8 @@ describe('Board Import Worker (import as the user)', () => {
 				expectedCardWithFile,
 				expectedFiles,
 				expectedPlayerLinks,
+				expectedH5pElements,
+				expectedH5pNotes,
 				expectedLeftOutElements,
 				expectedSimplifiedElements,
 				expectedCardColor,
@@ -1643,6 +1724,16 @@ describe('Board Import Worker (import as the user)', () => {
 
 			return elements;
 		};
+
+		it('should plan the H5P file only as a file element before the text of the box and store a note for each H5P file', async () => {
+			const { id, expectedH5pElements, expectedH5pNotes } = await setup();
+
+			await publishJob(amqpConnection, id);
+
+			const finishedJob = await waitForStatus(em, id, BoardImportJobStatus.FINISHED);
+			expect(finishedJob.plan?.columns[1].cards[3].elements).toEqual(expectedH5pElements);
+			expect(finishedJob.checkpoints?.[1].notes).toEqual(expectedH5pNotes);
+		});
 
 		it('should leave out the file without a player and the countdown with an import note', async () => {
 			const { id, expectedLeftOutElements } = await setup();
