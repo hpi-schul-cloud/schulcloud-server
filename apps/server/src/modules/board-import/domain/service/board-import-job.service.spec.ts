@@ -2,6 +2,7 @@ import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { BoardImportJobProducer } from '../../amqp';
 import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../../board-import.config';
+import { BoardImportJobMetricsService } from '../../metrics';
 import { boardImportJobFactory } from '../../testing';
 import { type BoardImportJob } from '../do';
 import { BoardImportJobLimitReachedLoggableException } from '../error';
@@ -14,6 +15,7 @@ describe(BoardImportJobService.name, () => {
 	let service: BoardImportJobService;
 	let repo: DeepMocked<BoardImportJobRepo>;
 	let producer: DeepMocked<BoardImportJobProducer>;
+	let metrics: DeepMocked<BoardImportJobMetricsService>;
 	let config: BoardImportConfig;
 
 	beforeAll(async () => {
@@ -23,6 +25,10 @@ describe(BoardImportJobService.name, () => {
 				{
 					provide: BOARD_IMPORT_JOB_REPO,
 					useValue: createMock<BoardImportJobRepo>(),
+				},
+				{
+					provide: BoardImportJobMetricsService,
+					useValue: createMock<BoardImportJobMetricsService>(),
 				},
 				{
 					provide: BOARD_IMPORT_CONFIG_TOKEN,
@@ -38,6 +44,7 @@ describe(BoardImportJobService.name, () => {
 		service = module.get(BoardImportJobService);
 		repo = module.get(BOARD_IMPORT_JOB_REPO);
 		producer = module.get(BoardImportJobProducer);
+		metrics = module.get(BoardImportJobMetricsService);
 		config = module.get(BOARD_IMPORT_CONFIG_TOKEN);
 	});
 
@@ -137,6 +144,15 @@ describe(BoardImportJobService.name, () => {
 
 				expect(producer.publishJob).toHaveBeenCalledWith({ jobId: job.id }, job.expiresAt);
 			});
+
+			it('should count the created job', async () => {
+				const { userId, source, target } = setup();
+
+				const job = await service.create(userId, source, target);
+
+				expect(metrics.countCreatedJob).toHaveBeenCalledWith(job);
+				expect(metrics.countNotPublishedJob).not.toHaveBeenCalled();
+			});
 		});
 
 		describe('when save rejects', () => {
@@ -184,6 +200,14 @@ describe(BoardImportJobService.name, () => {
 				expect(repo.failIfWaiting).toHaveBeenCalledWith(expect.any(String));
 				expect(repo.findById).not.toHaveBeenCalled();
 			});
+
+			it('should count the job as not published', async () => {
+				const { userId, source, target, error } = setup();
+
+				await expect(service.create(userId, source, target)).rejects.toThrow(error);
+
+				expect(metrics.countNotPublishedJob).toHaveBeenCalledWith(repo.save.mock.calls[0][0]);
+			});
 		});
 
 		describe('when publishJob rejects but a worker took the job', () => {
@@ -205,6 +229,14 @@ describe(BoardImportJobService.name, () => {
 				const result = await service.create(userId, source, target);
 
 				expect(result).toBe(startedJob);
+			});
+
+			it('should not count the job as not published', async () => {
+				const { userId, source, target } = setup();
+
+				await service.create(userId, source, target);
+
+				expect(metrics.countNotPublishedJob).not.toHaveBeenCalled();
 			});
 		});
 

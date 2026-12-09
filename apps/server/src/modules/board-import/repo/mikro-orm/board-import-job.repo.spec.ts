@@ -160,6 +160,7 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 					target: { type: entity.targetType, id: entity.targetId.toHexString() },
 					expiresAt: entity.expiresAt,
 					attempts: entity.attempts,
+					createdAt: entity.createdAt,
 					startedAt: entity.startedAt,
 					boardId: boardId.toHexString(),
 					checkpoints: [],
@@ -285,15 +286,15 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				const status = BoardImportJobStatus.RUNNING;
 				const attempts = 1;
 
-				return { id: entity.id, now, status, attempts };
+				return { id: entity.id, now, status, attempts, createdAt: entity.createdAt };
 			};
 
-			it('should return the running job with one attempt and the start time', async () => {
-				const { id, now, status, attempts } = await setup();
+			it('should return the running job with one attempt, the start time and the creation date', async () => {
+				const { id, now, status, attempts, createdAt } = await setup();
 
 				const job = await repo.startAttempt(id, now);
 
-				expect(job?.getProps()).toMatchObject({ id, status, attempts, startedAt: now });
+				expect(job?.getProps()).toMatchObject({ id, status, attempts, startedAt: now, createdAt });
 			});
 
 			it('should store the change', async () => {
@@ -424,6 +425,79 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 
 				expect(job?.plan).toEqual(plan);
 				expect(job?.checkpoints).toEqual(checkpoints);
+			});
+		});
+	});
+
+	describe('countJobs', () => {
+		const maxTimeInMs = 1000;
+
+		describe('when jobs of two sources have different statuses', () => {
+			const setup = async () => {
+				const sourceType = 'first-source';
+				const otherSourceType = 'second-source';
+				const entities = [
+					...boardImportJobEntityFactory.buildList(2, { sourceType, status: BoardImportJobStatus.WAITING }),
+					boardImportJobEntityFactory.build({ sourceType, status: BoardImportJobStatus.RUNNING }),
+					boardImportJobEntityFactory.build({ sourceType: otherSourceType, status: BoardImportJobStatus.RUNNING }),
+					boardImportJobEntityFactory.build({ sourceType, status: BoardImportJobStatus.FINISHED }),
+					boardImportJobEntityFactory.build({ sourceType: otherSourceType, status: BoardImportJobStatus.FAILED }),
+				];
+				await em.persist(entities).flush();
+				em.clear();
+
+				const statuses = [BoardImportJobStatus.WAITING, BoardImportJobStatus.RUNNING];
+				const expectedCounts = [
+					{ sourceType, status: BoardImportJobStatus.WAITING, count: 2 },
+					{ sourceType, status: BoardImportJobStatus.RUNNING, count: 1 },
+					{ sourceType: otherSourceType, status: BoardImportJobStatus.RUNNING, count: 1 },
+				];
+
+				return { statuses, expectedCounts };
+			};
+
+			it('should count the jobs with the given statuses for each source and status', async () => {
+				const { statuses, expectedCounts } = await setup();
+
+				const result = await repo.countJobs(statuses, maxTimeInMs);
+
+				expect(result).toHaveLength(expectedCounts.length);
+				expect(result).toEqual(expect.arrayContaining(expectedCounts));
+			});
+		});
+
+		describe('when a start time is given', () => {
+			const setup = async () => {
+				const startedBefore = new Date('2026-01-01T00:30:00.000Z');
+				const status = BoardImportJobStatus.RUNNING;
+				const earlyJob = boardImportJobEntityFactory.build({
+					status,
+					startedAt: new Date(startedBefore.getTime() - 1000),
+				});
+				const lateJob = boardImportJobEntityFactory.build({ status, startedAt: startedBefore });
+				const waitingJob = boardImportJobEntityFactory.build();
+				await em.persist([earlyJob, lateJob, waitingJob]).flush();
+				em.clear();
+
+				const expectedCounts = [{ sourceType: earlyJob.sourceType, status, count: 1 }];
+
+				return { startedBefore, status, expectedCounts };
+			};
+
+			it('should count only the jobs that started before that time', async () => {
+				const { startedBefore, status, expectedCounts } = await setup();
+
+				const result = await repo.countJobs([status], maxTimeInMs, startedBefore);
+
+				expect(result).toEqual(expectedCounts);
+			});
+		});
+
+		describe('when no job has one of the statuses', () => {
+			it('should return an empty list', async () => {
+				const result = await repo.countJobs([BoardImportJobStatus.RUNNING], maxTimeInMs);
+
+				expect(result).toEqual([]);
 			});
 		});
 	});

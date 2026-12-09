@@ -24,6 +24,7 @@ export class BoardImportJobMapper {
 			expiresAt: entity.expiresAt,
 			// A job that was stored without a counter has had no attempt.
 			attempts: entity.attempts ?? 0,
+			createdAt: entity.createdAt,
 			startedAt: entity.startedAt,
 			boardId: entity.boardId?.toHexString(),
 			failureReason: entity.failureReason,

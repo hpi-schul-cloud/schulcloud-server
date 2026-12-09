@@ -4,6 +4,7 @@ import { type EntityId } from '@shared/domain/types';
 import { BaseDomainObjectRepo } from '@shared/repo/base-domain-object.repo';
 import {
 	type BoardImportJob,
+	type BoardImportJobCount,
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
 	type BoardImportJobRepo,
@@ -23,6 +24,11 @@ interface AttemptUpdate {
 }
 
 const OPEN_STATUSES = [BoardImportJobStatus.WAITING, BoardImportJobStatus.RUNNING];
+
+interface JobCountGroup {
+	_id: { sourceType: string; status: BoardImportJobStatus };
+	count: number;
+}
 
 export class BoardImportJobMikroOrmRepo
 	extends BaseDomainObjectRepo<BoardImportJob, BoardImportJobEntity>
@@ -125,6 +131,29 @@ export class BoardImportJobMikroOrmRepo
 		const isFailed = updatedCount > 0;
 
 		return isFailed;
+	}
+
+	public async countJobs(
+		statuses: BoardImportJobStatus[],
+		maxTimeInMs: number,
+		startedBefore?: Date
+	): Promise<BoardImportJobCount[]> {
+		const match = {
+			status: { $in: statuses },
+			...(startedBefore && { startedAt: { $lt: startedBefore } }),
+		};
+		const groups = await this.em
+			.getCollection(BoardImportJobEntity)
+			.aggregate<JobCountGroup>(
+				[{ $match: match }, { $group: { _id: { sourceType: '$sourceType', status: '$status' }, count: { $sum: 1 } } }],
+				{ maxTimeMS: maxTimeInMs }
+			)
+			.toArray();
+		const counts = groups.map(({ _id, count }) => {
+			return { sourceType: _id.sourceType, status: _id.status, count };
+		});
+
+		return counts;
 	}
 
 	public async setBoardId(id: EntityId, attempts: number, boardId: EntityId): Promise<void> {
