@@ -6,13 +6,13 @@
 |------|------------|---------|
 | Board import: overdue jobs | A job has the status `running` for 10 minutes after the maximum duration of a job | [overdue-jobs.md](runbooks/overdue-jobs.md) |
 | Board import: queue is not processed | For 15 minutes, more than 10 messages wait in the queue, or messages wait and the queue has no consumer | [queue-not-processed.md](runbooks/queue-not-processed.md) |
-| Board import: failure rate of a source | In 30 minutes, more than half of the jobs of a source fail, with a minimum of 3 failed jobs | [source-failure-rate.md](runbooks/source-failure-rate.md) |
+| Board import: failure rate of a source | In 1 hour, more than half of the jobs of a source fail, with a minimum of 1 failed job | [source-failure-rate.md](runbooks/source-failure-rate.md) |
 
 Each rule has the annotation `runbook_url` with the link to its runbook.
 
 ## Data
 
-- The rules read the central VictoriaMetrics of a Grafana instance. Its label `source` is the name of the cluster. Each rule gives one alert for each cluster and namespace, thus one rule group applies to all instances of a Grafana.
+- The rules read the central VictoriaMetrics of a Grafana instance. Its label `source` is the name of the cluster. Each rule gives one alert for each cluster and namespace, and the rules with the label `import_source` one alert for each source of the import. Thus one rule group applies to all instances of a Grafana.
 - A query that finds no fault returns no data. For this reason the rules have the state `OK` for no data.
 - The values of the open jobs come from the import API, which reads them from the database. Thus they are available while no worker runs.
 

@@ -4,7 +4,7 @@ Alert: `Board import: failure rate of a source`
 
 ## Meaning
 
-In the last 30 minutes, more than half of the import jobs of one source ended with the status `failed`, and at least 3 jobs failed. Failures with the cause `user` are not included: there the account or the rights of the user changed after the start of the import.
+In the last hour, more than half of the import jobs of one source ended with the status `failed`. One failed job is sufficient when it is the only job of the source. Failures with the cause `user` are not included: there the account or the rights of the user changed after the start of the import.
 
 The users of these jobs get an error message in place of the imported board.
 

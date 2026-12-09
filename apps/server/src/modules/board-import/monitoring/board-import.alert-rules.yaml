@@ -130,7 +130,7 @@ groups:
       datasourceUid: P4455A22B976CD9FA
       model:
         editorMode: code
-        expr: (sum by (source, namespace, import_source) (increase(sc_board_import_jobs_failed_total{cause!="user"}[30m])) / (sum by (source, namespace, import_source) (increase(sc_board_import_jobs_failed_total{cause!="user"}[30m])) + sum by (source, namespace, import_source) (increase(sc_board_import_jobs_finished_total[30m]))) > 0.5) and (sum by (source, namespace, import_source) (increase(sc_board_import_jobs_failed_total{cause!="user"}[30m])) >= 3)
+        expr: (sum by (source, namespace, import_source) (increase(sc_board_import_jobs_failed_total{cause!="user"}[1h])) / (sum by (source, namespace, import_source) (increase(sc_board_import_jobs_failed_total{cause!="user"}[1h])) + (sum by (source, namespace, import_source) (increase(sc_board_import_jobs_finished_total[1h])) or 0 * sum by (source, namespace, import_source) (increase(sc_board_import_jobs_failed_total{cause!="user"}[1h])))) > 0.5) and (sum by (source, namespace, import_source) (increase(sc_board_import_jobs_failed_total{cause!="user"}[1h])) > 0.5)
         instant: true
         intervalMs: 1000
         maxDataPoints: 43200
@@ -168,7 +168,7 @@ groups:
     execErrState: Error
     for: 5m
     annotations:
-      description: '{{ humanizePercentage $values.A.Value }} of the import jobs of the source {{ $labels.import_source }} in {{ $labels.namespace }} on {{ $labels.source }} failed in the last 30 minutes. Failures with the cause user are not included.'
+      description: '{{ humanizePercentage $values.A.Value }} of the import jobs of the source {{ $labels.import_source }} in {{ $labels.namespace }} on {{ $labels.source }} failed in the last hour. Failures with the cause user are not included.'
       runbook_url: https://github.com/hpi-schul-cloud/schulcloud-server/blob/main/apps/server/src/modules/board-import/monitoring/runbooks/source-failure-rate.md
       summary: More than half of the import jobs of a source fail
     labels:
