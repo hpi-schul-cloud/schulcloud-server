@@ -13,6 +13,8 @@ export enum BoardImportNoteType {
 	MAP_VIEW_LEFT_OUT = 'map-view-left-out',
 	FREE_ARRANGEMENT_LEFT_OUT = 'free-arrangement-left-out',
 	CONNECTIONS_LEFT_OUT = 'connections-left-out',
+	ANNOTATIONS_LEFT_OUT = 'annotations-left-out',
+	SOURCE_LAYOUT_NOT_KNOWN = 'source-layout-not-known',
 }
 
 // One content of the source that the board does not contain as the source has it.

@@ -30,6 +30,8 @@ export {
 	BoardImportTarget,
 	BoardImportTargetType,
 	BoardPlan,
+	IntermediateAnnotation,
+	IntermediateAnnotationType,
 	IntermediateBackground,
 	IntermediateBoard,
 	IntermediateCard,

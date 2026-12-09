@@ -332,24 +332,6 @@ describe(BoardImportEdumapsReaderService.name, () => {
 			});
 		});
 
-		describe('when the map of the export is not a pinboard', () => {
-			const setup = () => {
-				const content = JSON.stringify({ formatversion: 2, mapdata: { title: boardTitle, mapformat: '1' }, paths: [] });
-				const { job, signal } = setupJob(content);
-
-				return { job, signal };
-			};
-
-			it('should reject the job with the reason that the board type is not supported', async () => {
-				const { job, signal } = setup();
-
-				const error = await readBoardError(job, signal);
-
-				expect(error).toBeInstanceOf(BoardImportJobRejectedError);
-				expect(error).toHaveProperty('reason', BoardImportJobLogReason.SOURCE_BOARD_TYPE_NOT_SUPPORTED);
-			});
-		});
-
 		describe('when the job has no content', () => {
 			const setup = () => {
 				const { job, signal } = setupJob(undefined);

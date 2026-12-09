@@ -1,10 +1,11 @@
 import {
-	BoardImportJobLogReason,
-	BoardImportJobRejectedError,
 	type BoardImportSource,
+	type IntermediateAnnotation,
+	IntermediateAnnotationType,
 	type IntermediateBackground,
 	type IntermediateBoard,
 	type IntermediateCard,
+	type IntermediatePosition,
 	type IntermediateSection,
 	IntermediateSectionWidth,
 } from '@modules/board-import';
@@ -12,7 +13,13 @@ import { mapEdumapsContent } from './edumaps-content';
 import { type EdumapsExport, type EdumapsObject, toEdumapsObjects } from './edumaps-export';
 
 const PINBOARD_FORMAT = 0;
+const TIMELINE_FORMAT = 1;
+const STICKER_WALL_FORMAT = 2;
+const GALLERY_FORMAT = 3;
+const JOURNAL_FORMAT = 4;
 const WHOLE_NUMBER = /^\d+$/;
+// Edumaps gives the position of a box as "x y". A box can be left of or above the origin.
+const BOX_POSITION = /^(-?\d+) (-?\d+)$/;
 
 const PATH_FLAG_TITLE_HIDDEN = 2;
 const PATH_FLAG_HIDDEN = 8;
@@ -122,6 +129,71 @@ const mapPath = (path: EdumapsObject): IntermediateSection => {
 	return section;
 };
 
+const mapColumnsToSections = (edumapsExport: EdumapsExport): IntermediateSection[] => edumapsExport.paths.map(mapPath);
+
+// Edumaps shows no columns in these formats. All boxes are in one section, in the order of the columns and boxes.
+// A box keeps what its column gives to it: the colour and the visibility.
+const mapBoxesToOneSection = (edumapsExport: EdumapsExport): IntermediateSection[] => {
+	const cards = edumapsExport.paths.flatMap((path) => {
+		const column = mapPath(path);
+		const cardsOfColumn = column.cards.map((card): IntermediateCard => {
+			return {
+				...card,
+				color: card.color ?? column.color,
+				hidden: card.hidden ?? column.hidden,
+				visibleFrom: card.visibleFrom ?? column.visibleFrom,
+				visibleUntil: card.visibleUntil ?? column.visibleUntil,
+			};
+		});
+
+		return cardsOfColumn;
+	});
+	const section: IntermediateSection = { title: edumapsExport.title, cards };
+
+	return [section];
+};
+
+const toPosition = (value: unknown): IntermediatePosition | undefined => {
+	const match = BOX_POSITION.exec(toText(value));
+	const position = match === null ? undefined : { top: Number(match[2]), left: Number(match[1]) };
+
+	return position;
+};
+
+// An export of another format can have positions from a time when the map was a sticker wall. Thus only the
+// sticker wall reads them.
+const mapStickerWall = (edumapsExport: EdumapsExport): IntermediateSection[] => {
+	const positions = edumapsExport.paths.flatMap((path) =>
+		toEdumapsObjects(path.boxes).map((box) => toPosition(box.position))
+	);
+	const [section] = mapBoxesToOneSection(edumapsExport);
+	const cards = section.cards.map((card, index): IntermediateCard => {
+		return { ...card, position: positions[index] };
+	});
+
+	return [{ ...section, cards }];
+};
+
+const MAP_FORMATS = new Map<number, (edumapsExport: EdumapsExport) => IntermediateSection[]>([
+	[PINBOARD_FORMAT, mapColumnsToSections],
+	// Edumaps shows each column of a timeline as a row.
+	[TIMELINE_FORMAT, mapColumnsToSections],
+	[STICKER_WALL_FORMAT, mapStickerWall],
+	[GALLERY_FORMAT, mapBoxesToOneSection],
+	[JOURNAL_FORMAT, mapBoxesToOneSection],
+]);
+
+const mapAnnotations = (edumapsExport: EdumapsExport): IntermediateAnnotation[] => {
+	const arrows = edumapsExport.arrows.map((): IntermediateAnnotation => {
+		return { type: IntermediateAnnotationType.ARROW };
+	});
+	const labels = edumapsExport.labels.map((): IntermediateAnnotation => {
+		return { type: IntermediateAnnotationType.LABEL };
+	});
+
+	return [...arrows, ...labels];
+};
+
 const toBackgroundImageUrl = (code: string): string | undefined => {
 	if (VECTOR_BACKGROUND_IMAGE.test(code)) {
 		return `${BACKGROUND_IMAGE_BASE_URL}/${code}.svg`;
@@ -155,15 +227,12 @@ const mapTags = (value: unknown): string[] | undefined => {
 	return tagsOrNone;
 };
 
-export const isPinboard = (edumapsExport: EdumapsExport): boolean =>
-	toNumber(edumapsExport.mapdata.mapformat) === PINBOARD_FORMAT;
-
-// Throws BoardImportJobRejectedError when the map is not a pinboard. ADR 0015 says what a source maps.
+// A map of a format that is not known is mapped as a pinboard, which is the default format of Edumaps. ADR 0015
+// says what a source maps.
 export const mapEdumapsExport = (edumapsExport: EdumapsExport, source: BoardImportSource): IntermediateBoard => {
 	const { mapdata } = edumapsExport;
-	if (!isPinboard(edumapsExport)) {
-		throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_BOARD_TYPE_NOT_SUPPORTED);
-	}
+	const mapSections = MAP_FORMATS.get(toNumber(mapdata.mapformat));
+	const annotations = mapAnnotations(edumapsExport);
 
 	const board: IntermediateBoard = {
 		version: 1,
@@ -174,8 +243,14 @@ export const mapEdumapsExport = (edumapsExport: EdumapsExport, source: BoardImpo
 		tags: mapTags(mapdata.tags),
 		background: mapBackground(mapdata.mapbg),
 		fontFamily: FONTS[toNumber(mapdata.mapfont)] ?? DEFAULT_FONT,
-		sections: edumapsExport.paths.map(mapPath),
+		sections: (mapSections ?? mapColumnsToSections)(edumapsExport),
 	};
+	if (annotations.length > 0) {
+		board.annotations = annotations;
+	}
+	if (mapSections === undefined) {
+		board.layoutNotKnown = true;
+	}
 
 	return board;
 };

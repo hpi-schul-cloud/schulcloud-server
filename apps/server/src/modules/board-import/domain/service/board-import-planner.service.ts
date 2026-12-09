@@ -60,6 +60,12 @@ export class BoardImportPlannerService {
 		if (board.connections !== undefined && board.connections.length > 0) {
 			notes.push({ type: BoardImportNoteType.CONNECTIONS_LEFT_OUT });
 		}
+		if (board.annotations !== undefined && board.annotations.length > 0) {
+			notes.push({ type: BoardImportNoteType.ANNOTATIONS_LEFT_OUT });
+		}
+		if (board.layoutNotKnown === true) {
+			notes.push({ type: BoardImportNoteType.SOURCE_LAYOUT_NOT_KNOWN });
+		}
 		const layout = this.planLayout(board);
 		const columns = board.sections.map((section) => this.planColumn(section, notes));
 		const plan: BoardPlan = { version: BOARD_PLAN_VERSION, title, layout, columns, notes };

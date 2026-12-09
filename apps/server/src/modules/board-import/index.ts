@@ -20,6 +20,8 @@ export {
 	BoardImportSourceReader,
 	BoardImportSourceRegistryService,
 	BoardImportSourceService,
+	IntermediateAnnotation,
+	IntermediateAnnotationType,
 	IntermediateBackground,
 	IntermediateBoard,
 	IntermediateCard,

@@ -77,6 +77,18 @@ describe(BoardImportEdumapsSourceService.name, () => {
 				return { content };
 			};
 
+			it.each([
+				'export-timeline.json',
+				'export-sticker-wall.json',
+				'export-gallery.json',
+				'export-journal.json',
+				'{"formatversion":3,"mapdata":{"title":"Map","mapformat":"17"}}',
+			])('should not throw for a map of another format: %s', (nameOrContent) => {
+				const content = nameOrContent.startsWith('{') ? nameOrContent : readEdumapsFixture(nameOrContent);
+
+				expect(() => service.importFile.check(content)).not.toThrow();
+			});
+
 			it('should not throw', () => {
 				const { content } = setup();
 
@@ -111,10 +123,6 @@ describe(BoardImportEdumapsSourceService.name, () => {
 				{
 					content: JSON.stringify({ formatversion: 2, mapdata: { title: '', subtitle: secret } }),
 					type: 'BOARD_IMPORT_EDUMAPS_MAP_TITLE_MISSING',
-				},
-				{
-					content: JSON.stringify({ formatversion: 2, mapdata: { title: secret, mapformat: '1' } }),
-					type: 'BOARD_IMPORT_EDUMAPS_MAP_TYPE_NOT_SUPPORTED',
 				},
 			])('should throw a file rejected exception with the type $type for "$content"', ({ content, type }) => {
 				const error = checkError(content);
