@@ -26,6 +26,7 @@ import {
 	BoardImportNoteType,
 	type BoardImportOpenCard,
 	type BoardPlan,
+	H5P_ELEMENT_KIND,
 	PlannedBoardLayout,
 	type PlannedCard,
 	PlannedCardColor,
@@ -56,6 +57,9 @@ const isVideoConference = (element: PlannedElement): boolean => element.type ===
 const putsFileIntoStorage = (element: PlannedElement): boolean =>
 	element.type === PlannedElementType.FILE || element.type === PlannedElementType.LINK;
 
+const isH5pFile = (element: PlannedElement): boolean =>
+	element.type === PlannedElementType.FILE && element.isH5p === true;
+
 const CARD_COLORS: Record<PlannedCardColor, Colors> = {
 	[PlannedCardColor.LIGHT_GREEN]: Colors.LIGHT_GREEN,
 	[PlannedCardColor.GREEN]: Colors.GREEN,
@@ -71,7 +75,7 @@ const CARD_COLORS: Record<PlannedCardColor, Colors> = {
 };
 
 // Creates the board of a board plan through the API of the board, and continues it from the checkpoints of the job.
-// See ADR 0015, ADR 0016, ADR 0018, ADR 0019, ADR 0021 and ADR 0022.
+// See ADR 0015, ADR 0016, ADR 0018, ADR 0019, ADR 0021, ADR 0022 and ADR 0026.
 @Injectable()
 export class BoardImportExporterService {
 	constructor(
@@ -232,13 +236,17 @@ export class BoardImportExporterService {
 				continue;
 			}
 
-			const notes: BoardImportNote[] = noteType
+			// An H5P file that the board has is only a file there, see ADR 0026.
+			const isH5p = isH5pFile(plannedElement);
+			const storedNoteType = noteType ?? (isH5p ? BoardImportNoteType.ELEMENT_SIMPLIFIED : undefined);
+			const notes: BoardImportNote[] = storedNoteType
 				? [
 						{
-							type: noteType,
+							type: storedNoteType,
 							sectionTitle: plannedColumn.title,
 							cardTitle: plannedCard.title,
 							elementType: plannedElement.type,
+							...(isH5p && { elementKind: H5P_ELEMENT_KIND }),
 						},
 					]
 				: [];
@@ -307,12 +315,14 @@ export class BoardImportExporterService {
 		isContinued: boolean,
 		session: BoardImportUserSession
 	): Promise<BoardImportNoteType | undefined> {
+		let fileTitle: string | undefined;
 		// The file storage needs the element as the parent of the file, so the file comes after the element.
 		if (plannedElement.type === PlannedElementType.FILE) {
 			// A card that continues can have the file already.
-			const transferFailure = isContinued
+			const { failure: transferFailure, title } = isContinued
 				? await this.fileTransferService.transferIfMissing(job, elementId, plannedElement, session)
 				: await this.fileTransferService.transfer(job, elementId, plannedElement, session);
+			fileTitle = title;
 			const linkFromBefore = isContinued
 				? await this.findLinkFromBefore(openCard, elementId, plannedElement, session)
 				: undefined;
@@ -334,7 +344,7 @@ export class BoardImportExporterService {
 			}
 		}
 
-		const data = await this.buildElementData(elementId, plannedElement, session);
+		const data = await this.buildElementData(elementId, plannedElement, fileTitle, session);
 		if (data !== undefined) {
 			await session.call((token) => this.cardClient.updateCardElement(token, elementId, { data }));
 		}
@@ -422,10 +432,11 @@ export class BoardImportExporterService {
 	private async buildElementData(
 		elementId: EntityId,
 		plannedElement: PlannedElement,
+		fileTitle: string | undefined,
 		session: BoardImportUserSession
 	): Promise<ElementData | undefined> {
 		if (plannedElement.type === PlannedElementType.FILE) {
-			const caption = plannedElement.caption ?? plannedElement.name;
+			const caption = plannedElement.caption ?? fileTitle ?? plannedElement.name;
 			const alternativeText = plannedElement.alternativeText ?? '';
 			// A new file element has an empty caption and an empty alternative text, so empty values need no request.
 			if (caption === '' && alternativeText === '') {
