@@ -57,11 +57,8 @@ export class BoardImportPlannerService {
 		if (this.hasCardWithPosition(board)) {
 			notes.push({ type: BoardImportNoteType.FREE_ARRANGEMENT_LEFT_OUT });
 		}
-		if (board.connections !== undefined && board.connections.length > 0) {
+		if (this.hasItems(board.connections) || this.hasItems(board.annotations)) {
 			notes.push({ type: BoardImportNoteType.CONNECTIONS_LEFT_OUT });
-		}
-		if (board.annotations !== undefined && board.annotations.length > 0) {
-			notes.push({ type: BoardImportNoteType.ANNOTATIONS_LEFT_OUT });
 		}
 		if (board.layoutNotKnown === true) {
 			notes.push({ type: BoardImportNoteType.SOURCE_LAYOUT_NOT_KNOWN });
@@ -312,6 +309,12 @@ export class BoardImportPlannerService {
 			this.hasText(sectionOrCard.visibleUntil);
 
 		return hasAccessRestriction;
+	}
+
+	private hasItems(list: unknown[] | undefined): boolean {
+		const hasItems = list !== undefined && list.length > 0;
+
+		return hasItems;
 	}
 
 	private hasText(text: string | undefined): boolean {

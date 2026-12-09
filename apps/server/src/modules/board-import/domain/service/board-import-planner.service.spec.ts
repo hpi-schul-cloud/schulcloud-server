@@ -1114,14 +1114,27 @@ describe(BoardImportPlannerService.name, () => {
 		});
 
 		describe('when the board has annotations', () => {
-			it('should write one note for all annotations', () => {
+			it('should write the note for the connections once', () => {
 				const board = intermediateBoardFactory.build({
 					annotations: [{ type: IntermediateAnnotationType.ARROW }, { type: IntermediateAnnotationType.LABEL }],
 				});
 
 				const result = service.plan(board);
 
-				expect(result.notes).toEqual([{ type: BoardImportNoteType.ANNOTATIONS_LEFT_OUT }]);
+				expect(result.notes).toEqual([{ type: BoardImportNoteType.CONNECTIONS_LEFT_OUT }]);
+			});
+		});
+
+		describe('when the board has connections and annotations', () => {
+			it('should write one note for the two', () => {
+				const board = intermediateBoardFactory.build({
+					connections: [{ from: { sectionIndex: 0, cardIndex: 0 }, to: { sectionIndex: 0, cardIndex: 0 } }],
+					annotations: [{ type: IntermediateAnnotationType.ARROW }],
+				});
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual([{ type: BoardImportNoteType.CONNECTIONS_LEFT_OUT }]);
 			});
 		});
 
