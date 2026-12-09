@@ -115,7 +115,9 @@ const mapBox = (box: EdumapsObject): IntermediateCard => {
 	return card;
 };
 
-const mapPath = (path: EdumapsObject): IntermediateSection => {
+type BoxMapper = (box: EdumapsObject) => IntermediateCard;
+
+const mapPath = (path: EdumapsObject, mapBoxOfFormat: BoxMapper): IntermediateSection => {
 	const flags = toNumber(path.flags);
 	const section: IntermediateSection = {
 		title: toText(path.title),
@@ -123,19 +125,20 @@ const mapPath = (path: EdumapsObject): IntermediateSection => {
 		color: toOptionalText(path.color),
 		width: WIDTHS[toNumber(path.widthmode)],
 		...mapVisibility(path, flags, PATH_FLAG_HIDDEN, PATH_FLAG_TITLE_HIDDEN),
-		cards: toEdumapsObjects(path.boxes).map(mapBox),
+		cards: toEdumapsObjects(path.boxes).map(mapBoxOfFormat),
 	};
 
 	return section;
 };
 
-const mapColumnsToSections = (edumapsExport: EdumapsExport): IntermediateSection[] => edumapsExport.paths.map(mapPath);
+const mapColumnsToSections = (edumapsExport: EdumapsExport): IntermediateSection[] =>
+	edumapsExport.paths.map((path) => mapPath(path, mapBox));
 
 // Edumaps shows no columns in these formats. All boxes are in one section, in the order of the columns and boxes.
 // A box keeps what its column gives to it: the colour and the visibility.
-const mapBoxesToOneSection = (edumapsExport: EdumapsExport): IntermediateSection[] => {
+const mapBoxesToOneSection = (edumapsExport: EdumapsExport, mapBoxOfFormat: BoxMapper): IntermediateSection[] => {
 	const cards = edumapsExport.paths.flatMap((path) => {
-		const column = mapPath(path);
+		const column = mapPath(path, mapBoxOfFormat);
 		const cardsOfColumn = column.cards.map((card): IntermediateCard => {
 			return {
 				...card,
@@ -162,25 +165,22 @@ const toPosition = (value: unknown): IntermediatePosition | undefined => {
 
 // An export of another format can have positions from a time when the map was a sticker wall. Thus only the
 // sticker wall reads them.
-const mapStickerWall = (edumapsExport: EdumapsExport): IntermediateSection[] => {
-	const positions = edumapsExport.paths.flatMap((path) =>
-		toEdumapsObjects(path.boxes).map((box) => toPosition(box.position))
-	);
-	const [section] = mapBoxesToOneSection(edumapsExport);
-	const cards = section.cards.map((card, index): IntermediateCard => {
-		return { ...card, position: positions[index] };
-	});
+const mapBoxWithPosition = (box: EdumapsObject): IntermediateCard => {
+	const card: IntermediateCard = { ...mapBox(box), position: toPosition(box.position) };
 
-	return [{ ...section, cards }];
+	return card;
 };
 
 const MAP_FORMATS = new Map<number, (edumapsExport: EdumapsExport) => IntermediateSection[]>([
 	[PINBOARD_FORMAT, mapColumnsToSections],
 	// Edumaps shows each column of a timeline as a row.
 	[TIMELINE_FORMAT, mapColumnsToSections],
-	[STICKER_WALL_FORMAT, mapStickerWall],
-	[GALLERY_FORMAT, mapBoxesToOneSection],
-	[JOURNAL_FORMAT, mapBoxesToOneSection],
+	[
+		STICKER_WALL_FORMAT,
+		(edumapsExport): IntermediateSection[] => mapBoxesToOneSection(edumapsExport, mapBoxWithPosition),
+	],
+	[GALLERY_FORMAT, (edumapsExport): IntermediateSection[] => mapBoxesToOneSection(edumapsExport, mapBox)],
+	[JOURNAL_FORMAT, (edumapsExport): IntermediateSection[] => mapBoxesToOneSection(edumapsExport, mapBox)],
 ]);
 
 const mapAnnotations = (edumapsExport: EdumapsExport): IntermediateAnnotation[] => {
