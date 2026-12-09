@@ -36,12 +36,15 @@ export interface PlannedFileElement {
 	type: PlannedElementType.FILE;
 	url: string;
 	name: string;
-	// Without a caption, the name is the caption of the element.
+	// Without a caption, the caption of the element is the title that an H5P file names, or else the name.
 	caption?: string;
 	alternativeText?: string;
 	mimeType?: string;
 	// The size that the source names. The file can have another size.
 	sizeInBytes?: number;
+	// An H5P package, which the board keeps only as a file. The exporter writes its import note, because only the
+	// exporter knows if the board has the file. See ADR 0026.
+	isH5p?: boolean;
 }
 
 // The editor is empty. The board creates its text when a user opens the element.

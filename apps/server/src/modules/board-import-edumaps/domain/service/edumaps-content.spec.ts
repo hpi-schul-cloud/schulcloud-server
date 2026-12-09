@@ -13,8 +13,13 @@ describe(mapEdumapsContent.name, () => {
 	const link = (url: string): IntermediateElement => {
 		return { type: IntermediateElementType.LINK, url };
 	};
-	const file = (name: string, url?: string): IntermediateElement => {
-		return { type: IntermediateElementType.FILE, name, ...(url !== undefined && { url }) };
+	const file = (name: string, url?: string, caption?: string): IntermediateElement => {
+		return {
+			type: IntermediateElementType.FILE,
+			name,
+			...(url !== undefined && { url }),
+			...(caption !== undefined && { caption }),
+		};
 	};
 	const notSupported = (kind: EdumapsNotSupportedKind, html?: string): IntermediateElement => {
 		return { type: IntermediateElementType.NOT_SUPPORTED, kind, ...(html !== undefined && { html }) };
@@ -96,24 +101,28 @@ describe(mapEdumapsContent.name, () => {
 	});
 
 	describe('when a paragraph starts with the link of an uploaded file', () => {
-		it.each([
-			['https://www.edumaps.de/file/123.jpg/key', '123.jpg'],
-			['https://www.edumaps.de/file/123.png/key \nLogo.png', 'Logo.png'],
-			['https://www.edumaps.de/file/123.PNG/key\nLogo.png', 'Logo.png'],
-			['https://www.edumaps.de/file/123.pdf/key My worksheet', 'My worksheet.pdf'],
-			['https://www.edumaps.de/file/123.pdf/key\nPart 1/2 of a\\b', 'Part 1-2 of a-b.pdf'],
-			['https://www.edumaps.de/file/my%20file.pdf/key', 'my file.pdf'],
-			['https://www.edumaps.de/file/100%.pdf/key', '100%.pdf'],
-			['https://www.edumaps.de/file/123.pdf/key\n.pdf', '123.pdf'],
-			['https://www.edumaps.de/file/a%2Fb.pdf/key', 'a-b.pdf'],
-			['https://www.edumaps.de/file/123.pdf/key\nSheet.pdf (pdf)', 'Sheet.pdf'],
-		])('should give a file element with the address and the name for %j', (content, expectedName) => {
-			const address = content.split(/\s/)[0];
+		it.each<[string, string, string | undefined]>([
+			['https://www.edumaps.de/file/123.jpg/key', '123.jpg', undefined],
+			['https://www.edumaps.de/file/123.png/key \nLogo.png', 'Logo.png', 'Logo.png'],
+			['https://www.edumaps.de/file/123.PNG/key\nLogo.png', 'Logo.png', 'Logo.png'],
+			['https://www.edumaps.de/file/123.pdf/key My worksheet', 'My worksheet.pdf', 'My worksheet'],
+			['https://www.edumaps.de/file/123.pdf/key\nPart 1/2 of a\\b', 'Part 1-2 of a-b.pdf', 'Part 1/2 of a\\b'],
+			['https://www.edumaps.de/file/my%20file.pdf/key', 'my file.pdf', undefined],
+			['https://www.edumaps.de/file/100%.pdf/key', '100%.pdf', undefined],
+			['https://www.edumaps.de/file/123.pdf/key\n.pdf', '123.pdf', '.pdf'],
+			['https://www.edumaps.de/file/a%2Fb.pdf/key', 'a-b.pdf', undefined],
+			['https://www.edumaps.de/file/123.pdf/key\nSheet.pdf (pdf)', 'Sheet.pdf', 'Sheet.pdf'],
+			['https://www.edumaps.de/file/123.pdf/key\nSheet  (PDF)', 'Sheet.pdf', 'Sheet'],
+		])(
+			'should give a file element with the address, the name and the caption for %j',
+			(content, expectedName, expectedCaption) => {
+				const address = content.split(/\s/)[0];
 
-			const result = mapEdumapsContent(content);
+				const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([file(expectedName, new URL(address).href)]);
-		});
+				expect(result).toEqual([file(expectedName, new URL(address).href, expectedCaption)]);
+			}
+		);
 
 		it('should give the first line of the caption as the name and the other lines as text', () => {
 			const content = 'https://www.edumaps.de/file/123.pdf/key\nWorksheet.pdf\nPlease finish by Friday.';
@@ -121,7 +130,7 @@ describe(mapEdumapsContent.name, () => {
 			const result = mapEdumapsContent(content);
 
 			expect(result).toEqual([
-				file('Worksheet.pdf', 'https://www.edumaps.de/file/123.pdf/key'),
+				file('Worksheet.pdf', 'https://www.edumaps.de/file/123.pdf/key', 'Worksheet.pdf'),
 				text('<p>Please finish by Friday.</p>'),
 			]);
 		});
@@ -131,15 +140,16 @@ describe(mapEdumapsContent.name, () => {
 
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([file('Worksheet.pdf', 'https://www.edumaps.de/file/123.pdf/key')]);
+			expect(result).toEqual([file('Worksheet.pdf', 'https://www.edumaps.de/file/123.pdf/key', 'Worksheet')]);
 		});
 
-		it('should shorten a long caption and keep the extension', () => {
-			const content = `https://www.edumaps.de/file/123.pdf/key\n${'a'.repeat(300)}`;
+		it('should shorten a long caption in the name, keep the extension and keep the full caption', () => {
+			const caption = 'a'.repeat(300);
+			const content = `https://www.edumaps.de/file/123.pdf/key\n${caption}`;
 
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([file(`${'a'.repeat(100)}.pdf`, 'https://www.edumaps.de/file/123.pdf/key')]);
+			expect(result).toEqual([file(`${'a'.repeat(100)}.pdf`, 'https://www.edumaps.de/file/123.pdf/key', caption)]);
 		});
 
 		it('should keep the order of text, file and text', () => {
@@ -149,37 +159,40 @@ describe(mapEdumapsContent.name, () => {
 
 			expect(result).toEqual([
 				text('<p>Before</p>'),
-				file('Logo.png', 'https://www.edumaps.de/file/123.png/key'),
+				file('Logo.png', 'https://www.edumaps.de/file/123.png/key', 'Logo.png'),
 				text('<p>After</p>'),
 			]);
 		});
 	});
 
 	describe('when a paragraph starts with the link of a file of the media library', () => {
-		it.each([
-			['https://playout.edumaps.de/mp3/sodix-1.mp3\nA story (mp3)', 'A story.mp3'],
-			['https://playout.edumaps.de/odt/sodix-2.odt\nSheet "A / B?" (odt)', 'Sheet "A-B?".odt'],
-			['https://playout.edumaps.de/h5p/de.example.3.h5p', 'de.example.3.h5p'],
-		])('should give a file element with the address and the name for %j', (content, expectedName) => {
-			const address = content.split(/\s/)[0];
+		it.each<[string, string, string | undefined]>([
+			['https://playout.edumaps.de/mp3/sodix-1.mp3\nA story (mp3)', 'A story.mp3', 'A story'],
+			['https://playout.edumaps.de/odt/sodix-2.odt\nSheet "A / B?" (odt)', 'Sheet "A-B?".odt', 'Sheet "A / B?"'],
+			['https://playout.edumaps.de/h5p/de.example.3.h5p', 'de.example.3.h5p', undefined],
+		])(
+			'should give a file element with the address, the name and the caption for %j',
+			(content, expectedName, expectedCaption) => {
+				const address = content.split(/\s/)[0];
 
-			const result = mapEdumapsContent(content);
+				const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([file(expectedName, address)]);
-		});
+				expect(result).toEqual([file(expectedName, address, expectedCaption)]);
+			}
+		);
 	});
 
 	describe('when a paragraph starts with the link of an uploaded video or audio file', () => {
-		it.each([
-			['https://www.edumaps.de/file/123.mp4/key \nScreencast.mp4', 'Screencast.mp4'],
-			['https://www.edumaps.de/file/123.WEBM/key', '123.WEBM'],
-			['https://www.edumaps.de/file/123.mp3/key \nBee.mp3', 'Bee.mp3'],
-		])('should give a file element with the link for %j', (content, expectedName) => {
+		it.each<[string, string, string | undefined]>([
+			['https://www.edumaps.de/file/123.mp4/key \nScreencast.mp4', 'Screencast.mp4', 'Screencast.mp4'],
+			['https://www.edumaps.de/file/123.WEBM/key', '123.WEBM', undefined],
+			['https://www.edumaps.de/file/123.mp3/key \nBee.mp3', 'Bee.mp3', 'Bee.mp3'],
+		])('should give a file element with the link for %j', (content, expectedName, expectedCaption) => {
 			const address = content.split(/\s/)[0];
 
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([file(expectedName, address)]);
+			expect(result).toEqual([file(expectedName, address, expectedCaption)]);
 		});
 	});
 

@@ -39,8 +39,13 @@ describe('mapEdumapsExport', () => {
 	};
 
 	const text = (html: string): IntermediateCard['elements'] => [{ type: IntermediateElementType.TEXT, html }];
-	const file = (name: string, url?: string): IntermediateCard['elements'][number] => {
-		return { type: IntermediateElementType.FILE, name, ...(url !== undefined && { url }) };
+	const file = (name: string, url?: string, caption?: string): IntermediateCard['elements'][number] => {
+		return {
+			type: IntermediateElementType.FILE,
+			name,
+			...(url !== undefined && { url }),
+			...(caption !== undefined && { caption }),
+		};
 	};
 	const notSupported = (kind: EdumapsNotSupportedKind, html?: string): IntermediateCard['elements'][number] => {
 		return { type: IntermediateElementType.NOT_SUPPORTED, kind, ...(html !== undefined && { html }) };
@@ -87,12 +92,17 @@ describe('mapEdumapsExport', () => {
 									...text('<p>Uploading a video:</p>'),
 									file(
 										'Screencast_From_2026-11-30_16-09-31.mp4',
-										'https://www.edumaps.de/file/5801504382325554623.mp4/o507fq7'
+										'https://www.edumaps.de/file/5801504382325554623.mp4/o507fq7',
+										'Screencast_From_2026-11-30_16-09-31.mp4'
 									),
 									...text('<p>Recorded audio:</p>'),
-									file('Klackklack.mp3', 'https://www.edumaps.de/file/12475503967514792322.mp3/507lshb'),
+									file('Klackklack.mp3', 'https://www.edumaps.de/file/12475503967514792322.mp3/507lshb', 'Klackklack'),
 									...text('<p>Uploaded audio:</p>'),
-									file('Hummel_bee.mp3', 'https://www.edumaps.de/file/15611058630230047387.mp3/l0qjho5'),
+									file(
+										'Hummel_bee.mp3',
+										'https://www.edumaps.de/file/15611058630230047387.mp3/l0qjho5',
+										'Hummel_bee.mp3'
+									),
 								],
 							},
 						],
@@ -124,7 +134,8 @@ describe('mapEdumapsExport', () => {
 								elements: [
 									file(
 										'True or false questions: Modes of vaccine action.h5p',
-										'https://playout.edumaps.de/h5p/de.siemensstiftung.114444.h5p'
+										'https://playout.edumaps.de/h5p/de.siemensstiftung.114444.h5p',
+										'True or false questions: Modes of vaccine action'
 									),
 									...text(
 										'<p>Interactive exercise: With this exercise, students independently review and reinforce content on ' +
@@ -138,7 +149,11 @@ describe('mapEdumapsExport', () => {
 							{
 								title: 'Nur wohin? (Einfache Sprache / mp3)',
 								elements: [
-									file('Nur wohin? (Einfache Sprache-mp3).mp3', 'https://playout.edumaps.de/mp3/sodix-0001094029.mp3'),
+									file(
+										'Nur wohin? (Einfache Sprache-mp3).mp3',
+										'https://playout.edumaps.de/mp3/sodix-0001094029.mp3',
+										'Nur wohin? (Einfache Sprache / mp3)'
+									),
 									...text(
 										'<p>Alina möchte ihren Geburtstag mit allen Lieblingsmenschen feiern. Doch es ist gar nicht so einfach, ' +
 											'einen Ort dafür zu finden. Eine Geschichte über gesellschaftliche Barrieren und den Willen, sie zu ' +
@@ -166,7 +181,7 @@ describe('mapEdumapsExport', () => {
 								collapsed: true,
 								elements: [
 									...text('<p>Hier steht text, dann ein Bild</p>'),
-									file('SVS.png', 'https://www.edumaps.de/file/2573465209542401875.png/81yofct'),
+									file('SVS.png', 'https://www.edumaps.de/file/2573465209542401875.png/81yofct', 'SVS.png'),
 									...text('<p>Dann wieder Text</p>'),
 								],
 							},
@@ -198,7 +213,8 @@ describe('mapEdumapsExport', () => {
 								elements: [
 									file(
 										'Arbeitsblatt "OER 04 Was haben Staatsschulden mit mir zu tun?".odt',
-										'https://playout.edumaps.de/odt/sodix-0001004518.odt'
+										'https://playout.edumaps.de/odt/sodix-0001004518.odt',
+										'Arbeitsblatt "OER 04 Was haben Staatsschulden mit mir zu tun?"'
 									),
 									...text(
 										'<p>Auch bei Staatsschulden gilt: Wer heute Kredite aufnimmt, muss sie in der Zukunft zurückzahlen. ' +
@@ -214,7 +230,8 @@ describe('mapEdumapsExport', () => {
 								elements: [
 									file(
 										'Sound collage: Types of noise.mp3',
-										'https://playout.edumaps.de/mp3/de.siemensstiftung.101794.mp3'
+										'https://playout.edumaps.de/mp3/de.siemensstiftung.101794.mp3',
+										'Sound collage: Types of noise'
 									),
 									...text(
 										'<p>Recording: Sound collage, suitable for conscious differentiation of different sources and causes ' +

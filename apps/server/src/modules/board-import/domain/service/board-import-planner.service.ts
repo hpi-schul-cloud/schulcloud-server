@@ -37,6 +37,8 @@ const MAX_LONGITUDE = 180;
 // About one metre.
 const COORDINATE_DECIMALS = 5;
 
+const H5P_EXTENSION = /\.h5p$/i;
+
 interface NotePlace {
 	sectionTitle: string;
 	cardTitle: string;
@@ -172,6 +174,7 @@ export class BoardImportPlannerService {
 			const name = this.toSingleLine(element.name);
 			const caption = this.toOptionalSingleLine(element.caption);
 			const alternativeText = this.toOptionalSingleLine(element.alternativeText);
+			const isH5p = this.isH5pFile(name, url);
 			const file: PlannedElement = {
 				type: PlannedElementType.FILE,
 				url,
@@ -180,6 +183,7 @@ export class BoardImportPlannerService {
 				...(sizeInBytes !== undefined && { sizeInBytes }),
 				...(caption !== undefined && { caption }),
 				...(alternativeText !== undefined && { alternativeText }),
+				...(isH5p && { isH5p }),
 			};
 
 			return [file];
@@ -280,6 +284,14 @@ export class BoardImportPlannerService {
 		const rounded = String(Number(value.toFixed(COORDINATE_DECIMALS)));
 
 		return rounded;
+	}
+
+	// The name can be a caption of the source without the extension of the file.
+	private isH5pFile(name: string, url: string): boolean {
+		const path = URL.canParse(url) ? new URL(url).pathname : '';
+		const isH5pFile = H5P_EXTENSION.test(name) || H5P_EXTENSION.test(path);
+
+		return isH5pFile;
 	}
 
 	private planText(sourceHtml: string, notes: BoardImportNote[]): PlannedElement[] {

@@ -168,7 +168,9 @@ describe(BoardImportEdumapsReaderService.name, () => {
 
 				const result = await service.readBoard(job, signal);
 
-				expect(getFiles(result)).toEqual([{ type: IntermediateElementType.FILE, name: 'Video.mp4', url: fileAddress }]);
+				expect(getFiles(result)).toEqual([
+					{ type: IntermediateElementType.FILE, name: 'Video.mp4', caption: 'Video.mp4', url: fileAddress },
+				]);
 			});
 
 			it('should request the link from the file hosts of Edumaps, with the size limit', async () => {
@@ -197,7 +199,9 @@ describe(BoardImportEdumapsReaderService.name, () => {
 
 				const result = await service.readBoard(job, signal);
 
-				expect(getFiles(result)).toEqual([{ type: IntermediateElementType.FILE, name: 'Video.mp4' }]);
+				expect(getFiles(result)).toEqual([
+					{ type: IntermediateElementType.FILE, name: 'Video.mp4', caption: 'Video.mp4' },
+				]);
 			});
 		});
 
@@ -221,7 +225,9 @@ describe(BoardImportEdumapsReaderService.name, () => {
 
 				const result = await service.readBoard(job, signal);
 
-				expect(getFiles(result)).toEqual([{ type: IntermediateElementType.FILE, name: 'Video.mp4', url: fileAddress }]);
+				expect(getFiles(result)).toEqual([
+					{ type: IntermediateElementType.FILE, name: 'Video.mp4', caption: 'Video.mp4', url: fileAddress },
+				]);
 			});
 		});
 
@@ -234,7 +240,9 @@ describe(BoardImportEdumapsReaderService.name, () => {
 
 				const result = await service.readBoard(job, signal);
 
-				expect(getFiles(result)).toEqual([{ type: IntermediateElementType.FILE, name: 'Video.mp4' }]);
+				expect(getFiles(result)).toEqual([
+					{ type: IntermediateElementType.FILE, name: 'Video.mp4', caption: 'Video.mp4' },
+				]);
 			});
 		});
 
@@ -251,7 +259,9 @@ describe(BoardImportEdumapsReaderService.name, () => {
 
 				const result = await service.readBoard(job, signal);
 
-				expect(getFiles(result)).toEqual([{ type: IntermediateElementType.FILE, name: 'Video.mp4', url: link }]);
+				expect(getFiles(result)).toEqual([
+					{ type: IntermediateElementType.FILE, name: 'Video.mp4', caption: 'Video.mp4', url: link },
+				]);
 			});
 
 			it.each([BoardImportJobLogReason.SOURCE_LINK_REJECTED, BoardImportJobLogReason.SOURCE_TOO_MANY_REDIRECTS])(
@@ -262,7 +272,9 @@ describe(BoardImportEdumapsReaderService.name, () => {
 
 					const result = await service.readBoard(job, signal);
 
-					expect(getFiles(result)).toEqual([{ type: IntermediateElementType.FILE, name: 'Video.mp4', url: link }]);
+					expect(getFiles(result)).toEqual([
+						{ type: IntermediateElementType.FILE, name: 'Video.mp4', caption: 'Video.mp4', url: link },
+					]);
 				}
 			);
 		});
