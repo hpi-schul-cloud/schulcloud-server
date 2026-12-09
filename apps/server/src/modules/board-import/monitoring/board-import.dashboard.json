@@ -21,7 +21,7 @@
 				"label": "Data source",
 				"type": "datasource",
 				"query": "prometheus",
-				"regex": "/Victoriametrics/",
+				"regex": "/victoriametrics/i",
 				"current": {}
 			},
 			{
@@ -317,7 +317,7 @@
 						"type": "prometheus",
 						"uid": "${datasource}"
 					},
-					"expr": "sum(rabbitmq_queue_messages_ready{source=~\"$cluster\", namespace=~\"$namespace\", queue=\"board-import-job\"})",
+					"expr": "max(rabbitmq_queue_messages_ready{source=~\"$cluster\", namespace=~\"$namespace\", queue=\"board-import-job\"})",
 					"legendFormat": "",
 					"refId": "A",
 					"instant": true,
@@ -379,7 +379,7 @@
 						"type": "prometheus",
 						"uid": "${datasource}"
 					},
-					"expr": "sum(kube_deployment_status_replicas_ready{source=~\"$cluster\", namespace=~\"$namespace\", deployment=\"board-import-worker-deployment\"})",
+					"expr": "max(kube_deployment_status_replicas_ready{source=~\"$cluster\", namespace=~\"$namespace\", deployment=\"board-import-worker-deployment\"})",
 					"legendFormat": "",
 					"refId": "A",
 					"instant": true,
@@ -1111,7 +1111,7 @@
 						"type": "prometheus",
 						"uid": "${datasource}"
 					},
-					"expr": "sum(rabbitmq_queue_messages_ready{source=~\"$cluster\", namespace=~\"$namespace\", queue=\"board-import-job\"})",
+					"expr": "max(rabbitmq_queue_messages_ready{source=~\"$cluster\", namespace=~\"$namespace\", queue=\"board-import-job\"})",
 					"legendFormat": "ready",
 					"refId": "A",
 					"instant": false,
@@ -1123,7 +1123,7 @@
 						"type": "prometheus",
 						"uid": "${datasource}"
 					},
-					"expr": "sum(rabbitmq_queue_messages_unacked{source=~\"$cluster\", namespace=~\"$namespace\", queue=\"board-import-job\"})",
+					"expr": "max(rabbitmq_queue_messages_unacked{source=~\"$cluster\", namespace=~\"$namespace\", queue=\"board-import-job\"})",
 					"legendFormat": "unacknowledged",
 					"refId": "B",
 					"instant": false,
@@ -1187,7 +1187,7 @@
 						"type": "prometheus",
 						"uid": "${datasource}"
 					},
-					"expr": "sum(kube_deployment_status_replicas_ready{source=~\"$cluster\", namespace=~\"$namespace\", deployment=\"board-import-worker-deployment\"})",
+					"expr": "max(kube_deployment_status_replicas_ready{source=~\"$cluster\", namespace=~\"$namespace\", deployment=\"board-import-worker-deployment\"})",
 					"legendFormat": "ready pods",
 					"refId": "A",
 					"instant": false,
@@ -1199,7 +1199,7 @@
 						"type": "prometheus",
 						"uid": "${datasource}"
 					},
-					"expr": "sum(kube_deployment_status_replicas{source=~\"$cluster\", namespace=~\"$namespace\", deployment=\"board-import-worker-deployment\"})",
+					"expr": "max(kube_deployment_status_replicas{source=~\"$cluster\", namespace=~\"$namespace\", deployment=\"board-import-worker-deployment\"})",
 					"legendFormat": "pods",
 					"refId": "B",
 					"instant": false,
@@ -1211,7 +1211,7 @@
 						"type": "prometheus",
 						"uid": "${datasource}"
 					},
-					"expr": "sum(rabbitmq_queue_consumers{source=~\"$cluster\", namespace=~\"$namespace\", queue=\"board-import-job\"})",
+					"expr": "max(rabbitmq_queue_consumers{source=~\"$cluster\", namespace=~\"$namespace\", queue=\"board-import-job\"})",
 					"legendFormat": "consumers of the queue",
 					"refId": "C",
 					"instant": false,
