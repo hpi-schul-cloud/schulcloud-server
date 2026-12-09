@@ -20,6 +20,8 @@ export {
 	BoardImportSourceReader,
 	BoardImportSourceRegistryService,
 	BoardImportSourceService,
+	IntermediateAnnotation,
+	IntermediateAnnotationType,
 	IntermediateBackground,
 	IntermediateBoard,
 	IntermediateCard,
@@ -31,6 +33,7 @@ export {
 	IntermediatePosition,
 	IntermediateSection,
 	IntermediateSectionWidth,
+	isVisibleCssColor,
 } from './domain';
 export {
 	BoardImportSourceHttpClientService,

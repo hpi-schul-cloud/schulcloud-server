@@ -396,6 +396,30 @@ describe('Board Import Controller (API)', () => {
 			});
 		});
 
+		describe('when the content is the Edumaps export of a sticker wall', () => {
+			const setup = async () => {
+				const { loggedInClient } = await setupLoggedInClient();
+				const { target } = buildTaskcardsJob();
+				const content = readEdumapsFixture('export-sticker-wall.json');
+				const body = {
+					sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
+					content,
+					targetType: target.type,
+					targetId: target.id,
+				};
+
+				return { loggedInClient, body };
+			};
+
+			it('should return status 201', async () => {
+				const { loggedInClient, body } = await setup();
+
+				const response = await loggedInClient.post('', body);
+
+				expect(response.status).toEqual(201);
+			});
+		});
+
 		describe('when the content is an Edumaps export', () => {
 			const setup = async () => {
 				const { loggedInClient, teacherUser } = await setupLoggedInClient();
@@ -482,13 +506,6 @@ describe('Board Import Controller (API)', () => {
 				content: '{"formatversion":2,"mapdata":{"tags":"secret tags"}}',
 				status: 400,
 				type: 'BOARD_IMPORT_EDUMAPS_MAP_TITLE_MISSING',
-			},
-			{
-				name: 'is the export of a map that is not a pinboard',
-				sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
-				content: '{"formatversion":2,"mapdata":{"title":"Map","mapformat":"1"}}',
-				status: 400,
-				type: 'BOARD_IMPORT_EDUMAPS_MAP_TYPE_NOT_SUPPORTED',
 			},
 			{
 				name: 'has the type of a source that accepts only links',

@@ -12,7 +12,9 @@ export enum BoardImportNoteType {
 	TEXT_FORMATTING_LOST = 'text-formatting-lost',
 	MAP_VIEW_LEFT_OUT = 'map-view-left-out',
 	FREE_ARRANGEMENT_LEFT_OUT = 'free-arrangement-left-out',
+	// One note for the connections between cards and for the annotations of the board.
 	CONNECTIONS_LEFT_OUT = 'connections-left-out',
+	SOURCE_LAYOUT_NOT_KNOWN = 'source-layout-not-known',
 }
 
 // One content of the source that the board does not contain as the source has it.

@@ -6,6 +6,7 @@ import {
 	type BoardImportNote,
 	BoardImportNoteType,
 	type BoardPlan,
+	IntermediateAnnotationType,
 	type IntermediateCard,
 	type IntermediateElement,
 	IntermediateElementType,
@@ -1154,6 +1155,51 @@ describe(BoardImportPlannerService.name, () => {
 				const result = service.plan(boardWithoutSections);
 
 				expect(result.layout).toBe(PlannedBoardLayout.COLUMNS);
+			});
+		});
+
+		describe('when the board has annotations', () => {
+			it('should write the note for the connections once', () => {
+				const board = intermediateBoardFactory.build({
+					annotations: [{ type: IntermediateAnnotationType.ARROW }, { type: IntermediateAnnotationType.LABEL }],
+				});
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual([{ type: BoardImportNoteType.CONNECTIONS_LEFT_OUT }]);
+			});
+		});
+
+		describe('when the board has connections and annotations', () => {
+			it('should write one note for the two', () => {
+				const board = intermediateBoardFactory.build({
+					connections: [{ from: { sectionIndex: 0, cardIndex: 0 }, to: { sectionIndex: 0, cardIndex: 0 } }],
+					annotations: [{ type: IntermediateAnnotationType.ARROW }],
+				});
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual([{ type: BoardImportNoteType.CONNECTIONS_LEFT_OUT }]);
+			});
+		});
+
+		describe('when the board has an empty list of annotations', () => {
+			it('should write no note', () => {
+				const board = intermediateBoardFactory.build({ annotations: [] });
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual([]);
+			});
+		});
+
+		describe('when the layout of the source is not known', () => {
+			it('should write a note', () => {
+				const board = intermediateBoardFactory.build({ layoutNotKnown: true });
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual([{ type: BoardImportNoteType.SOURCE_LAYOUT_NOT_KNOWN }]);
 			});
 		});
 
