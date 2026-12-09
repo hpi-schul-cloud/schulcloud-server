@@ -62,7 +62,7 @@ const MAX_TIMER_DELAY_IN_MILLISECONDS = 2 ** 31 - 1;
 const CONTENT_TYPE_HEADER = 'content-type';
 const CONTENT_LENGTH_HEADER = 'content-length';
 const RETRY_AFTER_HEADER = 'retry-after';
-const HTTP_DATE_PATTERN = / GMT$/;
+const HTTP_DATE_SUFFIX = ' GMT';
 const HTML_CONTENT_TYPE = 'text/html';
 const REDIRECT_STATUSES = new Set<number>([
 	HttpStatus.MOVED_PERMANENTLY,
@@ -294,7 +294,7 @@ export class BoardImportSourceHttpClientService {
 		}
 
 		// Date.parse also reads values like "1.5" as a date in the past, which would remove the delay.
-		const date = HTTP_DATE_PATTERN.test(header) ? Date.parse(header) : Number.NaN;
+		const date = header.endsWith(HTTP_DATE_SUFFIX) ? Date.parse(header) : Number.NaN;
 		const retryAfterInMs = Number.isNaN(date) ? undefined : Math.max(date - Date.now(), 0);
 
 		return retryAfterInMs;
