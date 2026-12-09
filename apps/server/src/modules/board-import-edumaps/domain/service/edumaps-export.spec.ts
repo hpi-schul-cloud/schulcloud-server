@@ -5,7 +5,7 @@ describe('edumaps-export', () => {
 	const fixtureTitle = 'Testboard';
 
 	describe('parseEdumapsExport', () => {
-		describe('when the content is an export of the format version 2', () => {
+		describe('when the content is an export of the format version 3', () => {
 			it('should return the title, the data of the map and the columns', () => {
 				const content = readEdumapsFixture('export-pinboard.json');
 
@@ -17,6 +17,17 @@ describe('edumaps-export', () => {
 					paths: expect.arrayContaining([expect.objectContaining({ title: 'Unsupported stuff' })]),
 				});
 				expect(result).toHaveProperty('paths.length', 4);
+			});
+		});
+
+		describe('when the content is an export of a supported format version', () => {
+			it.each([2, 3])('should return the title of the map for the format version %d', (formatversion) => {
+				const title = 'Map';
+				const content = JSON.stringify({ formatversion, mapdata: { title } });
+
+				const result = parseEdumapsExport(content);
+
+				expect(result).toEqual({ title, mapdata: { title }, paths: [] });
 			});
 		});
 
@@ -64,10 +75,10 @@ describe('edumaps-export', () => {
 			);
 		});
 
-		describe('when the format version is not 2', () => {
+		describe('when the format version is not supported', () => {
 			it.each([
 				{ formatversion: 1, mapdata: { title: 'x' } },
-				{ formatversion: 3, mapdata: { title: 'x' } },
+				{ formatversion: 4, mapdata: { title: 'x' } },
 				{ formatversion: '2', mapdata: { title: 'x' } },
 				{ formatversion: null, mapdata: { title: 'x' } },
 				{ mapdata: { title: 'x' } },

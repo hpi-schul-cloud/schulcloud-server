@@ -13,7 +13,7 @@ export interface EdumapsExport {
 	paths: EdumapsObject[];
 }
 
-const SUPPORTED_FORMAT_VERSION = 2;
+const SUPPORTED_FORMAT_VERSIONS = new Set<unknown>([2, 3]);
 
 const isEdumapsObject = (value: unknown): value is EdumapsObject =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -42,7 +42,7 @@ export const parseEdumapsExport = (content: string): EdumapsExport | EdumapsExpo
 	if (!isEdumapsObject(json)) {
 		return EdumapsExportError.FORMAT_VERSION_NOT_SUPPORTED;
 	}
-	if (json.formatversion !== SUPPORTED_FORMAT_VERSION) {
+	if (!SUPPORTED_FORMAT_VERSIONS.has(json.formatversion)) {
 		return EdumapsExportError.FORMAT_VERSION_NOT_SUPPORTED;
 	}
 

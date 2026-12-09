@@ -149,6 +149,12 @@ describe('mapEdumapsExport', () => {
 									),
 								],
 							},
+							{
+								title: '',
+								elements: [
+									file('11379516270189492021.h5p', 'https://www.edumaps.de/file/11379516270189492021.h5p/lv8e443'),
+								],
+							},
 						],
 					},
 					{

@@ -123,8 +123,8 @@ export const isEdumapsUploadLink = (address: string): boolean => {
 	return isUploadLink;
 };
 
-// Edumaps gives a player page only for a video or audio file. The link of an image or a PDF gives the file.
-const EXTENSION_WITHOUT_PLAYER = /\.(png|jpe?g|gif|webp|svg|bmp|pdf)$/i;
+// Edumaps gives a player page only for a video or audio file. The link of an image, a PDF or an H5P file gives the file.
+const EXTENSION_WITHOUT_PLAYER = /\.(png|jpe?g|gif|webp|svg|bmp|pdf|h5p)$/i;
 
 // True when the address is the link of an uploaded file that can give a player page in place of the file.
 export const isEdumapsPlayerLink = (address: string): boolean => {
