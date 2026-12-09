@@ -362,6 +362,21 @@ describe('mapEdumapsExport', () => {
 		});
 	});
 
+	describe('when a map of another format than the sticker wall has arrows and labels', () => {
+		it.each(['0', '1', '3', '4', '99'])('should map no annotations for the map format %j', (mapformat) => {
+			const edumapsExport = parseExport({
+				formatversion: 3,
+				mapdata: { title: 'Map', mapformat },
+				arrows: [{ position: '0 0 50 50' }],
+				labels: [{ position: '0 0 50 50', content: 'Label' }],
+			});
+
+			const result = mapEdumapsExport(edumapsExport, source);
+
+			expect(result).not.toHaveProperty('annotations');
+		});
+	});
+
 	describe('when the map has no arrows and labels', () => {
 		it('should map no annotations', () => {
 			const edumapsExport = buildExport({ mapformat: '2' }, []);
@@ -436,6 +451,18 @@ describe('mapEdumapsExport', () => {
 				expect(result).not.toHaveProperty('layoutNotKnown');
 			}
 		);
+	});
+
+	describe('when a box of a map without columns has a colour that is not visible', () => {
+		it.each(['#ea580c00', 'not a colour'])('should give the colour of the column to the box for %j', (boxColor) => {
+			const columnColor = '#2563eb';
+			const paths = [{ color: columnColor, boxes: [{ title: 'Box', color: boxColor }] }];
+			const edumapsExport = buildExport({ mapformat: '3' }, paths);
+
+			const result = mapEdumapsExport(edumapsExport, source);
+
+			expect(result.sections[0].cards[0].color).toBe(columnColor);
+		});
 	});
 
 	describe('when the map format is not known', () => {

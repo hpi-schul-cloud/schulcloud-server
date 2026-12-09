@@ -20,7 +20,7 @@ import {
 	PlannedElementType,
 } from '../type';
 import { toCardColor } from './board-import-card-color';
-import { parseCssColor, type RgbColor } from './board-import-color';
+import { toVisibleColor } from './board-import-color';
 import { toSafeLinkUrl } from './board-import-link-url';
 import { convertBoardImportText } from './board-import-text-converter';
 
@@ -148,19 +148,11 @@ export class BoardImportPlannerService {
 	// The colour of a card does not show the colour of the section through it: a source draws the card on the
 	// background of the board.
 	private planCardColor(cardColor: string | undefined, sectionColor: string | undefined): PlannedCardColor | undefined {
-		const ownColor = this.toVisibleColor(cardColor);
-		const visibleColor = ownColor ?? this.toVisibleColor(sectionColor);
+		const ownColor = toVisibleColor(cardColor);
+		const visibleColor = ownColor ?? toVisibleColor(sectionColor);
 		const plannedColor = visibleColor === undefined ? undefined : toCardColor(visibleColor);
 
 		return plannedColor;
-	}
-
-	// Gives undefined for a missing colour, an unreadable colour and a colour that is fully transparent.
-	private toVisibleColor(sourceColor: string | undefined): RgbColor | undefined {
-		const color = sourceColor === undefined ? undefined : parseCssColor(sourceColor);
-		const visibleColor = color === undefined || color.alpha === 0 ? undefined : color;
-
-		return visibleColor;
 	}
 
 	private planElement(element: IntermediateElement, place: NotePlace, notes: BoardImportNote[]): PlannedElement[] {

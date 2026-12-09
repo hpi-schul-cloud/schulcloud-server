@@ -33,6 +33,7 @@ export {
 	IntermediatePosition,
 	IntermediateSection,
 	IntermediateSectionWidth,
+	isVisibleCssColor,
 } from './domain';
 export {
 	BoardImportSourceHttpClientService,

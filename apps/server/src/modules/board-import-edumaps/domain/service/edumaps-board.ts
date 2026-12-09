@@ -8,6 +8,7 @@ import {
 	type IntermediatePosition,
 	type IntermediateSection,
 	IntermediateSectionWidth,
+	isVisibleCssColor,
 } from '@modules/board-import';
 import { mapEdumapsContent } from './edumaps-content';
 import { type EdumapsExport, type EdumapsObject, toEdumapsObjects } from './edumaps-export';
@@ -135,14 +136,15 @@ const mapColumnsToSections = (edumapsExport: EdumapsExport): IntermediateSection
 	edumapsExport.paths.map((path) => mapPath(path, mapBox));
 
 // Edumaps shows no columns in these formats. All boxes are in one section, in the order of the columns and boxes.
-// A box keeps what its column gives to it: the colour and the visibility.
+// A box keeps what its column gives to it: the colour and the visibility. As on a pinboard, a box colour that is
+// not visible does not hide the colour of its column.
 const mapBoxesToOneSection = (edumapsExport: EdumapsExport, mapBoxOfFormat: BoxMapper): IntermediateSection[] => {
 	const cards = edumapsExport.paths.flatMap((path) => {
 		const column = mapPath(path, mapBoxOfFormat);
 		const cardsOfColumn = column.cards.map((card): IntermediateCard => {
 			return {
 				...card,
-				color: card.color ?? column.color,
+				color: isVisibleCssColor(card.color) ? card.color : column.color,
 				hidden: card.hidden ?? column.hidden,
 				visibleFrom: card.visibleFrom ?? column.visibleFrom,
 				visibleUntil: card.visibleUntil ?? column.visibleUntil,
@@ -171,18 +173,6 @@ const mapBoxWithPosition = (box: EdumapsObject): IntermediateCard => {
 	return card;
 };
 
-const MAP_FORMATS = new Map<number, (edumapsExport: EdumapsExport) => IntermediateSection[]>([
-	[PINBOARD_FORMAT, mapColumnsToSections],
-	// Edumaps shows each column of a timeline as a row.
-	[TIMELINE_FORMAT, mapColumnsToSections],
-	[
-		STICKER_WALL_FORMAT,
-		(edumapsExport): IntermediateSection[] => mapBoxesToOneSection(edumapsExport, mapBoxWithPosition),
-	],
-	[GALLERY_FORMAT, (edumapsExport): IntermediateSection[] => mapBoxesToOneSection(edumapsExport, mapBox)],
-	[JOURNAL_FORMAT, (edumapsExport): IntermediateSection[] => mapBoxesToOneSection(edumapsExport, mapBox)],
-]);
-
 const mapAnnotations = (edumapsExport: EdumapsExport): IntermediateAnnotation[] => {
 	const arrows = edumapsExport.arrows.map((): IntermediateAnnotation => {
 		return { type: IntermediateAnnotationType.ARROW };
@@ -195,6 +185,37 @@ const mapAnnotations = (edumapsExport: EdumapsExport): IntermediateAnnotation[] 
 
 	return annotations;
 };
+
+interface MappedLayout {
+	sections: IntermediateSection[];
+	annotations?: IntermediateAnnotation[];
+}
+
+const mapColumnLayout = (edumapsExport: EdumapsExport): MappedLayout => {
+	return { sections: mapColumnsToSections(edumapsExport) };
+};
+
+const mapOneSectionLayout = (edumapsExport: EdumapsExport): MappedLayout => {
+	return { sections: mapBoxesToOneSection(edumapsExport, mapBox) };
+};
+
+// Only the sticker wall reads arrows and labels: an export of another format can have them from a time when the map
+// was a sticker wall.
+const mapStickerWallLayout = (edumapsExport: EdumapsExport): MappedLayout => {
+	return {
+		sections: mapBoxesToOneSection(edumapsExport, mapBoxWithPosition),
+		annotations: mapAnnotations(edumapsExport),
+	};
+};
+
+const MAP_FORMATS = new Map<number, (edumapsExport: EdumapsExport) => MappedLayout>([
+	[PINBOARD_FORMAT, mapColumnLayout],
+	// Edumaps shows each column of a timeline as a row.
+	[TIMELINE_FORMAT, mapColumnLayout],
+	[STICKER_WALL_FORMAT, mapStickerWallLayout],
+	[GALLERY_FORMAT, mapOneSectionLayout],
+	[JOURNAL_FORMAT, mapOneSectionLayout],
+]);
 
 const toBackgroundImageUrl = (code: string): string | undefined => {
 	if (VECTOR_BACKGROUND_IMAGE.test(code)) {
@@ -233,8 +254,8 @@ const mapTags = (value: unknown): string[] | undefined => {
 // says what a source maps.
 export const mapEdumapsExport = (edumapsExport: EdumapsExport, source: BoardImportSource): IntermediateBoard => {
 	const { mapdata } = edumapsExport;
-	const mapSections = MAP_FORMATS.get(toNumber(mapdata.mapformat));
-	const annotations = mapAnnotations(edumapsExport);
+	const mapLayout = MAP_FORMATS.get(toNumber(mapdata.mapformat));
+	const { sections, annotations = [] } = (mapLayout ?? mapColumnLayout)(edumapsExport);
 
 	const board: IntermediateBoard = {
 		version: 1,
@@ -245,12 +266,12 @@ export const mapEdumapsExport = (edumapsExport: EdumapsExport, source: BoardImpo
 		tags: mapTags(mapdata.tags),
 		background: mapBackground(mapdata.mapbg),
 		fontFamily: FONTS[toNumber(mapdata.mapfont)] ?? DEFAULT_FONT,
-		sections: (mapSections ?? mapColumnsToSections)(edumapsExport),
+		sections,
 	};
 	if (annotations.length > 0) {
 		board.annotations = annotations;
 	}
-	if (mapSections === undefined) {
+	if (mapLayout === undefined) {
 		board.layoutNotKnown = true;
 	}
 
