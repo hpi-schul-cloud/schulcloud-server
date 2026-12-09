@@ -1465,12 +1465,13 @@ describe('Board Import Worker (import as the user)', () => {
 
 				return Promise.resolve(answer);
 			});
+			const uploadedH5pLink = 'https://www.edumaps.de/file/11379516270189492021.h5p/lv8e443';
 			const expectedPlayerLinks = Object.keys(playerPages);
 			const expectedBoardTitle = 'Testboard';
 			const expectedTarget = { parentId: entity.targetId.toHexString(), parentType: entity.targetType };
 			const expectedColumnTitles = ['💡 Basics', '🎬 More colors and files', '✍️ More things', 'Unsupported stuff'];
-			const expectedCardCount = 17;
-			const expectedElementCount = 29;
+			const expectedCardCount = 18;
+			const expectedElementCount = 30;
 			const expectedText = '<p>Comments, likes and evaluations</p>';
 			const expectedFormattedText = [
 				'<p><strong>Die </strong>3 <span style="color:#af1b1b">stärksten</span> Ideen <i>markieren</i> <u>😋</u> ',
@@ -1500,6 +1501,7 @@ describe('Board Import Worker (import as the user)', () => {
 					name: 'True or false questions: Modes of vaccine action.h5p',
 				},
 				{ url: 'https://playout.edumaps.de/mp3/sodix-0001094029.mp3', name: 'Nur wohin? (Einfache Sprache-mp3).mp3' },
+				{ url: uploadedH5pLink, name: '11379516270189492021.h5p' },
 				{ url: 'https://www.edumaps.de/file/2573465209542401875.png/81yofct', name: 'SVS.png' },
 				{
 					url: 'https://playout.edumaps.de/odt/sodix-0001004518.odt',

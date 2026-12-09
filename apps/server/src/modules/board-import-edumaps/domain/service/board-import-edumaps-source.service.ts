@@ -24,7 +24,7 @@ const ERROR_TYPES: Record<EdumapsExportError, ErrorType> = {
 	[EdumapsExportError.FORMAT_VERSION_NOT_SUPPORTED]: {
 		type: 'BOARD_IMPORT_EDUMAPS_FORMAT_VERSION_NOT_SUPPORTED',
 		title: 'Board Import Edumaps Format Version Not Supported',
-		defaultMessage: 'The file is not an Edumaps export of the format version 2.',
+		defaultMessage: 'The file is not an Edumaps export of a supported format version.',
 	},
 	[EdumapsExportError.MAP_TITLE_MISSING]: {
 		type: 'BOARD_IMPORT_EDUMAPS_MAP_TITLE_MISSING',

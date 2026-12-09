@@ -112,7 +112,7 @@ describe(BoardImportEdumapsReaderService.name, () => {
 				httpClient.requestFilePage.mockImplementation(({ url }) => Promise.resolve({ status: 200, url }));
 
 				const sectionTitles = ['💡 Basics', '🎬 More colors and files', '✍️ More things', 'Unsupported stuff'];
-				const cardCounts = [2, 5, 5, 5];
+				const cardCounts = [2, 6, 5, 5];
 
 				return { job, signal, content, sectionTitles, cardCounts };
 			};
