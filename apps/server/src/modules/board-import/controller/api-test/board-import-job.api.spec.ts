@@ -336,6 +336,44 @@ describe('Board Import Controller (API)', () => {
 			});
 		});
 
+		describe('when the user has as many open jobs as the limit permits', () => {
+			const setup = async () => {
+				const { loggedInClient, teacherUser } = await setupLoggedInClient();
+				const { source, target } = buildTaskcardsJob();
+				const body = { link: source.link, targetType: target.type, targetId: target.id };
+				const type = 'BOARD_IMPORT_JOB_LIMIT_REACHED';
+				const { maxOpenJobsPerUser } = app.get<BoardImportConfig>(BOARD_IMPORT_CONFIG_TOKEN);
+				const openJobs = boardImportJobEntityFactory.buildList(maxOpenJobsPerUser, {
+					userId: new ObjectId(teacherUser.id),
+					status: BoardImportJobStatus.RUNNING,
+				});
+				await em.persist(openJobs).flush();
+				em.clear();
+
+				return { loggedInClient, body, type };
+			};
+
+			it('should return status 429 with the type of the error', async () => {
+				const { loggedInClient, body, type } = await setup();
+
+				const response = await loggedInClient.post('', body);
+
+				expect(response.status).toEqual(429);
+				expect(response.body).toEqual(expect.objectContaining({ type }));
+			});
+
+			it('should not store a job', async () => {
+				const { loggedInClient, body } = await setup();
+
+				const countBefore = await em.count(BoardImportJobEntity);
+
+				await loggedInClient.post('', body);
+
+				const countAfter = await em.count(BoardImportJobEntity);
+				expect(countAfter).toEqual(countBefore);
+			});
+		});
+
 		describe('when the source is switched on again', () => {
 			const setup = async () => {
 				const { loggedInClient } = await setupLoggedInClient();

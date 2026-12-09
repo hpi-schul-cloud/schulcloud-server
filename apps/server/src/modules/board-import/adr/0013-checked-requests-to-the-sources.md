@@ -6,6 +6,8 @@ Accepted (2026-11-26)
 
 The host list and the limits of a request for a file are changed by [0019](0019-worker-streams-files-to-the-regular-upload.md) (2026-11-30). The worker loads the files during the export, after it creates the board. Thus a rejected file URL fails the job when a part of the board is already created.
 
+The rule "The client has no retry of its own" is replaced by [0024](0024-limits-for-users-and-for-requests-to-the-sources.md): the client repeats a request after a status for a temporary error and keeps a minimum interval between requests to a host (2026-12-07).
+
 ## Context
 
 The worker reads boards from the source tools. The link of a job comes from a user, and a source can answer with a redirect. Both can point to an internal service.
