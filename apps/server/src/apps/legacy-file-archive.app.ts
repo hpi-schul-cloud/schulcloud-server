@@ -1,19 +1,12 @@
 /* istanbul ignore file */
 
-import {
-	createRequestLoggerMiddleware,
-	LegacyLogger,
-	Logger,
-	LOGGER_CONFIG_TOKEN,
-	type LoggerConfig,
-} from '@infra/logger';
+import { createRequestLoggerMiddleware, Logger, LOGGER_CONFIG_TOKEN, type LoggerConfig } from '@infra/logger';
 import { LegacyFileArchiveApiModule } from '@modules/files/legacy-file-archive.app.module';
-import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import express from 'express';
 import { install as sourceMapInstall } from 'source-map-support';
-import { AppStartLoggable } from './helpers';
+import { AppStartLoggable, createNestApp } from './helpers';
 import { createMetricsServer } from './helpers/metrics.server';
 
 async function bootstrap(): Promise<void> {
@@ -21,12 +14,7 @@ async function bootstrap(): Promise<void> {
 
 	const nestExpress = express();
 	const nestExpressAdapter = new ExpressAdapter(nestExpress);
-	const nestApp = await NestFactory.create(LegacyFileArchiveApiModule, nestExpressAdapter, { bufferLogs: true });
-
-	// WinstonLogger
-	nestApp.useLogger(await nestApp.resolve(LegacyLogger));
-	// Nest only flushes buffered startup logs in app.listen(), which is not used here.
-	nestApp.flushLogs();
+	const nestApp = await createNestApp(LegacyFileArchiveApiModule, nestExpressAdapter);
 
 	const config = new DocumentBuilder()
 		.addServer('/api/v1/') // add default path as server to have correct urls ald let 'try out' work
