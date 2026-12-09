@@ -105,3 +105,13 @@ Existing loggables are listed in `eslint.legacy-loggables.js`. When you work on 
 ## Legacy logger
 
 The old logger for strings is still available as `LegacyLogger`. Nest uses it for its own logs, e.g. at startup. It writes the same format. Use `Logger` in new code.
+
+## Starting an app
+
+Create every app in `apps/server/src/apps` with `createNestApp` from `./helpers`, not with `NestFactory.create`. A lint rule forbids the direct call.
+
+```TypeScript
+const nestApp = await createNestApp(BoardImportWorkerAppModule, nestExpressAdapter);
+```
+
+The helper makes Nest write its own lines through the `LegacyLogger`, including the lines from the start of the app. Without it they are plain text, which Loki cannot parse. The module has to contain the `LoggerModule`, directly or through one of its imports.

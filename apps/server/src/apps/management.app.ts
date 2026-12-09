@@ -1,14 +1,13 @@
 /* istanbul ignore file */
 
-import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter, type NestExpressApplication } from '@nestjs/platform-express';
 import express from 'express';
 
-import { createRequestLoggerMiddleware, LegacyLogger, LOGGER_CONFIG_TOKEN, type LoggerConfig } from '@infra/logger';
+import { createRequestLoggerMiddleware, LOGGER_CONFIG_TOKEN, type LoggerConfig } from '@infra/logger';
 import { MikroORM } from '@mikro-orm/core';
 import { ManagementServerModule } from '@modules/management/management-server.app.module';
 import { install as sourceMapInstall } from 'source-map-support';
-import { enableOpenApiDocs } from './helpers';
+import { createNestApp, enableOpenApiDocs } from './helpers';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import legacyAppPromise = require('../../../../src/app');
 
@@ -25,20 +24,13 @@ async function bootstrap(): Promise<void> {
 	const nestExpress = express();
 
 	const nestExpressAdapter = new ExpressAdapter(nestExpress);
-	const nestApp: NestExpressApplication = await NestFactory.create(ManagementServerModule, nestExpressAdapter, {
-		bufferLogs: true,
-	});
+	const nestApp = await createNestApp<NestExpressApplication>(ManagementServerModule, nestExpressAdapter);
 	const orm = nestApp.get(MikroORM);
 
 	nestApp.useBodyParser('text');
 
 	const loggerConfig = await nestApp.resolve<LoggerConfig>(LOGGER_CONFIG_TOKEN);
 	nestApp.use(createRequestLoggerMiddleware(loggerConfig));
-
-	// WinstonLogger
-	nestApp.useLogger(await nestApp.resolve(LegacyLogger));
-	// Nest only flushes buffered startup logs in app.listen(), which is not used here.
-	nestApp.flushLogs();
 
 	// load the legacy feathers/express server
 	const createLegacyApp = legacyAppPromise as LegacyAppFactory;
