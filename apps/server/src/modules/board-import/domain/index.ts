@@ -20,6 +20,7 @@ export { BoardImportJobService, BoardImportSourceRegistryService, BoardImportSou
 export {
 	BoardImportCheckpoint,
 	BoardImportInput,
+	BoardImportJobCount,
 	BoardImportJobLogReason,
 	BoardImportJobStatus,
 	BoardImportNote,
