@@ -1,5 +1,5 @@
 import { createMock, type DeepMocked } from '@golevelup/ts-jest';
-import { InternalServerErrorException } from '@nestjs/common';
+import { InternalServerErrorException, UnprocessableEntityException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { type AxiosResponse } from 'axios';
 import { EtherpadClientAdapter } from './etherpad-client.adapter';
@@ -798,6 +798,166 @@ describe(EtherpadClientAdapter.name, () => {
 				const parentId = setup();
 
 				await expect(service.getOrCreateGroupId(parentId)).rejects.toThrow(EtherpadErrorLoggableException);
+			});
+		});
+	});
+
+	describe('createEtherpad', () => {
+		describe('when pad does not exist', () => {
+			const setup = () => {
+				const groupId = 'groupId';
+				const parentId = 'parentId';
+				const padId = 'padId';
+				const response = createMock<AxiosResponse<DeleteGroupUsingPOST200Response>>({
+					data: { code: EtherpadResponseCode.OK, data: { padID: padId } },
+				});
+				groupApi.createGroupPadUsingPOST.mockResolvedValueOnce(response);
+
+				return { groupId, parentId, padId };
+			};
+
+			it('should create the pad and return its id', async () => {
+				const { groupId, parentId, padId } = setup();
+
+				const result = await service.createEtherpad(groupId, parentId);
+
+				expect(result).toBe(padId);
+				expect(groupApi.createGroupPadUsingPOST).toHaveBeenCalledWith(groupId, parentId);
+			});
+		});
+
+		describe('when pad exists', () => {
+			const setup = () => {
+				const groupId = 'groupId';
+				const parentId = 'parentId';
+				const response = createMock<AxiosResponse<DeleteGroupUsingPOST200Response>>({
+					data: { code: EtherpadResponseCode.BAD_REQUEST, message: 'padName does already exist', data: {} },
+				});
+				groupApi.createGroupPadUsingPOST.mockResolvedValueOnce(response);
+
+				return { groupId, parentId };
+			};
+
+			it('should return undefined', async () => {
+				const { groupId, parentId } = setup();
+
+				const result = await service.createEtherpad(groupId, parentId);
+
+				expect(result).toBeUndefined();
+			});
+		});
+
+		describe('when Etherpad refuses to create the pad for another reason', () => {
+			const setup = () => {
+				const groupId = 'groupId';
+				const parentId = 'parentId';
+				const response = createMock<AxiosResponse<DeleteGroupUsingPOST200Response>>({
+					data: { code: EtherpadResponseCode.BAD_REQUEST, message: 'groupID does not exist', data: {} },
+				});
+				groupApi.createGroupPadUsingPOST.mockResolvedValueOnce(response);
+
+				return { groupId, parentId };
+			};
+
+			it('should throw EtherpadErrorLoggableException', async () => {
+				const { groupId, parentId } = setup();
+
+				await expect(service.createEtherpad(groupId, parentId)).rejects.toThrow(EtherpadErrorLoggableException);
+			});
+		});
+
+		describe('when createGroupPadUsingPOST returns an error', () => {
+			const setup = () => {
+				const groupId = 'groupId';
+				const parentId = 'parentId';
+				groupApi.createGroupPadUsingPOST.mockRejectedValueOnce(new Error('error'));
+
+				return { groupId, parentId };
+			};
+
+			it('should throw EtherpadErrorLoggableException', async () => {
+				const { groupId, parentId } = setup();
+
+				await expect(service.createEtherpad(groupId, parentId)).rejects.toThrow(EtherpadErrorLoggableException);
+			});
+		});
+	});
+
+	describe('setHtml', () => {
+		describe('when Etherpad accepts the HTML', () => {
+			const setup = () => {
+				const padId = 'padId';
+				const html = '<strong>content</strong> of the editor';
+				const response = createMock<AxiosResponse<DeleteGroupUsingPOST200Response>>({
+					data: { code: EtherpadResponseCode.OK, data: {} },
+				});
+				padApi.setHTMLUsingPOST.mockResolvedValueOnce(response);
+
+				return { padId, html };
+			};
+
+			it('should send the HTML in the body and not as a query parameter', async () => {
+				const { padId, html } = setup();
+
+				await service.setHtml(padId, html);
+
+				expect(padApi.setHTMLUsingPOST).toHaveBeenCalledWith(padId, undefined, undefined, {
+					data: new URLSearchParams({ html }),
+				});
+			});
+		});
+
+		describe('when Etherpad refuses the HTML', () => {
+			const setup = () => {
+				const padId = 'padId';
+				const html = '<strong>content</strong> of the editor';
+				const response = createMock<AxiosResponse<DeleteGroupUsingPOST200Response>>({
+					data: { code: EtherpadResponseCode.BAD_REQUEST, data: {} },
+				});
+				padApi.setHTMLUsingPOST.mockResolvedValueOnce(response);
+
+				return { padId, html };
+			};
+
+			it('should throw UnprocessableEntityException', async () => {
+				const { padId, html } = setup();
+
+				await expect(service.setHtml(padId, html)).rejects.toThrow(UnprocessableEntityException);
+			});
+		});
+
+		describe('when Etherpad fails with an internal error', () => {
+			const setup = () => {
+				const padId = 'padId';
+				const html = '<strong>content</strong> of the editor';
+				const response = createMock<AxiosResponse<DeleteGroupUsingPOST200Response>>({
+					data: { code: EtherpadResponseCode.INTERNAL_ERROR, data: {} },
+				});
+				padApi.setHTMLUsingPOST.mockResolvedValueOnce(response);
+
+				return { padId, html };
+			};
+
+			it('should throw EtherpadErrorLoggableException', async () => {
+				const { padId, html } = setup();
+
+				await expect(service.setHtml(padId, html)).rejects.toThrow(EtherpadErrorLoggableException);
+			});
+		});
+
+		describe('when setHTMLUsingPOST returns an error', () => {
+			const setup = () => {
+				const padId = 'padId';
+				const html = '<strong>content</strong> of the editor';
+				padApi.setHTMLUsingPOST.mockRejectedValueOnce(new Error('error'));
+
+				return { padId, html };
+			};
+
+			it('should throw EtherpadErrorLoggableException', async () => {
+				const { padId, html } = setup();
+
+				await expect(service.setHtml(padId, html)).rejects.toThrow(EtherpadErrorLoggableException);
 			});
 		});
 	});
