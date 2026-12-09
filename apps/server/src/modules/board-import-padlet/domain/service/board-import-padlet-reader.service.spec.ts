@@ -218,6 +218,36 @@ describe(BoardImportPadletReaderService.name, () => {
 			});
 		});
 
+		describe('when the Padlet is a map', () => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				mockBodies(
+					readPadletFixture('page-map.html'),
+					readPadletFixture('starting-state-map.json'),
+					readPadletFixture('posts-map.json')
+				);
+				const requestCount = 3;
+				const sectionCount = 1;
+				const coordinates = [
+					{ latitude: 48.0676439, longitude: 11.5469239 },
+					{ latitude: 39.4739832, longitude: -0.3722242 },
+					{ latitude: 48.3705449, longitude: 10.89779 },
+				];
+
+				return { job, signal, requestCount, sectionCount, coordinates };
+			};
+
+			it('should return the cards with the coordinates of their posts and not read the sections', async () => {
+				const { job, signal, requestCount, sectionCount, coordinates } = setup();
+
+				const result = await service.readBoard(job, signal);
+
+				expect(result.sections).toHaveLength(sectionCount);
+				expect(result.sections[0].cards.map((card) => card.coordinates)).toEqual(coordinates);
+				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
+			});
+		});
+
 		describe('when the source redirects the page to another host', () => {
 			const setup = () => {
 				const { job, signal } = setupJob();
