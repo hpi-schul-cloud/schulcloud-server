@@ -18,7 +18,7 @@ Each rule has the annotation `runbook_url` with the link to its runbook.
 
 ## Notifications
 
-On the Dev Grafana, the rules send to the contact point `board-import-email`. The contact point is set in each rule (`notification_settings`), and the rules have no label `rc-target`. Thus the notification policies of the team chat do not apply.
+On the Dev Grafana, the rules send to the contact point `Board Import Slack`, which posts to a Slack channel. The contact point is set in each rule (`notification_settings`), and the rules have no label `rc-target`. Thus the notification policies of the team chat do not apply.
 
 ## Change a rule
 

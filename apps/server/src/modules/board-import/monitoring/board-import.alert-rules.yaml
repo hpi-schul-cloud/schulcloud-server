@@ -61,7 +61,7 @@ groups:
       component: board-import
     isPaused: false
     notification_settings:
-      receiver: board-import-email
+      receiver: Board Import Slack
   - uid: bg6r7eu4cqvwgc
     title: 'Board import: queue is not processed'
     condition: C
@@ -118,7 +118,7 @@ groups:
       component: board-import
     isPaused: false
     notification_settings:
-      receiver: board-import-email
+      receiver: Board Import Slack
   - uid: eg6r7eu9f1h4wc
     title: 'Board import: failure rate of a source'
     condition: C
@@ -175,4 +175,4 @@ groups:
       component: board-import
     isPaused: false
     notification_settings:
-      receiver: board-import-email
+      receiver: Board Import Slack
