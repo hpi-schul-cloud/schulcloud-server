@@ -162,15 +162,22 @@ const toFileNameOfAddress = (url: URL): string | undefined => {
 	return name;
 };
 
-// The caption is the name that Edumaps shows for the file. The media library adds the type of the file in brackets.
+// The caption is the text that Edumaps shows for the file. The media library adds the type of the file in brackets.
+const toCaptionWithoutType = (caption: string, extension: string): string => {
+	const typeInBrackets = `(${extension.slice(1)})`;
+	const text = caption.replace(SPACES_IN_TEXT, ' ').trim();
+	const captionWithoutType = text.toLowerCase().endsWith(typeInBrackets)
+		? text.slice(0, -typeInBrackets.length).trimEnd()
+		: text;
+
+	return captionWithoutType;
+};
+
 // The name gets the extension of the file, and it has no separator of a path.
 const toFileName = (caption: string, nameOfAddress: string, extension: string): string => {
-	const typeInBrackets = `(${extension.slice(1)})`;
-	let name = caption.replace(SPACES_IN_TEXT, ' ').replace(PATH_SEPARATORS, '-');
-	for (const end of [typeInBrackets, extension]) {
-		if (name.toLowerCase().endsWith(end)) {
-			name = name.slice(0, -end.length).trimEnd();
-		}
+	let name = toCaptionWithoutType(caption, extension).replace(PATH_SEPARATORS, '-');
+	if (name.toLowerCase().endsWith(extension)) {
+		name = name.slice(0, -extension.length).trimEnd();
 	}
 	// The cut counts code points, so it does not split an emoji.
 	const shortName = Array.from(name).slice(0, FILE_NAME_MAX_LENGTH).join('').trimEnd();
@@ -261,10 +268,12 @@ class BoxContent {
 		if (nameOfAddress !== undefined) {
 			const caption = firstCaptionLine === '' ? this.takeCaptionLine() : firstCaptionLine;
 			const extension = nameOfAddress.slice(nameOfAddress.lastIndexOf('.')).toLowerCase();
+			const captionWithoutType = toCaptionWithoutType(caption, extension);
 			this.addElement({
 				type: IntermediateElementType.FILE,
 				name: toFileName(caption, nameOfAddress, extension),
 				url: url.href,
+				...(captionWithoutType !== '' && { caption: captionWithoutType }),
 			});
 		} else if (url.hostname === TEAM_TEXT_HOST) {
 			this.addElement({ type: IntermediateElementType.COLLABORATIVE_TEXT, url: url.href });

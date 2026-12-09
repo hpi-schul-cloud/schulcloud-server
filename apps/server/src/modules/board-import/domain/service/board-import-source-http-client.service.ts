@@ -57,8 +57,12 @@ interface Hop {
 }
 
 const MILLISECONDS_PER_SECOND = 1000;
+// A timer with a longer delay fires at once.
+const MAX_TIMER_DELAY_IN_MILLISECONDS = 2 ** 31 - 1;
 const CONTENT_TYPE_HEADER = 'content-type';
 const CONTENT_LENGTH_HEADER = 'content-length';
+const RETRY_AFTER_HEADER = 'retry-after';
+const HTTP_DATE_SUFFIX = ' GMT';
 const HTML_CONTENT_TYPE = 'text/html';
 const REDIRECT_STATUSES = new Set<number>([
 	HttpStatus.MOVED_PERMANENTLY,
@@ -82,6 +86,9 @@ const ADDRESS_NOT_ALLOWED_MESSAGE_PART = 'is not allowed';
 @Injectable()
 export class BoardImportSourceHttpClientService {
 	private readonly httpsAgent = new RequestFilteringHttpsAgent();
+
+	// The earliest time of the next request of this worker to each host, in milliseconds. See ADR 0024.
+	private readonly nextRequestTimes = new Map<string, number>();
 
 	constructor(
 		private readonly httpService: HttpService,
@@ -212,11 +219,7 @@ export class BoardImportSourceHttpClientService {
 				throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_LINK_REJECTED);
 			}
 
-			const response = await send(hop);
-			if (this.isTemporaryError(response.status)) {
-				this.discard(response);
-				throw this.temporaryError();
-			}
+			const response = await this.sendWithRetries(hop, signal, send);
 			const location = this.getRedirectLocation(response);
 			if (location === undefined) {
 				return { response, url: hop.url };
@@ -228,6 +231,90 @@ export class BoardImportSourceHttpClientService {
 			}
 			hop = this.getRedirectHop(hop, response.status, location);
 		}
+	}
+
+	// Resolves with the first answer that has no status for a temporary error. Each request waits for the next free
+	// time of its host. Rejects with an error that permits a new attempt of the job when the retries are used up, or
+	// when the source names a wait time above the maximum retry delay.
+	private async sendWithRetries<T extends string | Readable>(
+		hop: Hop,
+		signal: AbortSignal,
+		send: (hop: Hop) => Promise<AxiosResponse<T>>
+	): Promise<AxiosResponse<T>> {
+		const { host } = hop.url;
+		const maxRetryDelayInMs = this.config.maxRetryDelayInSeconds * MILLISECONDS_PER_SECOND;
+
+		for (let retries = 0; ; retries += 1) {
+			await this.waitForHost(host, signal);
+
+			const response = await send(hop);
+			if (!this.isTemporaryError(response.status)) {
+				return response;
+			}
+
+			this.discard(response);
+			const exponentialDelayInMs = Math.min(this.config.retryDelayInMilliseconds * 2 ** retries, maxRetryDelayInMs);
+			const delayInMs = this.getRetryAfterInMs(response) ?? exponentialDelayInMs;
+			this.delayHost(host, Math.min(delayInMs, MAX_TIMER_DELAY_IN_MILLISECONDS));
+			if (retries >= this.config.maxRetries || delayInMs > maxRetryDelayInMs) {
+				throw this.temporaryError();
+			}
+		}
+	}
+
+	// Takes the next free time of the host and waits for it. The time after it is free for the next caller.
+	private async waitForHost(host: string, signal: AbortSignal): Promise<void> {
+		const now = Date.now();
+		const requestTime = Math.max(now, this.nextRequestTimes.get(host) ?? 0);
+		this.nextRequestTimes.set(host, requestTime + this.config.getMinIntervalInMilliseconds(host));
+
+		if (requestTime > now) {
+			await this.wait(requestTime - now, signal);
+		}
+	}
+
+	// The wait time after a temporary error applies to the requests of this worker to the host that do not wait for a
+	// time yet, also when the attempt fails.
+	private delayHost(host: string, delayInMs: number): void {
+		const requestTime = Math.max(Date.now() + delayInMs, this.nextRequestTimes.get(host) ?? 0);
+
+		this.nextRequestTimes.set(host, requestTime);
+	}
+
+	// The header has a number of seconds or a date.
+	private getRetryAfterInMs(response: AxiosResponse<unknown>): number | undefined {
+		const header: unknown = response.headers[RETRY_AFTER_HEADER];
+		if (typeof header !== 'string') {
+			return undefined;
+		}
+		if (/^\d+$/.test(header)) {
+			const secondsInMs = Number(header) * MILLISECONDS_PER_SECOND;
+
+			return secondsInMs;
+		}
+
+		// Date.parse also reads values like "1.5" as a date in the past, which would remove the delay.
+		const date = header.endsWith(HTTP_DATE_SUFFIX) ? Date.parse(header) : Number.NaN;
+		const retryAfterInMs = Number.isNaN(date) ? undefined : Math.max(date - Date.now(), 0);
+
+		return retryAfterInMs;
+	}
+
+	// Uses the global timer and not the promise timer of Node.js, because the fake timers of the tests replace only
+	// the global timer.
+	private async wait(delayInMs: number, signal: AbortSignal): Promise<void> {
+		// An aborted signal does not fire the abort event again.
+		signal.throwIfAborted();
+		await new Promise<void>((resolve) => {
+			const stop = (): void => {
+				clearTimeout(timer);
+				signal.removeEventListener('abort', stop);
+				resolve();
+			};
+			const timer = setTimeout(stop, delayInMs);
+			signal.addEventListener('abort', stop);
+		});
+		signal.throwIfAborted();
 	}
 
 	// An answer that is a stream keeps its connection open until it is closed.

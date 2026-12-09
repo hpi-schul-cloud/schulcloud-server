@@ -77,6 +77,18 @@ describe(BoardImportEdumapsSourceService.name, () => {
 				return { content };
 			};
 
+			it('should not throw for the sticker wall of the test boards', () => {
+				const content = readEdumapsFixture('export-sticker-wall.json');
+
+				expect(() => service.importFile.check(content)).not.toThrow();
+			});
+
+			it.each(['1', '2', '3', '4', '17'])('should not throw for the map format %j', (mapformat) => {
+				const content = JSON.stringify({ formatversion: 3, mapdata: { title: 'Map', mapformat } });
+
+				expect(() => service.importFile.check(content)).not.toThrow();
+			});
+
 			it('should not throw', () => {
 				const { content } = setup();
 
@@ -111,10 +123,6 @@ describe(BoardImportEdumapsSourceService.name, () => {
 				{
 					content: JSON.stringify({ formatversion: 2, mapdata: { title: '', subtitle: secret } }),
 					type: 'BOARD_IMPORT_EDUMAPS_MAP_TITLE_MISSING',
-				},
-				{
-					content: JSON.stringify({ formatversion: 2, mapdata: { title: secret, mapformat: '1' } }),
-					type: 'BOARD_IMPORT_EDUMAPS_MAP_TYPE_NOT_SUPPORTED',
 				},
 			])('should throw a file rejected exception with the type $type for "$content"', ({ content, type }) => {
 				const error = checkError(content);
