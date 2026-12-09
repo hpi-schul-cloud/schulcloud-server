@@ -20,7 +20,7 @@ import {
 	PlannedElementType,
 } from '../type';
 import { toCardColor } from './board-import-card-color';
-import { parseCssColor, type RgbColor } from './board-import-color';
+import { toVisibleColor } from './board-import-color';
 import { toSafeLinkUrl } from './board-import-link-url';
 import { convertBoardImportText } from './board-import-text-converter';
 
@@ -36,6 +36,8 @@ const MAX_LATITUDE = 90;
 const MAX_LONGITUDE = 180;
 // About one metre.
 const COORDINATE_DECIMALS = 5;
+
+const H5P_EXTENSION = /\.h5p$/i;
 
 interface NotePlace {
 	sectionTitle: string;
@@ -57,8 +59,11 @@ export class BoardImportPlannerService {
 		if (this.hasCardWithPosition(board)) {
 			notes.push({ type: BoardImportNoteType.FREE_ARRANGEMENT_LEFT_OUT });
 		}
-		if (board.connections !== undefined && board.connections.length > 0) {
+		if (this.hasItems(board.connections) || this.hasItems(board.annotations)) {
 			notes.push({ type: BoardImportNoteType.CONNECTIONS_LEFT_OUT });
+		}
+		if (board.layoutNotKnown === true) {
+			notes.push({ type: BoardImportNoteType.SOURCE_LAYOUT_NOT_KNOWN });
 		}
 		const layout = this.planLayout(board);
 		const columns = board.sections.map((section) => this.planColumn(section, notes));
@@ -145,19 +150,11 @@ export class BoardImportPlannerService {
 	// The colour of a card does not show the colour of the section through it: a source draws the card on the
 	// background of the board.
 	private planCardColor(cardColor: string | undefined, sectionColor: string | undefined): PlannedCardColor | undefined {
-		const ownColor = this.toVisibleColor(cardColor);
-		const visibleColor = ownColor ?? this.toVisibleColor(sectionColor);
+		const ownColor = toVisibleColor(cardColor);
+		const visibleColor = ownColor ?? toVisibleColor(sectionColor);
 		const plannedColor = visibleColor === undefined ? undefined : toCardColor(visibleColor);
 
 		return plannedColor;
-	}
-
-	// Gives undefined for a missing colour, an unreadable colour and a colour that is fully transparent.
-	private toVisibleColor(sourceColor: string | undefined): RgbColor | undefined {
-		const color = sourceColor === undefined ? undefined : parseCssColor(sourceColor);
-		const visibleColor = color === undefined || color.alpha === 0 ? undefined : color;
-
-		return visibleColor;
 	}
 
 	private planElement(element: IntermediateElement, place: NotePlace, notes: BoardImportNote[]): PlannedElement[] {
@@ -177,6 +174,7 @@ export class BoardImportPlannerService {
 			const name = this.toSingleLine(element.name);
 			const caption = this.toOptionalSingleLine(element.caption);
 			const alternativeText = this.toOptionalSingleLine(element.alternativeText);
+			const isH5p = this.isH5pFile(name, url);
 			const file: PlannedElement = {
 				type: PlannedElementType.FILE,
 				url,
@@ -185,6 +183,7 @@ export class BoardImportPlannerService {
 				...(sizeInBytes !== undefined && { sizeInBytes }),
 				...(caption !== undefined && { caption }),
 				...(alternativeText !== undefined && { alternativeText }),
+				...(isH5p && { isH5p }),
 			};
 
 			return [file];
@@ -205,11 +204,21 @@ export class BoardImportPlannerService {
 		// The switches of the instance for the link element and for the collaborative text editor are not checked. The
 		// client shows no element of a type that is off.
 		if (element.type === IntermediateElementType.COLLABORATIVE_TEXT) {
-			// The editor of the board starts empty, because the board API cannot set its text. A link to the text in
-			// the source comes after it, so the user can copy the text.
+			// The exporter loads the text. It also writes the link and the note when the editor does not get the text.
+			const url = element.url === undefined ? undefined : toSafeLinkUrl(element.url);
+			if (url !== undefined && element.textUrl !== undefined) {
+				const editor: PlannedElement = {
+					type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR,
+					source: { url, textUrl: element.textUrl },
+				};
+
+				return [editor];
+			}
+
+			// The editor stays empty. A link to the text in the source comes before it, so the user can copy the text.
 			notes.push({ type: BoardImportNoteType.ELEMENT_SIMPLIFIED, ...place, elementType: element.type });
 
-			return [{ type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR }, ...this.planLink(element.url)];
+			return [...this.planLink(element.url), { type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR }];
 		}
 
 		const link = element.type === IntermediateElementType.LINK ? this.planLink(element.url) : [];
@@ -287,6 +296,14 @@ export class BoardImportPlannerService {
 		return rounded;
 	}
 
+	// The name can be a caption of the source without the extension of the file.
+	private isH5pFile(name: string, url: string): boolean {
+		const path = URL.canParse(url) ? new URL(url).pathname : '';
+		const isH5pFile = H5P_EXTENSION.test(name) || H5P_EXTENSION.test(path);
+
+		return isH5pFile;
+	}
+
 	private planText(sourceHtml: string, notes: BoardImportNote[]): PlannedElement[] {
 		const { html, hasLostFormatting } = convertBoardImportText(sourceHtml);
 		if (hasLostFormatting && !notes.some((note) => note.type === BoardImportNoteType.TEXT_FORMATTING_LOST)) {
@@ -306,6 +323,12 @@ export class BoardImportPlannerService {
 			this.hasText(sectionOrCard.visibleUntil);
 
 		return hasAccessRestriction;
+	}
+
+	private hasItems(list: unknown[] | undefined): boolean {
+		const hasItems = list !== undefined && list.length > 0;
+
+		return hasItems;
 	}
 
 	private hasText(text: string | undefined): boolean {

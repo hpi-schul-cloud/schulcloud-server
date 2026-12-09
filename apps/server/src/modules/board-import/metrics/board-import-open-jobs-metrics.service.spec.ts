@@ -113,10 +113,10 @@ describe(BoardImportOpenJobsMetricsService.name, () => {
 				mockCounts({ open: [{ sourceType, status: waiting, count }] });
 
 				const expectedValues = [
-					{ labels: { source: sourceType, status: waiting }, value: count },
-					{ labels: { source: sourceType, status: running }, value: 0 },
-					{ labels: { source: otherSourceType, status: waiting }, value: 0 },
-					{ labels: { source: otherSourceType, status: running }, value: 0 },
+					{ labels: { import_source: sourceType, status: waiting }, value: count },
+					{ labels: { import_source: sourceType, status: running }, value: 0 },
+					{ labels: { import_source: otherSourceType, status: waiting }, value: 0 },
+					{ labels: { import_source: otherSourceType, status: running }, value: 0 },
 				];
 
 				return { expectedValues, statuses: [waiting, running] };
@@ -192,8 +192,8 @@ describe(BoardImportOpenJobsMetricsService.name, () => {
 				mockCounts({ overdue: [{ sourceType, status, count }] });
 
 				const expectedValues = [
-					{ labels: { source: sourceType }, value: count },
-					{ labels: { source: otherSourceType }, value: 0 },
+					{ labels: { import_source: sourceType }, value: count },
+					{ labels: { import_source: otherSourceType }, value: 0 },
 				];
 
 				return { expectedValues, status, startedBefore };

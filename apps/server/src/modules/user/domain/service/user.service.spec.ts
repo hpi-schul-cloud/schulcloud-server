@@ -1058,4 +1058,20 @@ describe('UserService', () => {
 			});
 		});
 	});
+
+	describe('updateUserDiscoverable', () => {
+		const setup = () => {
+			const userId = new ObjectId().toHexString();
+
+			return { userId };
+		};
+
+		it('should update discoverable in the repo', async () => {
+			const { userId } = setup();
+
+			await service.updateUserDiscoverable(userId, true);
+
+			expect(userRepo.updateDiscoverable).toHaveBeenCalledWith(userId, true);
+		});
+	});
 });

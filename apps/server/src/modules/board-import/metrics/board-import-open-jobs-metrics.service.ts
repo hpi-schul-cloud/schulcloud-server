@@ -18,9 +18,9 @@ export const BOARD_IMPORT_COUNT_TIMEOUT_IN_MS = 3000;
 // waits, and a job whose worker stopped keeps the status running.
 @Injectable()
 export class BoardImportOpenJobsMetricsService {
-	private readonly openJobsGauge: Gauge<'source' | 'status'>;
+	private readonly openJobsGauge: Gauge<'import_source' | 'status'>;
 
-	private readonly overdueJobsGauge: Gauge<'source'>;
+	private readonly overdueJobsGauge: Gauge<'import_source'>;
 
 	constructor(
 		@Inject(BOARD_IMPORT_JOB_REPO) private readonly boardImportJobRepo: BoardImportJobRepo,
@@ -32,14 +32,14 @@ export class BoardImportOpenJobsMetricsService {
 		this.openJobsGauge = new Gauge({
 			name: 'sc_board_import_open_jobs',
 			help: 'Number of import jobs without an end status',
-			labelNames: ['source', 'status'],
+			labelNames: ['import_source', 'status'],
 			collect: (): Promise<void> => this.collectOpenJobs(),
 		});
 
 		this.overdueJobsGauge = new Gauge({
 			name: 'sc_board_import_overdue_jobs',
 			help: 'Number of running import jobs that started before the maximum duration of a job',
-			labelNames: ['source'],
+			labelNames: ['import_source'],
 			collect: (): Promise<void> => this.collectOverdueJobs(),
 		});
 	}
@@ -49,7 +49,7 @@ export class BoardImportOpenJobsMetricsService {
 		const counts = await this.countJobs(OPEN_STATUSES);
 
 		for (const { sourceType, status, count } of counts) {
-			this.openJobsGauge.set({ source: sourceType, status }, count);
+			this.openJobsGauge.set({ import_source: sourceType, status }, count);
 		}
 	}
 
@@ -60,7 +60,7 @@ export class BoardImportOpenJobsMetricsService {
 		const counts = await this.countJobs([BoardImportJobStatus.RUNNING], startedBefore);
 
 		for (const { sourceType, count } of counts) {
-			this.overdueJobsGauge.set({ source: sourceType }, count);
+			this.overdueJobsGauge.set({ import_source: sourceType }, count);
 		}
 	}
 

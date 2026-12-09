@@ -5,7 +5,7 @@ describe('edumaps-export', () => {
 	const fixtureTitle = 'Testboard';
 
 	describe('parseEdumapsExport', () => {
-		describe('when the content is an export of the format version 2', () => {
+		describe('when the content is an export of the format version 3', () => {
 			it('should return the title, the data of the map and the columns', () => {
 				const content = readEdumapsFixture('export-pinboard.json');
 
@@ -15,8 +15,49 @@ describe('edumaps-export', () => {
 					title: fixtureTitle,
 					mapdata: expect.objectContaining({ title: fixtureTitle, mapformat: '0' }),
 					paths: expect.arrayContaining([expect.objectContaining({ title: 'Unsupported stuff' })]),
+					arrows: [],
+					labels: [],
 				});
 				expect(result).toHaveProperty('paths.length', 4);
+			});
+		});
+
+		describe('when the export has arrows and labels', () => {
+			it('should return the arrows and labels that are objects', () => {
+				const arrow = { position: '0 0 50 50' };
+				const label = { position: '0 0 50 50', content: 'Label' };
+				const content = JSON.stringify({
+					formatversion: 3,
+					mapdata: { title: fixtureTitle },
+					arrows: [arrow, 'not an arrow'],
+					labels: [null, label],
+				});
+
+				const result = parseEdumapsExport(content);
+
+				expect(result).toMatchObject({ arrows: [arrow], labels: [label] });
+			});
+		});
+
+		describe('when the export is the sticker wall of the test boards', () => {
+			it('should return its arrow', () => {
+				const content = readEdumapsFixture('export-sticker-wall.json');
+
+				const result = parseEdumapsExport(content);
+
+				expect(result).toHaveProperty('arrows.length', 1);
+				expect(result).toHaveProperty('labels', []);
+			});
+		});
+
+		describe('when the content is an export of a supported format version', () => {
+			it.each([2, 3])('should return the title of the map for the format version %d', (formatversion) => {
+				const title = 'Map';
+				const content = JSON.stringify({ formatversion, mapdata: { title } });
+
+				const result = parseEdumapsExport(content);
+
+				expect(result).toEqual({ title, mapdata: { title }, paths: [], arrows: [], labels: [] });
 			});
 		});
 
@@ -38,7 +79,13 @@ describe('edumaps-export', () => {
 
 				const result = parseEdumapsExport(content);
 
-				expect(result).toEqual({ title, mapdata: { title, unknownMapField: null }, paths: [] });
+				expect(result).toEqual({
+					title,
+					mapdata: { title, unknownMapField: null },
+					paths: [],
+					arrows: [],
+					labels: [],
+				});
 			});
 		});
 
@@ -64,10 +111,10 @@ describe('edumaps-export', () => {
 			);
 		});
 
-		describe('when the format version is not 2', () => {
+		describe('when the format version is not supported', () => {
 			it.each([
 				{ formatversion: 1, mapdata: { title: 'x' } },
-				{ formatversion: 3, mapdata: { title: 'x' } },
+				{ formatversion: 4, mapdata: { title: 'x' } },
 				{ formatversion: '2', mapdata: { title: 'x' } },
 				{ formatversion: null, mapdata: { title: 'x' } },
 				{ mapdata: { title: 'x' } },
@@ -103,7 +150,7 @@ describe('edumaps-export', () => {
 	describe('isEdumapsExportError', () => {
 		describe('when the result is an export', () => {
 			it('should return false', () => {
-				const result = isEdumapsExportError({ title: fixtureTitle, mapdata: {}, paths: [] });
+				const result = isEdumapsExportError({ title: fixtureTitle, mapdata: {}, paths: [], arrows: [], labels: [] });
 
 				expect(result).toBe(false);
 			});

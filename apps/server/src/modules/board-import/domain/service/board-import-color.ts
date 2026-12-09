@@ -40,6 +40,16 @@ export const parseCssColor = (value: string): RgbColor | undefined => {
 	}
 };
 
+// Gives undefined for a missing colour, an unreadable colour and a colour that is fully transparent.
+export const toVisibleColor = (value: string | undefined): RgbColor | undefined => {
+	const color = value === undefined ? undefined : parseCssColor(value);
+	const visibleColor = color === undefined || color.alpha === 0 ? undefined : color;
+
+	return visibleColor;
+};
+
+export const isVisibleCssColor = (value: string | undefined): boolean => toVisibleColor(value) !== undefined;
+
 // Gives the opaque colour that a person sees when the colour lies on the opaque background.
 export const blendOver = (color: RgbColor, background: RgbColor): RgbColor => {
 	const blendChannel = (channel: number, backgroundChannel: number): number =>

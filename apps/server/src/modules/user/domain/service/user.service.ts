@@ -276,4 +276,8 @@ export class UserService {
 	public async updateUserReleaseDatePreference(userId: EntityId, releaseDate: Date): Promise<void> {
 		await this.userRepo.updateUserPreferences(userId, { releaseDate: releaseDate.toISOString() });
 	}
+
+	public async updateUserDiscoverable(userId: EntityId, discoverable: boolean): Promise<void> {
+		await this.userRepo.updateDiscoverable(userId, discoverable);
+	}
 }

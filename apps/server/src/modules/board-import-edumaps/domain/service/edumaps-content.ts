@@ -25,9 +25,14 @@ const UPLOAD_HOST = 'www.edumaps.de';
 const UPLOAD_PATH = /^\/file\/([^/]+)/;
 // A file of the media library: https://playout.edumaps.de/<type>/<name>
 const MEDIA_LIBRARY_HOST = 'playout.edumaps.de';
-// The mapper makes file elements only for these hosts, so the worker must load files only from them.
+// The mapper makes file elements only for these hosts. The worker loads files only from them and from the host of
+// the team texts.
 export const EDUMAPS_FILE_HOSTS: readonly string[] = [UPLOAD_HOST, MEDIA_LIBRARY_HOST];
-const TEAM_TEXT_HOST = 'team.edumaps.de';
+// A team text is a pad of an Etherpad: https://team.edumaps.de/p/<pad>
+export const EDUMAPS_TEAM_TEXT_HOST = 'team.edumaps.de';
+const TEAM_TEXT_PATH = /^\/p\/[^/]+$/;
+// The export of an Etherpad gives the text of a pad as HTML, with its formats and without its authors.
+const TEAM_TEXT_EXPORT_PATH = '/export/html';
 const EXTENSION = /\.[a-z\d]+$/i;
 // A caption can be a long text. The name of the file keeps only its start.
 const FILE_NAME_MAX_LENGTH = 100;
@@ -123,8 +128,8 @@ export const isEdumapsUploadLink = (address: string): boolean => {
 	return isUploadLink;
 };
 
-// Edumaps gives a player page only for a video or audio file. The link of an image or a PDF gives the file.
-const EXTENSION_WITHOUT_PLAYER = /\.(png|jpe?g|gif|webp|svg|bmp|pdf)$/i;
+// Edumaps gives a player page only for a video or audio file. The link of an image, a PDF or an H5P file gives the file.
+const EXTENSION_WITHOUT_PLAYER = /\.(png|jpe?g|gif|webp|svg|bmp|pdf|h5p)$/i;
 
 // True when the address is the link of an uploaded file that can give a player page in place of the file.
 export const isEdumapsPlayerLink = (address: string): boolean => {
@@ -138,6 +143,18 @@ const toUrl = (address: string): URL | undefined => {
 	const url = ADDRESS.test(address) && URL.canParse(address) ? new URL(address) : undefined;
 
 	return url;
+};
+
+// Gives the address of the text of a team text, or undefined when the address is not a pad.
+// The worker loads only with HTTPS.
+const toTeamTextExportUrl = (url: URL): string | undefined => {
+	const path = url.pathname.replace(/\/$/, '');
+	if (url.protocol !== 'https:' || !TEAM_TEXT_PATH.test(path)) {
+		return undefined;
+	}
+	const exportUrl = `${url.origin}${path}${TEAM_TEXT_EXPORT_PATH}`;
+
+	return exportUrl;
 };
 
 // Gives the name of the file in the address, or undefined when the address is not a file of Edumaps.
@@ -162,15 +179,22 @@ const toFileNameOfAddress = (url: URL): string | undefined => {
 	return name;
 };
 
-// The caption is the name that Edumaps shows for the file. The media library adds the type of the file in brackets.
+// The caption is the text that Edumaps shows for the file. The media library adds the type of the file in brackets.
+const toCaptionWithoutType = (caption: string, extension: string): string => {
+	const typeInBrackets = `(${extension.slice(1)})`;
+	const text = caption.replace(SPACES_IN_TEXT, ' ').trim();
+	const captionWithoutType = text.toLowerCase().endsWith(typeInBrackets)
+		? text.slice(0, -typeInBrackets.length).trimEnd()
+		: text;
+
+	return captionWithoutType;
+};
+
 // The name gets the extension of the file, and it has no separator of a path.
 const toFileName = (caption: string, nameOfAddress: string, extension: string): string => {
-	const typeInBrackets = `(${extension.slice(1)})`;
-	let name = caption.replace(SPACES_IN_TEXT, ' ').replace(PATH_SEPARATORS, '-');
-	for (const end of [typeInBrackets, extension]) {
-		if (name.toLowerCase().endsWith(end)) {
-			name = name.slice(0, -end.length).trimEnd();
-		}
+	let name = toCaptionWithoutType(caption, extension).replace(PATH_SEPARATORS, '-');
+	if (name.toLowerCase().endsWith(extension)) {
+		name = name.slice(0, -extension.length).trimEnd();
 	}
 	// The cut counts code points, so it does not split an emoji.
 	const shortName = Array.from(name).slice(0, FILE_NAME_MAX_LENGTH).join('').trimEnd();
@@ -261,13 +285,20 @@ class BoxContent {
 		if (nameOfAddress !== undefined) {
 			const caption = firstCaptionLine === '' ? this.takeCaptionLine() : firstCaptionLine;
 			const extension = nameOfAddress.slice(nameOfAddress.lastIndexOf('.')).toLowerCase();
+			const captionWithoutType = toCaptionWithoutType(caption, extension);
 			this.addElement({
 				type: IntermediateElementType.FILE,
 				name: toFileName(caption, nameOfAddress, extension),
 				url: url.href,
+				...(captionWithoutType !== '' && { caption: captionWithoutType }),
 			});
-		} else if (url.hostname === TEAM_TEXT_HOST) {
-			this.addElement({ type: IntermediateElementType.COLLABORATIVE_TEXT, url: url.href });
+		} else if (url.hostname === EDUMAPS_TEAM_TEXT_HOST) {
+			const textUrl = toTeamTextExportUrl(url);
+			this.addElement({
+				type: IntermediateElementType.COLLABORATIVE_TEXT,
+				url: url.href,
+				...(textUrl !== undefined && { textUrl }),
+			});
 		} else {
 			this.addElement({ type: IntermediateElementType.LINK, url: url.href });
 		}

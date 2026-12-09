@@ -7,7 +7,7 @@ const { userModel, registrationPinModel } = require('./model');
 const registrationPinsHooks = require('./hooks/registrationPins');
 const publicTeachersHooks = require('./hooks/publicTeachers');
 const firstLoginHooks = require('./hooks/firstLogin');
-const { skipRegistrationSingleHooks, skipRegistrationBulkHooks } = require('./hooks/skipRegistration');
+const { skipRegistrationSingleHooks } = require('./hooks/skipRegistration');
 const {
 	AdminUsers,
 	UserLinkImportService,
@@ -129,8 +129,6 @@ module.exports = (app) => {
 
 	app.use('/users/:userId/skipregistration', new SkipRegistrationService());
 	app.service('/users/:userId/skipregistration').hooks(skipRegistrationSingleHooks);
-	app.use('/users/skipregistration', new SkipRegistrationService());
-	app.service('/users/skipregistration').hooks(skipRegistrationBulkHooks);
 
 	app.use('/registrationSchool', new RegistrationSchoolService());
 };
