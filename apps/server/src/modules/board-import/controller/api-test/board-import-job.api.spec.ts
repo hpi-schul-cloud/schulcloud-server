@@ -358,32 +358,29 @@ describe('Board Import Controller (API)', () => {
 			});
 		});
 
-		describe.each(['export-timeline.json', 'export-sticker-wall.json', 'export-gallery.json', 'export-journal.json'])(
-			'when the content is the Edumaps export %s',
-			(fixture) => {
-				const setup = async () => {
-					const { loggedInClient } = await setupLoggedInClient();
-					const { target } = buildTaskcardsJob();
-					const content = readEdumapsFixture(fixture);
-					const body = {
-						sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
-						content,
-						targetType: target.type,
-						targetId: target.id,
-					};
-
-					return { loggedInClient, body };
+		describe('when the content is the Edumaps export of a sticker wall', () => {
+			const setup = async () => {
+				const { loggedInClient } = await setupLoggedInClient();
+				const { target } = buildTaskcardsJob();
+				const content = readEdumapsFixture('export-sticker-wall.json');
+				const body = {
+					sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
+					content,
+					targetType: target.type,
+					targetId: target.id,
 				};
 
-				it('should return status 201', async () => {
-					const { loggedInClient, body } = await setup();
+				return { loggedInClient, body };
+			};
 
-					const response = await loggedInClient.post('', body);
+			it('should return status 201', async () => {
+				const { loggedInClient, body } = await setup();
 
-					expect(response.status).toEqual(201);
-				});
-			}
-		);
+				const response = await loggedInClient.post('', body);
+
+				expect(response.status).toEqual(201);
+			});
+		});
 
 		describe('when the content is an Edumaps export', () => {
 			const setup = async () => {

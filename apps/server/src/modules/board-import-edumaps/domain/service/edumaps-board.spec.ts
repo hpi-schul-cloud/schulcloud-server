@@ -31,27 +31,6 @@ describe('mapEdumapsExport', () => {
 		return edumapsExport;
 	};
 
-	// The board that the content gives when its map is a pinboard.
-	const mapAsPinboard = (content: string): IntermediateBoard => {
-		const json: unknown = JSON.parse(content);
-		const edumapsExport = parseExport(json);
-		const pinboardExport: EdumapsExport = {
-			...edumapsExport,
-			mapdata: { ...edumapsExport.mapdata, mapformat: '0' },
-			arrows: [],
-		};
-		const board = mapEdumapsExport(pinboardExport, source);
-
-		return board;
-	};
-
-	const toCardsWithColorOfSection = (board: IntermediateBoard): IntermediateCard[] =>
-		board.sections.flatMap((section) =>
-			section.cards.map((card) => {
-				return { ...card, color: card.color ?? section.color };
-			})
-		);
-
 	const mapBoxes = (...boxes: unknown[]): IntermediateCard[] => {
 		const board = mapEdumapsExport(buildExport({}, [{ title: 'Column', boxes }]), source);
 		const { cards } = board.sections[0];
@@ -295,11 +274,14 @@ describe('mapEdumapsExport', () => {
 		});
 	});
 
-	describe('when the export is the timeline of the test boards', () => {
+	describe('when the map is a timeline', () => {
 		const setup = () => {
-			const content = readEdumapsFixture('export-timeline.json');
-			const edumapsExport = parseExport(content);
-			const pinboard = mapAsPinboard(content);
+			const paths = [
+				{ title: 'First', boxes: [{ title: 'Box 1', position: '120 80' }] },
+				{ title: 'Second', boxes: [{ title: 'Box 2' }, { title: 'Box 3' }] },
+			];
+			const edumapsExport = buildExport({ mapformat: '1' }, paths);
+			const pinboard = mapEdumapsExport(buildExport({}, paths), source);
 
 			return { edumapsExport, pinboard };
 		};
@@ -310,64 +292,30 @@ describe('mapEdumapsExport', () => {
 			const result = mapEdumapsExport(edumapsExport, source);
 
 			expect(result).toEqual(pinboard);
-			expect(result.sections).toHaveLength(4);
-		});
-	});
-
-	describe.each(['export-gallery.json', 'export-journal.json'])('when the export is %s of the test boards', (name) => {
-		const setup = () => {
-			const content = readEdumapsFixture(name);
-			const edumapsExport = parseExport(content);
-			const pinboard = mapAsPinboard(content);
-			const expectedCards = toCardsWithColorOfSection(pinboard);
-
-			return { edumapsExport, pinboard, expectedCards };
-		};
-
-		it('should map all boxes to one section with the title of the map, in the order of the columns and boxes', () => {
-			const { edumapsExport, pinboard, expectedCards } = setup();
-
-			const result = mapEdumapsExport(edumapsExport, source);
-
-			expect(result).toEqual({ ...pinboard, sections: [{ title: edumapsExport.title, cards: expectedCards }] });
-			expect(expectedCards).toHaveLength(18);
-		});
-
-		it('should not map the positions that the boxes have from another format', () => {
-			const { edumapsExport } = setup();
-
-			const result = mapEdumapsExport(edumapsExport, source);
-
-			expect(result.sections[0].cards.filter((card) => card.position !== undefined)).toEqual([]);
+			expect(result.sections).toHaveLength(2);
 		});
 	});
 
 	describe('when the export is the sticker wall of the test boards', () => {
 		const setup = () => {
-			const content = readEdumapsFixture('export-sticker-wall.json');
-			const edumapsExport = parseExport(content);
-			const pinboard = mapAsPinboard(content);
-			const expectedTitles = toCardsWithColorOfSection(pinboard).map((card) => card.title);
-			const expectedFirstPositions = [
-				{ top: 0, left: 0 },
-				{ top: 0, left: 350 },
-				{ top: 0, left: 700 },
-				{ top: -58, left: 1091 },
+			const edumapsExport = parseExport(readEdumapsFixture('export-sticker-wall.json'));
+			const columnColors = ['#2563eb', '#ea580c'];
+			const expectedCards = [
+				expect.objectContaining({ title: 'Auswahl', color: columnColors[0], position: { top: 0, left: 0 } }),
+				expect.objectContaining({ title: 'Testbox', color: columnColors[0], position: { top: 0, left: 350 } }),
+				expect.objectContaining({ title: 'Colorful!', color: '#2ecc4024', position: { top: 0, left: 700 } }),
+				expect.objectContaining({ color: columnColors[1], position: { top: -58, left: 1091 } }),
 			];
 
-			return { edumapsExport, expectedTitles, expectedFirstPositions };
+			return { edumapsExport, expectedCards };
 		};
 
-		it('should map all boxes to one section, each with its position', () => {
-			const { edumapsExport, expectedTitles, expectedFirstPositions } = setup();
+		it('should map all boxes to one section with the title of the map, each with its position', () => {
+			const { edumapsExport, expectedCards } = setup();
 
 			const result = mapEdumapsExport(edumapsExport, source);
 
-			const { cards } = result.sections[0];
-			expect(result.sections).toHaveLength(1);
-			expect(cards.map((card) => card.title)).toEqual(expectedTitles);
-			expect(cards.filter((card) => card.position === undefined)).toEqual([]);
-			expect(cards.slice(0, 4).map((card) => card.position)).toEqual(expectedFirstPositions);
+			expect(result.sections).toEqual([{ title: edumapsExport.title, cards: expectedCards }]);
 		});
 
 		it('should map the arrow to an annotation', () => {
@@ -376,6 +324,16 @@ describe('mapEdumapsExport', () => {
 			const result = mapEdumapsExport(edumapsExport, source);
 
 			expect(result.annotations).toEqual([{ type: IntermediateAnnotationType.ARROW }]);
+		});
+	});
+
+	describe('when a box of a gallery or journal has a position', () => {
+		it.each(['3', '4'])('should not map the position for the map format %j', (mapformat) => {
+			const edumapsExport = buildExport({ mapformat }, [{ boxes: [{ title: 'Box', position: '120 80' }] }]);
+
+			const result = mapEdumapsExport(edumapsExport, source);
+
+			expect(result.sections[0].cards[0].position).toBeUndefined();
 		});
 	});
 

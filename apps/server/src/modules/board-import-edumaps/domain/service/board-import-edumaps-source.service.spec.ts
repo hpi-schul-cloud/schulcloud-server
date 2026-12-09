@@ -77,14 +77,14 @@ describe(BoardImportEdumapsSourceService.name, () => {
 				return { content };
 			};
 
-			it.each([
-				'export-timeline.json',
-				'export-sticker-wall.json',
-				'export-gallery.json',
-				'export-journal.json',
-				'{"formatversion":3,"mapdata":{"title":"Map","mapformat":"17"}}',
-			])('should not throw for a map of another format: %s', (nameOrContent) => {
-				const content = nameOrContent.startsWith('{') ? nameOrContent : readEdumapsFixture(nameOrContent);
+			it('should not throw for the sticker wall of the test boards', () => {
+				const content = readEdumapsFixture('export-sticker-wall.json');
+
+				expect(() => service.importFile.check(content)).not.toThrow();
+			});
+
+			it.each(['1', '2', '3', '4', '17'])('should not throw for the map format %j', (mapformat) => {
+				const content = JSON.stringify({ formatversion: 3, mapdata: { title: 'Map', mapformat } });
 
 				expect(() => service.importFile.check(content)).not.toThrow();
 			});
