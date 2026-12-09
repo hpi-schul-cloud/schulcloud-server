@@ -26,10 +26,6 @@ The free position of a card and the connections between cards are properties of 
 
 An element of the type "not supported" can contain the part of its content that is readable as text (2026-12-04). The planner then makes a text element from it and writes a note that the element is simplified. Without this text, or when the text is empty after the conversion, the element is left out as before.
 
-A drawing on the surface of a source board that is not part of a card, for example an arrow or a label, is an annotation in the intermediate model (2026-12-09). The model holds only its type. The planner leaves the annotations out. It writes the same import note as for the connections, and only one note when a board has the two.
-
-A source module that does not know the layout of a source board maps the board in the default layout of the source and marks the layout as not known in the intermediate model (2026-12-09). The planner writes an import note for it. A source module rejects a board only when it cannot map the structure.
-
 ## Context
 
 Each source has its own data format ([0014](0014-one-module-for-each-source.md)). The board of the server has limits and rules: a maximum length of the board title, a fixed set of element types, a fixed set of card colours. Content of a source that does not fit must be shortened, replaced or left out, and the user must learn about it.
