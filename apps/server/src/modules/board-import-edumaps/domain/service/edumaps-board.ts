@@ -191,7 +191,9 @@ const mapAnnotations = (edumapsExport: EdumapsExport): IntermediateAnnotation[] 
 		return { type: IntermediateAnnotationType.LABEL };
 	});
 
-	return [...arrows, ...labels];
+	const annotations = [...arrows, ...labels];
+
+	return annotations;
 };
 
 const toBackgroundImageUrl = (code: string): string | undefined => {
