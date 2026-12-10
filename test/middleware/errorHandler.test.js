@@ -14,7 +14,7 @@ const logger = require('../../src/logger');
 const { getProductionFormat } = require('../../src/logger/utils');
 
 const errorHandler = require('../../src/middleware/errorHandler');
-const { ValidationError, AssertionError, BadRequest } = require('../../src/errors');
+const { ValidationError, AssertionError, BadRequest, SilentError } = require('../../src/errors');
 const { API_VALIDATION_ERROR_TYPE } = require('../../src/errors/commonErrorTypes');
 
 const { isSecretDataKey } = errorHandler;
@@ -459,10 +459,10 @@ describe('errorHandler', () => {
 				});
 
 			const handleAndWrite = async (error, req = createRequest()) => {
-				const { entry } = runErrorHandler(error, req);
+				const { entry, response } = runErrorHandler(error, req);
 				const output = await writeLogLine(entry);
 
-				return { output, line: JSON.parse(output) };
+				return { output, line: JSON.parse(output), response };
 			};
 
 			it('should write a feathers error as one flat line', async () => {
@@ -579,6 +579,237 @@ describe('errorHandler', () => {
 				expect(notDecoded.user).to.deep.equal({ status: 'Can not decode jwt.' });
 			});
 
+			['bearer ', 'JWT ', ''].forEach((scheme) => {
+				it(`should read the jwt from the authorization header with the scheme "${scheme}"`, async () => {
+					const token = jwt.sign({ accountId: 'account1', userId: 'user1' }, 'test-key');
+					const req = { ...createRequest(), headers: { authorization: `${scheme}${token}` } };
+
+					const { line } = await handleAndWrite(new BadRequest('test'), req);
+
+					expect(line.user).to.deep.equal({ accountId: 'account1', userId: 'user1' });
+				});
+			});
+
+			it('should write the code 200 of the response for a silent error', async () => {
+				const { line, response } = await handleAndWrite(new SilentError('reset failed'));
+
+				expect(response.status).to.equal(200);
+				expect(line).to.include({ level: 'error', name: 'SilentError', message: 'reset failed', code: 200 });
+			});
+
+			it('should write a thrown number and a number as message as the message text', async () => {
+				const error = new Error('test');
+				error.message = 404;
+
+				const { line: thrown } = await handleAndWrite(42);
+				const { line: numericMessage } = await handleAndWrite(error);
+
+				expect(thrown.message).to.equal('42');
+				expect(thrown.url).to.equal('/users');
+				expect(numericMessage.message).to.equal('404');
+			});
+
+			it('should write the code 200 for an error that wraps a silent error', async () => {
+				const error = new BadRequest('test');
+				error.error = new SilentError('reset failed');
+
+				const { line, response } = await handleAndWrite(error);
+
+				expect(response.status).to.equal(200);
+				expect(line.code).to.equal(200);
+			});
+
+			it('should write that no jwt is set for an authorization header that is not a text', async () => {
+				const token = jwt.sign({ accountId: 'account1', userId: 'user1' }, 'test-key');
+				const req = { ...createRequest(), headers: { authorization: [`Bearer ${token}`] } };
+
+				const { line } = await handleAndWrite(new BadRequest('test'), req);
+
+				expect(line.user).to.deep.equal({ status: 'No jwt is set.' });
+			});
+
+			describe('when the message text contains secrets', () => {
+				const token = jwt.sign({ accountId: 'account1', userId: 'user1' }, 'test-key');
+				const hash = `$2a$10$${'abcdefghijklmnopqrstuv'}${'ABCDEFGHIJKLMNOPQRSTUVWXYZ01234'}`;
+				const params = {
+					query: { target: 'csv' },
+					headers: { cookie: `jwt=${token}`, 'x-api-key': 'secretApiKeyValue' },
+					authentication: { strategy: 'jwt', accessToken: token },
+					account: { username: 'max.mustermann@example.org', password: hash, pin: 1234 },
+				};
+
+				it('should mask values of secret keys, tokens, hashes and e-mail addresses', async () => {
+					const text = `Invalid params: "${JSON.stringify(params)}", token ${token}, hash ${hash}`;
+
+					const { output, line, response } = await handleAndWrite(new Error(text));
+
+					[token, token.split('.')[1], hash, 'secretApiKeyValue', 'max.mustermann'].forEach((secret) =>
+						expect(output).not.to.include(secret)
+					);
+					expect(line.message).to.include('"target":"csv"');
+					expect(line.message).to.include('"strategy":"jwt"');
+					expect(line.message).to.include('"pin":"<secret>"');
+					expect(line.message).to.include('max***********@example.org');
+					expect(line.maskingFailed).to.equal(undefined);
+					// Only the log is masked.
+					expect(response.body.message).to.equal(text);
+				});
+
+				it('should mask an e-mail address in the message of a feathers error', async () => {
+					const error = new BadRequest(
+						'Ein Account mit dieser E-Mail Adresse max.mustermann@example.org existiert bereits!'
+					);
+
+					const { output, line, response } = await handleAndWrite(error);
+
+					expect(output).not.to.include('max.mustermann');
+					expect(line.message).to.equal(
+						'Ein Account mit dieser E-Mail Adresse max***********@example.org existiert bereits!'
+					);
+					expect(response.body.message).to.include('max.mustermann@example.org');
+				});
+
+				it('should mask a thrown text and the message of the masking fallback', async () => {
+					const error = new BadRequest(`token ${token}`);
+					Object.defineProperty(error, 'broken', {
+						enumerable: true,
+						get: () => {
+							throw new Error('getter failed');
+						},
+					});
+
+					const { output: thrownText } = await handleAndWrite(`token ${token}`);
+					const { output: fallback, line } = await handleAndWrite(error);
+
+					expect(thrownText).not.to.include(token);
+					expect(fallback).not.to.include(token);
+					expect(line).to.include({ message: 'token <secret>', maskingFailed: true });
+				});
+
+				it('should cut a long message at a blank and never log a part of a secret', async () => {
+					const start = 'word '.repeat(1990);
+					const text = `${start}${token} ${'x'.repeat(200)}`;
+
+					const { output, line } = await handleAndWrite(new Error(text));
+
+					expect(text.length).to.be.above(10000);
+					expect(start.length + token.length).to.be.above(10000);
+					expect(line.message).to.equal(`${start}[cut, ${text.length} characters]`);
+					expect(output).not.to.include(token.slice(0, 20));
+				});
+
+				it('should mask the value of a secret key that is cut at the end of a long message', async () => {
+					const start = 'word '.repeat(1990);
+					const text = `${start}{"password":"my secret pass phrase ${'x '.repeat(200)}"}`;
+
+					const { output, line } = await handleAndWrite(new Error(text));
+
+					expect(output).not.to.include('my secret');
+					expect(line.message).to.include('"password":"<secret>"[cut,');
+				});
+
+				it('should cut after a comma or a line break and keep a text of the maximum length', async () => {
+					const commas = `${'ab,'.repeat(3333)}${'x'.repeat(100)}`;
+					const lines = `${'ab\n'.repeat(3333)}${'x'.repeat(100)}`;
+					const maximum = 'ab '.repeat(3333) + 'x';
+
+					const { line: afterComma } = await handleAndWrite(new Error(commas));
+					const { line: afterLineBreak } = await handleAndWrite(new Error(lines));
+					const { line: notCut } = await handleAndWrite(new Error(maximum));
+
+					expect(afterComma.message).to.equal(`${'ab,'.repeat(3333)}[cut, ${commas.length} characters]`);
+					expect(afterLineBreak.message).to.equal(`${'ab\n'.repeat(3333)}[cut, ${lines.length} characters]`);
+					expect(maximum.length).to.equal(10000);
+					expect(notCut.message).to.equal(maximum);
+				});
+
+				it('should log only the length of a long message without a blank, comma or semicolon', async () => {
+					const text = `${token}${'x'.repeat(10001)}`;
+
+					const { output, line } = await handleAndWrite(new Error(text));
+
+					expect(line.message).to.equal(`[cut, ${text.length} characters]`);
+					expect(output).not.to.include(token.slice(0, 20));
+				});
+
+				[
+					{ description: 'blanks around the colon', text: 'failed: {"password" : "geheimes wort"}' },
+					{
+						description: 'many blanks around the colon',
+						text: `failed: {"password"${' '.repeat(20)}:${' '.repeat(20)}"geheimes wort"}`,
+					},
+					{ description: 'a line break before the value', text: 'failed: {"password":\n"geheimes wort"}' },
+					{ description: 'an escaped quote in the value', text: 'failed: {"password":"geheimes \\" wort"}' },
+					{
+						description: 'a backslash and a line break in the value',
+						text: 'failed: {"password":"geheimes \\\n wort"}',
+					},
+					{
+						description: 'a backslash at the end of the text',
+						text: 'failed: {"password":"geheimes wort\\',
+						secret: 'geheimes',
+					},
+					{
+						description: 'a negative decimal number',
+						text: 'failed: {"pin":-12.5e3,"anzahl":1}',
+						secret: '12.5',
+						kept: '"anzahl":1',
+					},
+					{ description: 'a long number', text: `failed: {"pin":${'1234567890'.repeat(5)}}`, secret: '1234567890' },
+					{
+						description: 'a pair inside the value of another pair',
+						text: 'Field "data": "{"password":"geheimes wort"}"',
+					},
+					{ description: 'a secret key inside an object under a secret key', text: '{"headers":{"cookie":"wort"}}' },
+				].forEach(({ description, text, secret = 'wort', kept }) => {
+					it(`should mask the value of a secret key with ${description}`, async () => {
+						const { line } = await handleAndWrite(new Error(text));
+
+						expect(text).to.include(secret);
+						expect(line.message).not.to.include(secret);
+						expect(line.message).to.include('<secret>');
+						if (kept) {
+							expect(line.message).to.include(kept);
+						}
+					});
+				});
+
+				it('should mask a token with a very long part and a token inside a longer word', async () => {
+					const longToken = `eyJhbGciOiJIUzI1NiJ9.${'a'.repeat(6000)}.signaturePart`;
+
+					const { line: long } = await handleAndWrite(new Error(`token ${longToken} end`));
+					const { line: escaped } = await handleAndWrite(new Error(`first line\\n${token} and jwt%3D${token}`));
+
+					expect(long.message).to.equal('token <secret> end');
+					expect(escaped.message).to.equal('first line\\n<secret> and jwt%3D<secret>');
+				});
+
+				it('should mask e-mail addresses with letters of other alphabets', async () => {
+					const text = 'Adressen jürgen.müller@example.de und max.muster@müller-schule.de, test';
+
+					const { line } = await handleAndWrite(new Error(text));
+
+					expect(line.message).to.equal('Adressen jür**********@example.de und max*******@müller-schule.de, test');
+				});
+
+				it('should keep a text that only looks like an e-mail address', async () => {
+					const { line } = await handleAndWrite(new Error('failed for lodash@4.17.21'));
+
+					expect(line.message).to.equal('failed for lodash@4.17.21');
+				});
+
+				it('should not write an error that is the message a second time', async () => {
+					const error = new Error('outer');
+					error.message = new Error(`inner ${token}`);
+
+					const { output, line } = await handleAndWrite(error);
+
+					expect(line.message).to.equal('inner <secret>');
+					expect(line.errorMessage).to.equal(undefined);
+					expect(output).not.to.include(token);
+				});
+			});
+
 			it('should keep fields of the error that have the name of a logger field', async () => {
 				const error = new BadRequest('test');
 				error.level = 'error level';
@@ -628,6 +859,20 @@ describe('errorHandler', () => {
 				const { line } = await handleAndWrite(error);
 
 				expect(line).to.include({ message: 'test', name: 'BadRequest', maskingFailed: true });
+			});
+
+			it('should write a flat line when masking fails for an error without a message', async () => {
+				const error = new Error();
+				Object.defineProperty(error, 'broken', {
+					enumerable: true,
+					get: () => {
+						throw new Error('getter failed');
+					},
+				});
+
+				const { line } = await handleAndWrite(error);
+
+				expect(line).to.include({ message: 'Error', name: 'Error', maskingFailed: true, level: 'error' });
 			});
 		});
 	});
