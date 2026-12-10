@@ -3,12 +3,13 @@ import {
 	type IntermediateBackground,
 	type IntermediateBoard,
 	type IntermediateCard,
+	type IntermediateCoordinates,
 	type IntermediateElement,
 	IntermediateElementType,
 	type IntermediateSection,
 } from '@modules/board-import';
 import { mapPadletAttachment } from './board-import-padlet-attachment';
-import { isJsonObject, type JsonObject, toOptionalText, toText } from './padlet-json';
+import { isJsonObject, type JsonObject, toObject, toOptionalText, toText } from './padlet-json';
 
 export interface PadletBoardData {
 	wall: JsonObject;
@@ -18,6 +19,9 @@ export interface PadletBoardData {
 }
 
 const GROUP_BY_SECTION = 'section';
+const VIEW_MAP = 'map';
+
+type MapPost = (post: JsonObject) => IntermediateCard;
 
 export const PADLET_NOT_SUPPORTED_KIND_CUSTOM_FIELD = 'custom-field';
 
@@ -67,15 +71,39 @@ const mapElements = (post: JsonObject, isFileOfSource: (url: string) => boolean)
 	return elements;
 };
 
-// Padlet gives no colour as null. A colour fills the whole post.
-const mapCard = (post: JsonObject, isFileOfSource: (url: string) => boolean): IntermediateCard => {
+const toNumber = (value: unknown): number | undefined =>
+	typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+
+// Padlet gives the place of a post without one as an empty object. The planner leaves out a place outside the map.
+const toCoordinates = (value: unknown): IntermediateCoordinates | undefined => {
+	const place = toObject(value);
+	const latitude = toNumber(place.latitude);
+	const longitude = toNumber(place.longitude);
+	const coordinates = latitude === undefined || longitude === undefined ? undefined : { latitude, longitude };
+
+	return coordinates;
+};
+
+// Padlet fills the title of a post with the name of its place, but the user can change the title.
+const mapLocationName = (post: JsonObject, title: string): IntermediateElement[] => {
+	const name = toText(post.location_name).trim();
+	const elements: IntermediateElement[] =
+		name === '' || name === title.trim() ? [] : [{ type: IntermediateElementType.LOCATION, name }];
+
+	return elements;
+};
+
+// Padlet gives no colour as null. A colour fills the whole post. A post has a place on a map only in the map view.
+const mapCard = (post: JsonObject, isFileOfSource: (url: string) => boolean, isMap: boolean): IntermediateCard => {
 	const color = toOptionalText(post.color);
+	const title = toText(post.subject);
 	const card: IntermediateCard = {
-		title: toText(post.subject),
+		title,
 		color,
 		colorFilled: color === undefined ? undefined : true,
 		contentHidden: post.is_content_hidden === true ? true : undefined,
-		elements: mapElements(post, isFileOfSource),
+		coordinates: isMap ? toCoordinates(post.location_point) : undefined,
+		elements: [...(isMap ? mapLocationName(post, title) : []), ...mapElements(post, isFileOfSource)],
 	};
 
 	return card;
@@ -99,7 +127,7 @@ const mapSections = (
 	wall: JsonObject,
 	sections: JsonObject[],
 	posts: JsonObject[],
-	isFileOfSource: (url: string) => boolean
+	mapPost: MapPost
 ): IntermediateSection[] => {
 	const sectionsById = new Map<string, IntermediateSection>();
 	const mappedSections = sections
@@ -122,7 +150,7 @@ const mapSections = (
 	const defaultSection = sectionsById.get(toId(toArrangement(wall).default_section_id) ?? '') ?? mappedSections[0];
 	for (const post of posts) {
 		const section = sectionsById.get(toId(post.wall_section_id) ?? '') ?? defaultSection;
-		section.cards.push(mapCard(post, isFileOfSource));
+		section.cards.push(mapPost(post));
 	}
 
 	return mappedSections;
@@ -136,7 +164,7 @@ const mapBackground = (wall: JsonObject): IntermediateBackground | undefined => 
 };
 
 // ADR 0015 says what a source maps. A Padlet that does not show sections becomes one section without a title. The
-// view of the Padlet makes no difference.
+// view of the Padlet makes no difference to the sections.
 export const mapPadletBoard = (
 	data: PadletBoardData,
 	source: BoardImportSource,
@@ -145,10 +173,12 @@ export const mapPadletBoard = (
 	const { wall, sections } = data;
 
 	const posts = sortPosts(data.posts);
+	const isMap = wall.viz === VIEW_MAP;
+	const mapPost: MapPost = (post) => mapCard(post, isFileOfSource, isMap);
 	const mappedSections: IntermediateSection[] =
 		hasPadletSections(wall) && sections.length > 0
-			? mapSections(wall, sections, posts, isFileOfSource)
-			: [{ title: '', cards: posts.map((post) => mapCard(post, isFileOfSource)) }];
+			? mapSections(wall, sections, posts, mapPost)
+			: [{ title: '', cards: posts.map(mapPost) }];
 	const intermediateBoard: IntermediateBoard = {
 		version: 1,
 		source: { ...source },

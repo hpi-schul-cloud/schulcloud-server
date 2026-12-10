@@ -10,6 +10,7 @@ import {
 	ApiOperation,
 	ApiPayloadTooLargeResponse,
 	ApiTags,
+	ApiTooManyRequestsResponse,
 	ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ApiValidationError } from '@shared/common/error';
@@ -40,6 +41,10 @@ export class BoardImportController {
 	@ApiForbiddenResponse({
 		type: ErrorResponse,
 		description: 'The board import is disabled, or BOARD_IMPORT_SOURCE_DISABLED: the source is disabled.',
+	})
+	@ApiTooManyRequestsResponse({
+		type: ErrorResponse,
+		description: 'BOARD_IMPORT_JOB_LIMIT_REACHED: the user has too many imports that did not end yet.',
 	})
 	public async startImport(
 		@Body() bodyParams: CreateBoardImportJobBodyParams,

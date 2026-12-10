@@ -4,6 +4,7 @@ import { Logger } from '@infra/logger';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { type EntityId } from '@shared/domain/types';
 import { isAxiosError } from 'axios';
+import { pipeline, type Readable, Transform } from 'node:stream';
 import {
 	BOARD_IMPORT_CONFIG_TOKEN,
 	BOARD_IMPORT_FILE_CONFIG_TOKEN,
@@ -12,7 +13,13 @@ import {
 } from '../../board-import.config';
 import { type BoardImportJob } from '../do';
 import { BoardImportJobRejectedError, BoardImportSourceFileTooLargeError } from '../error';
-import { BoardImportFileTransferFailure, BoardImportJobLogReason, type PlannedFileElement } from '../type';
+import {
+	BoardImportFileTransferFailure,
+	type BoardImportFileTransferResult,
+	BoardImportJobLogReason,
+	type PlannedFileElement,
+} from '../type';
+import { BoardImportH5pTitleReader } from './board-import-h5p-title-reader';
 import { BoardImportSourceHttpClientService } from './board-import-source-http-client.service';
 import { type BoardImportUserSession } from './board-import-user-session';
 
@@ -24,7 +31,8 @@ const FILE_NOT_AVAILABLE_REASONS = new Set<BoardImportJobLogReason>([
 	BoardImportJobLogReason.SOURCE_TOO_MANY_REDIRECTS,
 ]);
 
-// Sends a file of the source to the file storage as a file of a board element. See ADR 0019 and ADR 0022.
+// Sends a file of the source to the file storage as a file of a board element, or a text of the source to a writer.
+// See ADR 0019, ADR 0022 and ADR 0023.
 @Injectable()
 export class BoardImportFileTransferService {
 	constructor(
@@ -35,21 +43,54 @@ export class BoardImportFileTransferService {
 		private readonly logger: Logger
 	) {}
 
-	// Resolves with undefined when the element has the file, and with the failure when the import must continue without
-	// the file. Rejects with BoardImportJobRejectedError when a new attempt cannot help, and with another error when
-	// it can.
+	// Resolves without a failure when the element has the file, and with the failure when the import must continue
+	// without the file. Rejects with BoardImportJobRejectedError when a new attempt cannot help, and with another
+	// error when it can.
 	public async transfer(
 		job: BoardImportJob,
 		elementId: EntityId,
 		file: PlannedFileElement,
 		session: BoardImportUserSession
-	): Promise<BoardImportFileTransferFailure | undefined> {
+	): Promise<BoardImportFileTransferResult> {
 		if (file.sizeInBytes !== undefined && file.sizeInBytes > this.fileConfig.maxSizeInBytes) {
-			return BoardImportFileTransferFailure.TOO_LARGE;
+			return { failure: BoardImportFileTransferFailure.TOO_LARGE };
 		}
+
+		// A stream can be read only one time, so each call loads the file from the source again.
+		const result = await this.runWithTimeLimit(job, session, (signal) =>
+			session.call((token) => this.loadAndUpload(token, elementId, file, job.source.type, signal))
+		);
+
+		return result;
+	}
+
+	// Loads an HTML page from a file host of the source and gives its text to write. The time of the job for files and
+	// the failure rules of a file apply, but the page has the size limit of a source response. An error of write
+	// counts as an error of the transfer. Resolves and rejects in the same way as transfer.
+	public async transferText(
+		job: BoardImportJob,
+		textUrl: string,
+		session: BoardImportUserSession,
+		write: (html: string) => Promise<void>
+	): Promise<BoardImportFileTransferFailure | undefined> {
+		const result = await this.runWithTimeLimit(job, session, async (signal) => {
+			const html = await this.requestText(textUrl, job.source.type, signal);
+			await write(html);
+
+			return undefined;
+		});
+
+		return result.failure;
+	}
+
+	private async runWithTimeLimit(
+		job: BoardImportJob,
+		session: BoardImportUserSession,
+		run: (signal: AbortSignal) => Promise<string | undefined>
+	): Promise<BoardImportFileTransferResult> {
 		const timeLimitInMs = this.getTimeLimitInMs(job);
 		if (timeLimitInMs <= 0) {
-			return BoardImportFileTransferFailure.TIME_LIMIT;
+			return { failure: BoardImportFileTransferFailure.TIME_LIMIT };
 		}
 
 		const timeLimit = new AbortController();
@@ -57,23 +98,22 @@ export class BoardImportFileTransferService {
 		const signal = AbortSignal.any([session.signal, timeLimit.signal]);
 
 		try {
-			// A stream can be read only one time, so each call loads the file from the source again.
-			await session.call((token) => this.loadAndUpload(token, elementId, file, job.source.type, signal));
+			const title = await run(signal);
+
+			return { title };
 		} catch (error) {
 			// An error after the job ended must end the attempt.
-			const transferFailure = session.signal.aborted
+			const failure = session.signal.aborted
 				? undefined
 				: this.findTransferFailure(error, job, timeLimit.signal.aborted);
-			if (transferFailure === undefined) {
+			if (failure === undefined) {
 				throw error;
 			}
 
-			return transferFailure;
+			return { failure };
 		} finally {
 			clearTimeout(timer);
 		}
-
-		return undefined;
 	}
 
 	// Transfers the file only if the element does not have it from an attempt before. Resolves and rejects in the
@@ -85,7 +125,7 @@ export class BoardImportFileTransferService {
 		elementId: EntityId,
 		file: PlannedFileElement,
 		session: BoardImportUserSession
-	): Promise<BoardImportFileTransferFailure | undefined> {
+	): Promise<BoardImportFileTransferResult> {
 		const records = await session.call((token) =>
 			this.filesStorageClient.list(
 				token,
@@ -97,16 +137,16 @@ export class BoardImportFileTransferService {
 		);
 		const hasFile = records.some((record) => record.isUploading !== true);
 		if (hasFile) {
-			return undefined;
+			return {};
 		}
 
 		for (const record of records) {
 			await session.call((token) => this.deleteFileIfExists(token, record.id));
 		}
 
-		const transferFailure = await this.transfer(job, elementId, file, session);
+		const result = await this.transfer(job, elementId, file, session);
 
-		return transferFailure;
+		return result;
 	}
 
 	// One file has a time limit of its own, and all files of a job share a time that counts from the first start of
@@ -130,7 +170,11 @@ export class BoardImportFileTransferService {
 		if (isTimeLimitReached) {
 			return BoardImportFileTransferFailure.TIME_LIMIT;
 		}
-		if (error instanceof BoardImportSourceFileTooLargeError) {
+		const isTooLarge =
+			error instanceof BoardImportSourceFileTooLargeError ||
+			(error instanceof BoardImportJobRejectedError &&
+				error.reason === BoardImportJobLogReason.SOURCE_RESPONSE_TOO_LARGE);
+		if (isTooLarge) {
 			return BoardImportFileTransferFailure.TOO_LARGE;
 		}
 		if (error instanceof BoardImportJobRejectedError) {
@@ -195,18 +239,35 @@ export class BoardImportFileTransferService {
 		return isRefusedForGood;
 	}
 
+	private async requestText(url: string, sourceType: string, signal: AbortSignal): Promise<string> {
+		const page = await this.httpClient.requestFilePage({
+			url,
+			sourceType,
+			signal,
+			maxSizeInBytes: this.fileConfig.maxSizeInBytes,
+		});
+		if (page.body === undefined) {
+			throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_FILE_NOT_READABLE);
+		}
+
+		return page.body;
+	}
+
+	// Resolves with the title that the content of an H5P file names.
 	private async loadAndUpload(
 		token: string,
 		elementId: EntityId,
 		file: PlannedFileElement,
 		sourceType: string,
 		signal: AbortSignal
-	): Promise<void> {
+	): Promise<string | undefined> {
 		const { url, name, mimeType } = file;
 		const { maxSizeInBytes } = this.fileConfig;
 		const data = await this.httpClient.requestFile({ url, sourceType, signal, maxSizeInBytes });
 		// An error of a stream that has no listener ends the process.
 		data.on('error', () => undefined);
+		const titleReader = file.isH5p === true ? new BoardImportH5pTitleReader() : undefined;
+		const upload = titleReader === undefined ? data : this.readOnTheWay(data, titleReader);
 
 		try {
 			await this.filesStorageClient.uploadStream(
@@ -215,7 +276,7 @@ export class BoardImportFileTransferService {
 				StorageLocation.SCHOOL,
 				elementId,
 				FileRecordParentType.BOARDNODES,
-				{ data, name, mimeType },
+				{ data: upload, name, mimeType },
 				signal
 			);
 		} catch (error) {
@@ -234,5 +295,25 @@ export class BoardImportFileTransferService {
 		} finally {
 			data.destroy();
 		}
+
+		const title = titleReader?.title;
+
+		return title;
+	}
+
+	// Gives a stream with the same data. The reader sees each part of the data before the file storage gets it, so
+	// the worker keeps no copy of the file. See ADR 0026.
+	private readOnTheWay(data: Readable, titleReader: BoardImportH5pTitleReader): Readable {
+		const upload = new Transform({
+			transform(chunk: Buffer, _encoding, callback): void {
+				titleReader.push(chunk);
+				callback(null, chunk);
+			},
+		});
+		upload.on('error', () => undefined);
+		// The pipeline ends the upload stream with the error of the source, and with the source.
+		pipeline(data, upload, () => undefined);
+
+		return upload;
 	}
 }

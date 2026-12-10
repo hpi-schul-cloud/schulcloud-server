@@ -5,8 +5,10 @@ import {
 	findPaletteValueWithNearestHue,
 	getChroma,
 	getHue,
+	isVisibleCssColor,
 	parseCssColor,
 	toLabColor,
+	toVisibleColor,
 } from './board-import-color';
 
 describe('board-import-color', () => {
@@ -37,6 +39,33 @@ describe('board-import-color', () => {
 				expect(color).toBeUndefined();
 			}
 		);
+	});
+
+	describe(toVisibleColor.name, () => {
+		it('should read a visible colour', () => {
+			const color = toVisibleColor('#ff800080');
+
+			expect(color).toEqual({ red: 255, green: 128, blue: 0, alpha: expect.closeTo(0.5, 2) });
+		});
+
+		it.each([undefined, '', 'not a colour', '#ff800000', 'transparent'])('should give undefined for %p', (value) => {
+			const color = toVisibleColor(value);
+
+			expect(color).toBeUndefined();
+		});
+	});
+
+	describe(isVisibleCssColor.name, () => {
+		it.each([
+			['#ff8000', true],
+			['#ff800000', false],
+			['not a colour', false],
+			[undefined, false],
+		])('should give for %p the result %p', (value, expected) => {
+			const isVisible = isVisibleCssColor(value);
+
+			expect(isVisible).toBe(expected);
+		});
 	});
 
 	describe(blendOver.name, () => {

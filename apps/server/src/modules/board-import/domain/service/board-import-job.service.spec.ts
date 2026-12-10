@@ -5,6 +5,7 @@ import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../../board-import
 import { BoardImportJobMetricsService } from '../../metrics';
 import { boardImportJobFactory } from '../../testing';
 import { type BoardImportJob } from '../do';
+import { BoardImportJobLimitReachedLoggableException } from '../error';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import { BoardImportJobStatus } from '../type';
 import { BoardImportJobService } from './board-import-job.service';
@@ -54,6 +55,52 @@ describe(BoardImportJobService.name, () => {
 	afterEach(() => {
 		jest.resetAllMocks();
 		jest.useRealTimers();
+	});
+
+	describe('checkOpenJobLimit', () => {
+		describe('when the user has as many open jobs as the limit permits', () => {
+			const setup = () => {
+				const now = new Date('2026-01-01T12:00:00.000Z');
+				jest.useFakeTimers({ now });
+
+				const { userId } = boardImportJobFactory.build();
+				const createdAfter = new Date(now.getTime() - config.openJobMaxAgeInHours * 60 * 60 * 1000);
+
+				repo.countOpenByUser.mockResolvedValueOnce(config.maxOpenJobsPerUser);
+
+				return { userId, createdAfter };
+			};
+
+			it('should throw a job limit reached exception', async () => {
+				const { userId } = setup();
+
+				await expect(service.checkOpenJobLimit(userId)).rejects.toThrow(BoardImportJobLimitReachedLoggableException);
+			});
+
+			it('should count only the open jobs of the user that are younger than the maximum age', async () => {
+				const { userId, createdAfter } = setup();
+
+				await expect(service.checkOpenJobLimit(userId)).rejects.toThrow();
+
+				expect(repo.countOpenByUser).toHaveBeenCalledWith(userId, createdAfter);
+			});
+		});
+
+		describe('when the user has one open job less than the limit permits', () => {
+			const setup = () => {
+				const { userId } = boardImportJobFactory.build();
+
+				repo.countOpenByUser.mockResolvedValueOnce(config.maxOpenJobsPerUser - 1);
+
+				return { userId };
+			};
+
+			it('should resolve', async () => {
+				const { userId } = setup();
+
+				await expect(service.checkOpenJobLimit(userId)).resolves.toBeUndefined();
+			});
+		});
 	});
 
 	describe('create', () => {

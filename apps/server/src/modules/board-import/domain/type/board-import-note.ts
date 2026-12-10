@@ -12,7 +12,9 @@ export enum BoardImportNoteType {
 	TEXT_FORMATTING_LOST = 'text-formatting-lost',
 	MAP_VIEW_LEFT_OUT = 'map-view-left-out',
 	FREE_ARRANGEMENT_LEFT_OUT = 'free-arrangement-left-out',
+	// One note for the connections between cards and for the annotations of the board.
 	CONNECTIONS_LEFT_OUT = 'connections-left-out',
+	SOURCE_LAYOUT_NOT_KNOWN = 'source-layout-not-known',
 }
 
 // One content of the source that the board does not contain as the source has it.
@@ -24,6 +26,9 @@ export interface BoardImportNote {
 	// The name of the element type in the intermediate model or in the board plan. It is text, so that a note does
 	// not depend on a version of a model.
 	elementType?: string;
-	// The kind of an element that the intermediate model has no type for.
+	// The kind of an element that the intermediate model has no type for, or of a file with content that the board
+	// cannot run.
 	elementKind?: string;
 }
+
+export const H5P_ELEMENT_KIND = 'h5p';

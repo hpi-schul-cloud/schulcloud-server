@@ -36,6 +36,7 @@ export {
 	CardResponse,
 	CardResponseElementsInner,
 	CardSkeletonResponse,
+	CollaborativeTextEditorElementContentBody,
 	Colors,
 	ColumnResponse,
 	ComponentEtherpadPropsImpl,

@@ -31,6 +31,8 @@ const mapToMeResponseObject = (user: User, account: AccountEntity, permissions: 
 			id: user.id,
 			firstName: user.firstName,
 			lastName: user.lastName,
+			email: user.email,
+			discoverable: user.discoverable ?? false,
 		},
 		roles: [
 			{
@@ -137,6 +139,108 @@ describe('Me Controller (API)', () => {
 
 						expect(response.statusCode).toEqual(HttpStatus.OK);
 						expect(response.body).toEqual(expectedResponse);
+					});
+
+					it('should respond with discoverable false if it is not set', async () => {
+						const { loggedInClient } = await setup();
+
+						const response = await loggedInClient.get();
+
+						expect((response.body as MeResponse).user.discoverable).toBe(false);
+					});
+				});
+
+				describe('when user is a discoverable teacher', () => {
+					const setup = async () => {
+						const { teacherAccount: account, teacherUser: user } = UserAndAccountTestFactory.buildTeacher();
+						user.discoverable = true;
+
+						await em.persist([account, user]).flush();
+						em.clear();
+
+						const loggedInClient = await new TestApiClientBuilder(app, 'me').build(account);
+
+						return { loggedInClient, user };
+					};
+
+					it('should respond with the email and discoverable true', async () => {
+						const { loggedInClient, user } = await setup();
+
+						const response = await loggedInClient.get();
+
+						expect(response.statusCode).toEqual(HttpStatus.OK);
+						expect((response.body as MeResponse).user).toEqual(
+							expect.objectContaining({ email: user.email, discoverable: true })
+						);
+					});
+				});
+
+				describe('updateMeVisibility', () => {
+					const setup = async () => {
+						const { teacherAccount: account, teacherUser: user } = UserAndAccountTestFactory.buildTeacher();
+
+						await em.persist([account, user]).flush();
+						em.clear();
+
+						const loggedInClient = await new TestApiClientBuilder(app, 'me').build(account);
+
+						return { loggedInClient, currentUserId: user.id };
+					};
+
+					it('should update discoverable and return status code 204', async () => {
+						const { loggedInClient, currentUserId } = await setup();
+
+						const response = await loggedInClient.patch('visibility', { discoverable: true });
+
+						expect(response.statusCode).toEqual(HttpStatus.NO_CONTENT);
+						const updatedUser = await em.findOneOrFail(User, { id: currentUserId });
+						expect(updatedUser.discoverable).toBe(true);
+					});
+
+					it('should set discoverable back to false', async () => {
+						const { loggedInClient, currentUserId } = await setup();
+						await loggedInClient.patch('visibility', { discoverable: true });
+
+						const response = await loggedInClient.patch('visibility', { discoverable: false });
+
+						expect(response.statusCode).toEqual(HttpStatus.NO_CONTENT);
+						em.clear();
+						const updatedUser = await em.findOneOrFail(User, { id: currentUserId });
+						expect(updatedUser.discoverable).toBe(false);
+					});
+
+					it('should respond with validation error and keep the value if discoverable is the string "false"', async () => {
+						const { loggedInClient, currentUserId } = await setup();
+
+						const response = await loggedInClient.patch('visibility', { discoverable: 'false' });
+
+						expect(response.statusCode).toEqual(HttpStatus.BAD_REQUEST);
+						const user = await em.findOneOrFail(User, { id: currentUserId });
+						expect(user.discoverable).toBeUndefined();
+					});
+
+					it('should respond with validation error if discoverable is not a boolean', async () => {
+						const { loggedInClient } = await setup();
+
+						const response = await loggedInClient.patch('visibility', { discoverable: 'yes' });
+
+						expect(response.statusCode).toEqual(HttpStatus.BAD_REQUEST);
+					});
+
+					it('should respond with validation error if discoverable is missing', async () => {
+						const { loggedInClient } = await setup();
+
+						const response = await loggedInClient.patch('visibility', {});
+
+						expect(response.statusCode).toEqual(HttpStatus.BAD_REQUEST);
+					});
+
+					it('should respond with unauthorized exception if no jwt is passed', async () => {
+						const response = await new TestApiClientBuilder(app, 'me')
+							.build()
+							.patch('visibility', { discoverable: true });
+
+						expect(response.statusCode).toEqual(HttpStatus.UNAUTHORIZED);
 					});
 				});
 
