@@ -80,15 +80,37 @@ describe(SchoolUserAdministrationUc.name, () => {
 		expect(userService.save).not.toHaveBeenCalled();
 	});
 
-	it('honors an explicit school override denying the role permission', async () => {
-		const { uc, schoolService, userService } = setup();
+	it.each<[CreateSchoolUserBodyParams['role'], Permission, boolean | null]>([
+		[RoleName.STUDENT, Permission.STUDENT_CREATE, false],
+		[RoleName.STUDENT, Permission.STUDENT_CREATE, null],
+		[RoleName.TEACHER, Permission.TEACHER_CREATE, null],
+	])('denies %s creation when the school override for %s is %s', async (role, permission, override) => {
+		const { uc, registration, schoolService, userService } = setup([permission]);
 		schoolService.getUserCreationRules.mockResolvedValue({
 			externallyManaged: false,
-			permissionOverrides: { teacher: { STUDENT_CREATE: false } },
+			permissionOverrides: { teacher: { [permission]: override } },
 		});
 
-		await expect(uc.create(accountId, params)).rejects.toThrow(ForbiddenException);
+		await expect(uc.create(accountId, { ...params, role })).rejects.toThrow(ForbiddenException);
 		expect(userService.save).not.toHaveBeenCalled();
+		expect(registration.send).not.toHaveBeenCalled();
+	});
+
+	it('allows another role to authorize creation when one role has a null override', async () => {
+		const { uc, actor, schoolService, userService } = setup();
+		jest
+			.spyOn(actor, 'getRoles')
+			.mockReturnValue([
+				...actor.getRoles(),
+				createMock<Role>({ name: RoleName.ADMINISTRATOR, resolvePermissions: () => [] }),
+			]);
+		schoolService.getUserCreationRules.mockResolvedValue({
+			externallyManaged: false,
+			permissionOverrides: { teacher: { STUDENT_CREATE: null }, administrator: { TEACHER_CREATE: false } },
+		});
+
+		await uc.create(accountId, { ...params, sendRegistration: false });
+		expect(userService.save).toHaveBeenCalledTimes(1);
 	});
 
 	it('honors a school override granting the role permission', async () => {

@@ -34,7 +34,16 @@ export class SchoolUserAdministrationUc {
 		const required = params.role === RoleName.STUDENT ? Permission.STUDENT_CREATE : Permission.TEACHER_CREATE;
 		const roles = actor.getRoles();
 		const defaultAllowed = roles.some((role) => role.resolvePermissions().includes(required));
-		if (!rules || !roles.some((role) => rules.permissionOverrides[role.name]?.[required] ?? defaultAllowed)) {
+		const allowed =
+			rules &&
+			roles.some((role) => {
+				const overrides = rules.permissionOverrides[role.name];
+				if (overrides && Object.prototype.hasOwnProperty.call(overrides, required)) {
+					return Boolean(overrides[required]);
+				}
+				return defaultAllowed;
+			});
+		if (!allowed) {
 			throw new ForbiddenException('You do not have permission to create users with this role');
 		}
 		if (rules.externallyManaged) {

@@ -5,7 +5,7 @@ import { type SchoolQuery } from '../query';
 
 export interface SchoolUserCreationRules {
 	externallyManaged: boolean;
-	permissionOverrides: Record<string, { STUDENT_CREATE?: boolean; TEACHER_CREATE?: boolean }>;
+	permissionOverrides: Record<string, { STUDENT_CREATE?: boolean | null; TEACHER_CREATE?: boolean | null }>;
 }
 
 export interface SchoolRepo {
