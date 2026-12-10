@@ -15,6 +15,12 @@
 
 // May contain unused imports in some cases
 // @ts-ignore
+import type { CollaborativeTextEditorContentBody } from './collaborative-text-editor-content-body';
+// May contain unused imports in some cases
+// @ts-ignore
+import type { CollaborativeTextEditorElementContentBody } from './collaborative-text-editor-element-content-body';
+// May contain unused imports in some cases
+// @ts-ignore
 import type { ContentElementType } from './content-element-type';
 // May contain unused imports in some cases
 // @ts-ignore
@@ -28,9 +34,6 @@ import type { FileElementContentBody } from './file-element-content-body';
 // May contain unused imports in some cases
 // @ts-ignore
 import type { FileFolderElementContentBody } from './file-folder-element-content-body';
-// May contain unused imports in some cases
-// @ts-ignore
-import type { H5pContentBody } from './h5p-content-body';
 // May contain unused imports in some cases
 // @ts-ignore
 import type { H5pElementContentBody } from './h5p-element-content-body';
@@ -47,6 +50,6 @@ import type { VideoConferenceElementContentBody } from './video-conference-eleme
 /**
  * @type UpdateElementContentBodyParamsData
  */
-export type UpdateElementContentBodyParamsData = DrawingElementContentBody | ExternalToolElementContentBody | FileElementContentBody | FileFolderElementContentBody | H5pElementContentBody | LinkElementContentBody | RichTextElementContentBody | VideoConferenceElementContentBody;
+export type UpdateElementContentBodyParamsData = CollaborativeTextEditorElementContentBody | DrawingElementContentBody | ExternalToolElementContentBody | FileElementContentBody | FileFolderElementContentBody | H5pElementContentBody | LinkElementContentBody | RichTextElementContentBody | VideoConferenceElementContentBody;
 
 

@@ -6,6 +6,7 @@ import {
 	type BoardImportNote,
 	BoardImportNoteType,
 	type BoardPlan,
+	IntermediateAnnotationType,
 	type IntermediateCard,
 	type IntermediateElement,
 	IntermediateElementType,
@@ -643,7 +644,52 @@ describe(BoardImportPlannerService.name, () => {
 			});
 		});
 
-		describe('when a card has a collaborative text', () => {
+		describe('when a card has H5P files', () => {
+			const setup = () => {
+				const fileUrl = 'https://files.source.example/attachments/1';
+				const h5pUrl = 'https://files.source.example/h5p/exercise.H5P?signature=1';
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{
+									title: 'Card',
+									elements: [
+										{ type: IntermediateElementType.TEXT, html: '<p>Before</p>' },
+										{ type: IntermediateElementType.FILE, name: 'Exercise.h5p', url: fileUrl, sizeInBytes: 1 },
+										{ type: IntermediateElementType.FILE, name: 'Caption of the exercise', url: h5pUrl },
+										{ type: IntermediateElementType.FILE, name: 'h5p.pdf', url: fileUrl },
+										{ type: IntermediateElementType.FILE, name: 'Caption', url: 'h5p/exercise.h5p' },
+									],
+								},
+							],
+						},
+					],
+				});
+				const type = PlannedElementType.FILE;
+				const expectedElements = [
+					{ type: PlannedElementType.TEXT, html: '<p>Before</p>' },
+					{ type, url: fileUrl, name: 'Exercise.h5p', sizeInBytes: 1, isH5p: true },
+					{ type, url: h5pUrl, name: 'Caption of the exercise', isH5p: true },
+					{ type, url: fileUrl, name: 'h5p.pdf' },
+					{ type, url: 'h5p/exercise.h5p', name: 'Caption' },
+				];
+
+				return { board, expectedElements };
+			};
+
+			it('should mark each file with the extension of H5P in its name or address, plan no other element and write no note', () => {
+				const { board, expectedElements } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards[0].elements).toStrictEqual(expectedElements);
+				expect(result.notes).toEqual([]);
+			});
+		});
+
+		describe('when a card has a collaborative text without an address of its text', () => {
 			const setup = (url?: string) => {
 				const board = intermediateBoardFactory.build({
 					sections: [
@@ -671,13 +717,13 @@ describe(BoardImportPlannerService.name, () => {
 				return { board, expectedEditor, expectedNotes };
 			};
 
-			it('should plan an editor and a link to the text in the source', () => {
+			it('should plan a link to the text in the source and an editor', () => {
 				const url = 'https://team.example.com/p/pad';
 				const { board, expectedEditor } = setup(url);
 
 				const result = service.plan(board);
 
-				expect(result.columns[0].cards[0].elements).toEqual([expectedEditor, { type: PlannedElementType.LINK, url }]);
+				expect(result.columns[0].cards[0].elements).toEqual([{ type: PlannedElementType.LINK, url }, expectedEditor]);
 			});
 
 			it.each([undefined, 'javascript:alert(1)'])('should plan only the editor for the address %s', (url) => {
@@ -695,6 +741,60 @@ describe(BoardImportPlannerService.name, () => {
 
 				expect(result.notes).toEqual(expectedNotes);
 			});
+		});
+
+		describe('when a card has a collaborative text with an address of its text', () => {
+			const setup = (url?: string) => {
+				const textUrl = 'https://team.example.com/p/pad/export/html';
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{
+									title: 'Card',
+									elements: [
+										{ type: IntermediateElementType.COLLABORATIVE_TEXT, textUrl, ...(url !== undefined && { url }) },
+									],
+								},
+							],
+						},
+					],
+				});
+
+				return { board, textUrl };
+			};
+
+			it('should plan only an editor with the address of the text and the address in the source', () => {
+				const url = 'https://team.example.com/p/pad';
+				const { board, textUrl } = setup(url);
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards[0].elements).toEqual([
+					{ type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR, source: { url, textUrl } },
+				]);
+			});
+
+			it('should write no note', () => {
+				const { board } = setup('https://team.example.com/p/pad');
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual([]);
+			});
+
+			it.each([undefined, 'javascript:alert(1)'])(
+				'should plan an empty editor with a note for the address %s',
+				(url) => {
+					const { board } = setup(url);
+
+					const result = service.plan(board);
+
+					expect(result.columns[0].cards[0].elements).toEqual([{ type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR }]);
+					expect(result.notes).toHaveLength(1);
+				}
+			);
 		});
 
 		describe('when a card has an element without a type in the model that has a text', () => {
@@ -1109,6 +1209,51 @@ describe(BoardImportPlannerService.name, () => {
 				const result = service.plan(boardWithoutSections);
 
 				expect(result.layout).toBe(PlannedBoardLayout.COLUMNS);
+			});
+		});
+
+		describe('when the board has annotations', () => {
+			it('should write the note for the connections once', () => {
+				const board = intermediateBoardFactory.build({
+					annotations: [{ type: IntermediateAnnotationType.ARROW }, { type: IntermediateAnnotationType.LABEL }],
+				});
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual([{ type: BoardImportNoteType.CONNECTIONS_LEFT_OUT }]);
+			});
+		});
+
+		describe('when the board has connections and annotations', () => {
+			it('should write one note for the two', () => {
+				const board = intermediateBoardFactory.build({
+					connections: [{ from: { sectionIndex: 0, cardIndex: 0 }, to: { sectionIndex: 0, cardIndex: 0 } }],
+					annotations: [{ type: IntermediateAnnotationType.ARROW }],
+				});
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual([{ type: BoardImportNoteType.CONNECTIONS_LEFT_OUT }]);
+			});
+		});
+
+		describe('when the board has an empty list of annotations', () => {
+			it('should write no note', () => {
+				const board = intermediateBoardFactory.build({ annotations: [] });
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual([]);
+			});
+		});
+
+		describe('when the layout of the source is not known', () => {
+			it('should write a note', () => {
+				const board = intermediateBoardFactory.build({ layoutNotKnown: true });
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual([{ type: BoardImportNoteType.SOURCE_LAYOUT_NOT_KNOWN }]);
 			});
 		});
 

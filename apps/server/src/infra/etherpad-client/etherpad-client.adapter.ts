@@ -1,4 +1,4 @@
-import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import { Injectable, InternalServerErrorException, UnprocessableEntityException } from '@nestjs/common';
 import { TypeGuard } from '@shared/common/guards';
 import { EntityId } from '@shared/domain/types';
 import { AxiosResponse } from 'axios';
@@ -205,6 +205,49 @@ export class EtherpadClientAdapter {
 		}
 
 		return padId;
+	}
+
+	// Resolves with undefined when the pad exists.
+	public async createEtherpad(groupId: GroupId, parentId: EntityId): Promise<PadId | undefined> {
+		const padResponse = await this.tryCreateEtherpad(groupId, parentId);
+		if (this.isPadExistsResponse(padResponse)) {
+			return undefined;
+		}
+
+		const pad = this.handleEtherpadResponse<DeleteGroupUsingPOST200Response>(padResponse, { parentId });
+		const padId = EtherpadResponseMapper.mapToPadResponse(pad);
+
+		return padId;
+	}
+
+	private isPadExistsResponse(response: AxiosResponse<DeleteGroupUsingPOST200Response>): boolean {
+		const { code, message } = response.data;
+		const isPadExists = code === EtherpadResponseCode.BAD_REQUEST && message === 'padName does already exist';
+
+		return isPadExists;
+	}
+
+	// Replaces the content of the pad.
+	public async setHtml(padId: PadId, html: string): Promise<void> {
+		const response = await this.trySetHtml(padId, html);
+		if (response.data.code === EtherpadResponseCode.BAD_REQUEST) {
+			throw new UnprocessableEntityException('Etherpad does not accept the HTML');
+		}
+
+		this.handleEtherpadResponse<DeleteGroupUsingPOST200Response>(response, { padId });
+	}
+
+	private async trySetHtml(padId: PadId, html: string): Promise<AxiosResponse<DeleteGroupUsingPOST200Response>> {
+		try {
+			// The HTML is in the body of the request. As a query parameter, it would be part of the URL in access logs.
+			const response = await this.padApi.setHTMLUsingPOST(padId, undefined, undefined, {
+				data: new URLSearchParams({ html }),
+			});
+
+			return response;
+		} catch (error) {
+			throw EtherpadResponseMapper.mapResponseToException(EtherpadErrorType.CONNECTION_ERROR, { padId }, error);
+		}
 	}
 
 	private async tryCreateEtherpad(

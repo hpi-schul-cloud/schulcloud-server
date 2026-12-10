@@ -11,6 +11,9 @@ export interface EdumapsExport {
 	mapdata: EdumapsObject;
 	// The columns of the map. Entries that are not objects are left out.
 	paths: EdumapsObject[];
+	// The drawings on the surface of the map. They are not part of a column or box.
+	arrows: EdumapsObject[];
+	labels: EdumapsObject[];
 }
 
 const SUPPORTED_FORMAT_VERSIONS = new Set<unknown>([2, 3]);
@@ -52,7 +55,13 @@ export const parseEdumapsExport = (content: string): EdumapsExport | EdumapsExpo
 		return EdumapsExportError.MAP_TITLE_MISSING;
 	}
 
-	const edumapsExport: EdumapsExport = { title, mapdata, paths: toEdumapsObjects(json.paths) };
+	const edumapsExport: EdumapsExport = {
+		title,
+		mapdata,
+		paths: toEdumapsObjects(json.paths),
+		arrows: toEdumapsObjects(json.arrows),
+		labels: toEdumapsObjects(json.labels),
+	};
 
 	return edumapsExport;
 };

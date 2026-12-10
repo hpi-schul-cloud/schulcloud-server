@@ -33,4 +33,8 @@ export class MeUc {
 	public async updateMeReleaseDatePreference(userId: EntityId, releaseDate: Date): Promise<void> {
 		await this.userService.updateUserReleaseDatePreference(userId, releaseDate);
 	}
+
+	public async updateMeVisibility(userId: EntityId, discoverable: boolean): Promise<void> {
+		await this.userService.updateUserDiscoverable(userId, discoverable);
+	}
 }

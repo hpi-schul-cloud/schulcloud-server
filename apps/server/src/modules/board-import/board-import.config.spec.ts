@@ -2,6 +2,66 @@ import { validateSync } from 'class-validator';
 import { BoardImportConfig, BoardImportFileConfig, BoardImportSourceRequestConfig } from './board-import.config';
 
 describe(BoardImportConfig.name, () => {
+	describe('maxOpenJobsPerUser', () => {
+		const setup = (maxOpenJobsPerUser: number) => {
+			const config = new BoardImportConfig();
+			config.maxOpenJobsPerUser = maxOpenJobsPerUser;
+
+			return { config };
+		};
+
+		describe('when the value is 1', () => {
+			it('should be valid', () => {
+				const { config } = setup(1);
+
+				const errors = validateSync(config);
+
+				expect(errors).toHaveLength(0);
+			});
+		});
+
+		describe('when the value is 0', () => {
+			it('should be invalid', () => {
+				const { config } = setup(0);
+
+				const errors = validateSync(config);
+
+				expect(errors).toHaveLength(1);
+				expect(errors[0].constraints).toHaveProperty('min');
+			});
+		});
+	});
+
+	describe('openJobMaxAgeInHours', () => {
+		const setup = (openJobMaxAgeInHours: number) => {
+			const config = new BoardImportConfig();
+			config.openJobMaxAgeInHours = openJobMaxAgeInHours;
+
+			return { config };
+		};
+
+		describe('when the value is 1', () => {
+			it('should be valid', () => {
+				const { config } = setup(1);
+
+				const errors = validateSync(config);
+
+				expect(errors).toHaveLength(0);
+			});
+		});
+
+		describe('when the value is 0', () => {
+			it('should be invalid', () => {
+				const { config } = setup(0);
+
+				const errors = validateSync(config);
+
+				expect(errors).toHaveLength(1);
+				expect(errors[0].constraints).toHaveProperty('min');
+			});
+		});
+	});
+
 	describe('jobRetentionInDays', () => {
 		const setup = (jobRetentionInDays: number) => {
 			const config = new BoardImportConfig();
@@ -82,7 +142,16 @@ describe(BoardImportSourceRequestConfig.name, () => {
 			const errors = validateSync(config);
 
 			expect(errors).toHaveLength(0);
-			expect(config).toEqual({ requestTimeoutInSeconds: 30, maxResponseSizeInBytes: 10485760, maxRedirects: 3 });
+			expect(config).toEqual({
+				requestTimeoutInSeconds: 30,
+				maxResponseSizeInBytes: 10485760,
+				maxRedirects: 3,
+				minIntervalInMilliseconds: 200,
+				minIntervalsByHost: [],
+				maxRetries: 3,
+				retryDelayInMilliseconds: 1000,
+				maxRetryDelayInSeconds: 30,
+			});
 		});
 	});
 
@@ -119,6 +188,48 @@ describe(BoardImportSourceRequestConfig.name, () => {
 
 			expect(errors).toHaveLength(1);
 			expect(errors[0].constraints).toHaveProperty('max');
+		});
+	});
+
+	describe('when a host has an own minimum interval', () => {
+		it('should be valid', () => {
+			const { config } = setup();
+			config.minIntervalsByHost = ['www.source.example=1000'];
+
+			const errors = validateSync(config);
+
+			expect(errors).toHaveLength(0);
+		});
+	});
+
+	describe('when the interval of a host is above the maximum delay of a timer', () => {
+		it('should be invalid', () => {
+			const { config } = setup();
+			config.minIntervalsByHost = ['www.source.example=3000000000'];
+
+			const errors = validateSync(config);
+
+			expect(errors).toHaveLength(1);
+			expect(errors[0].constraints).toHaveProperty('hasMinIntervalOfHostBelowTimerMax');
+		});
+	});
+
+	describe('when an entry is not a lowercase host name with a number of milliseconds', () => {
+		it.each([
+			'www.source.example',
+			'www.source.example=',
+			'www.source.example=1s',
+			'=1000',
+			'*.source.example=1000',
+			'WWW.source.example=1000',
+		])('should be invalid for %s', (entry) => {
+			const { config } = setup();
+			config.minIntervalsByHost = [entry];
+
+			const errors = validateSync(config);
+
+			expect(errors).toHaveLength(1);
+			expect(errors[0].constraints).toHaveProperty('matches');
 		});
 	});
 });
