@@ -120,19 +120,22 @@ describe(BoardImportJob.name, () => {
 	});
 
 	describe('getProgress', () => {
+		const file: PlannedElement = { type: PlannedElementType.FILE, url: 'https://files.example/1', name: 'file.pdf' };
+		const text: PlannedElement = { type: PlannedElementType.TEXT, html: '<p>Text</p>' };
 		const plan = boardPlanFactory.build({
 			columns: [
 				{
 					title: 'First',
 					cards: [
-						{ title: 'Card 1', elements: [] },
-						{ title: 'Card 2', elements: [] },
+						{ title: 'Card 1', elements: [file, text, file] },
+						{ title: 'Card 2', elements: [file, text, file, file] },
 					],
 				},
 				{ title: 'Second', cards: [{ title: 'Card 3', elements: [] }] },
 				{ title: 'Third', cards: [] },
 			],
 		});
+		const total = 3;
 
 		describe('when the job has no plan', () => {
 			const setup = () => {
@@ -153,13 +156,12 @@ describe(BoardImportJob.name, () => {
 		describe('when the job has a plan and no checkpoints', () => {
 			const setup = () => {
 				const job = boardImportJobFactory.build({ plan });
-				const total = 6;
 
-				return { job, total };
+				return { job };
 			};
 
-			it('should count the columns and the cards of the plan as total', () => {
-				const { job, total } = setup();
+			it('should count only the cards of the plan as total', () => {
+				const { job } = setup();
 
 				const result = job.getProgress();
 
@@ -174,14 +176,13 @@ describe(BoardImportJob.name, () => {
 					{ columnId: newId(), cardIds: [], notes: [] },
 				];
 				const job = boardImportJobFactory.build({ plan, checkpoints });
-				const total = 6;
-				const imported = 4;
+				const imported = 2;
 
-				return { job, total, imported };
+				return { job, imported };
 			};
 
-			it('should count the created columns and cards as imported', () => {
-				const { job, total, imported } = setup();
+			it('should count only the complete cards as imported', () => {
+				const { job, imported } = setup();
 
 				const result = job.getProgress();
 
@@ -189,58 +190,40 @@ describe(BoardImportJob.name, () => {
 			});
 		});
 
-		describe('when the plan has files', () => {
-			const file: PlannedElement = { type: PlannedElementType.FILE, url: 'https://files.example/1', name: 'file.pdf' };
-			const text: PlannedElement = { type: PlannedElementType.TEXT, html: '<p>Text</p>' };
-			const planWithFiles = boardPlanFactory.build({
-				columns: [
-					{
-						title: 'Column',
-						cards: [
-							{ title: 'Closed card', elements: [file, text, file] },
-							{ title: 'Open card', elements: [file, text, file, file] },
-							{ title: 'Next card', elements: [file] },
-						],
-					},
-				],
+		describe('when an attempt stopped during a card', () => {
+			const setup = () => {
+				const openCard = { cardId: newId(), elementIds: [newId(), newId(), newId(), newId()], writtenElements: 3 };
+				const checkpoints: BoardImportCheckpoint[] = [{ columnId: newId(), cardIds: [newId()], notes: [], openCard }];
+				const job = boardImportJobFactory.build({ plan, checkpoints });
+				const imported = 1;
+
+				return { job, imported };
+			};
+
+			it('should not count the open card as imported', () => {
+				const { job, imported } = setup();
+
+				const result = job.getProgress();
+
+				expect(result).toEqual({ total, imported });
 			});
-			describe('when the job has no checkpoints', () => {
-				const setup = () => {
-					const job = boardImportJobFactory.build({ plan: planWithFiles });
-					// 1 column, 3 cards and 6 files.
-					const total = 10;
+		});
 
-					return { job, total };
-				};
+		describe('when the plan has no cards', () => {
+			const setup = () => {
+				const emptyPlan = boardPlanFactory.build({ columns: [{ title: 'Empty', cards: [] }] });
+				const checkpoints: BoardImportCheckpoint[] = [{ columnId: newId(), cardIds: [], notes: [] }];
+				const job = boardImportJobFactory.build({ plan: emptyPlan, checkpoints });
 
-				it('should count the files of the plan in the total', () => {
-					const { job, total } = setup();
+				return { job };
+			};
 
-					const result = job.getProgress();
+			it('should return a progress without cards', () => {
+				const { job } = setup();
 
-					expect(result).toEqual({ total, imported: 0 });
-				});
-			});
+				const result = job.getProgress();
 
-			describe('when the job has a closed card and an open card', () => {
-				const setup = () => {
-					const openCard = { cardId: newId(), elementIds: [newId(), newId(), newId(), newId()], writtenElements: 3 };
-					const checkpoints: BoardImportCheckpoint[] = [{ columnId: newId(), cardIds: [newId()], notes: [], openCard }];
-					const job = boardImportJobFactory.build({ plan: planWithFiles, checkpoints });
-					const total = 10;
-					// The column, the closed card with its 2 files, and the 2 files in the written elements of the open card.
-					const imported = 6;
-
-					return { job, total, imported };
-				};
-
-				it('should count the files of the closed card and the written files of the open card as imported', () => {
-					const { job, total, imported } = setup();
-
-					const result = job.getProgress();
-
-					expect(result).toEqual({ total, imported });
-				});
+				expect(result).toEqual({ total: 0, imported: 0 });
 			});
 		});
 
