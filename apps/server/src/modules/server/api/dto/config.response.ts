@@ -71,6 +71,9 @@ export class ConfigResponse {
 	ALERT_STATUS_URL: string | null;
 
 	@ApiProperty()
+	FEATURE_QUICK_NAVIGATION_ENABLED: boolean;
+
+	@ApiProperty()
 	FEATURE_FWU_CONTENT_ENABLED: boolean;
 
 	@ApiProperty()
@@ -298,6 +301,7 @@ export class ConfigResponse {
 		this.ADMIN_TABLES_DISPLAY_CONSENT_COLUMN = config.adminTablesDisplayConsentColumn;
 		this.ALERT_STATUS_URL = config.alertStatusUrl;
 		this.CALENDAR_SERVICE_ENABLED = config.calendarServiceEnabled;
+		this.FEATURE_QUICK_NAVIGATION_ENABLED = config.featureQuickNavigationEnabled;
 		this.FEATURE_FWU_CONTENT_ENABLED = config.fwuContentEnabled;
 		this.TEACHER_STUDENT_VISIBILITY__IS_CONFIGURABLE = config.teacherStudentVisibilityIsConfigurable;
 		this.TEACHER_STUDENT_VISIBILITY__IS_ENABLED_BY_DEFAULT = config.teacherStudentVisibilityIsEnabledByDefault;

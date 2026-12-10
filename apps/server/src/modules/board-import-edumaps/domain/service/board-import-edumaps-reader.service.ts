@@ -28,8 +28,8 @@ export class BoardImportEdumapsReaderService implements BoardImportSourceReader 
 		boardImportSourceReaderRegistryService.registerReader(this);
 	}
 
-	// Rejects with BoardImportJobRejectedError when the job has no content that is an export or when the map is not a
-	// pinboard, and with another error when a request for a player page fails and a new attempt can help.
+	// Rejects with BoardImportJobRejectedError when the job has no content that is an export, and with another error
+	// when a request for a player page fails and a new attempt can help.
 	public async readBoard(job: BoardImportJob, signal: AbortSignal): Promise<IntermediateBoard> {
 		const { content } = job.source;
 		const edumapsExport = content === undefined ? EdumapsExportError.NOT_JSON : parseEdumapsExport(content);

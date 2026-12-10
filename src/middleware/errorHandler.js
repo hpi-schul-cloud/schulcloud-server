@@ -1,4 +1,5 @@
 const { Configuration } = require('@hpi-schul-cloud/commons');
+const cookie = require('cookie');
 const jwt = require('jsonwebtoken');
 const OpenApiValidator = require('express-openapi-validator');
 
@@ -20,6 +21,20 @@ const { redactSecretsInText } = require('../../dist/apps/server/infra/logger/url
 
 const MAX_LEVEL_FILTER = 12;
 
+// The same lookup as the authentication (CustomJwtStrategy): the jwt cookie first, then the Authorization header.
+// The browser sends the cookie, the legacy client sends the header.
+const getJwtFromRequest = (req) => {
+	const cookies = cookie.parse(req.headers.cookie || '');
+	if (cookies.jwt) {
+		return cookies.jwt;
+	}
+	if (req.headers.authorization) {
+		return req.headers.authorization.replace('Bearer ', '');
+	}
+
+	return undefined;
+};
+
 const getRequestInfo = (req) => {
 	const info = {
 		url: redactSecretsInText(req.originalUrl),
@@ -28,11 +43,10 @@ const getRequestInfo = (req) => {
 	};
 
 	try {
-		let decodedJWT;
-		if (req.headers.authorization) {
-			decodedJWT = jwt.decode(req.headers.authorization.replace('Bearer ', ''));
-		}
+		const token = getJwtFromRequest(req);
+		const decodedJWT = token ? jwt.decode(token) : undefined;
 
+		// user is always an object: a field that is sometimes a text and sometimes an object cannot be indexed in Loki.
 		if (decodedJWT && decodedJWT.accountId) {
 			info.user = {
 				accountId: decodedJWT.accountId,
@@ -44,33 +58,95 @@ const getRequestInfo = (req) => {
 					supportUserId: decodedJWT.supportUserId,
 				};
 			}
-		} else if (req.headers.authorization) {
-			info.user = 'Can not decode jwt.';
+		} else if (token) {
+			info.user = { status: 'Can not decode jwt.' };
 		} else {
-			info.user = 'No jwt is set.';
+			info.user = { status: 'No jwt is set.' };
 		}
 	} catch (err) {
 		// Maybe we found a better solution, but we can not display the full error message with stack trace
 		// it can contain jwt informations
-		info.user = err.message;
+		info.user = { status: err.message };
 	}
 
 	return info;
 };
 
-const getErrorLogData = (error) => {
-	let errorLogData;
-	if (isApplicationError(error) || isFeatherError(error)) {
-		// Application and Feathers Errors - the log entry is masked by createLogEntry
-		// type is override by logger for logging type
-		errorLogData = { ...error, errorType: error.type };
-		// nested in errors
-		cleanupIncomingMessage(errorLogData.errors);
-	} else {
-		// Unhandled Errors
-		errorLogData = error;
+// The logger sets these fields of a log line itself. The same fields of an error are logged under another name,
+// otherwise the logger would overwrite them.
+const LOGGER_FIELDS = { level: 'errorLevel', type: 'errorType', timestamp: 'errorTimestamp' };
+
+const FALLBACK_MESSAGE = 'Error without a message';
+
+const isNonEmptyText = (value) => typeof value === 'string' && value !== '';
+
+/**
+ * The text for the "message" field of the log line. It is never empty and never an object:
+ * the logger writes an entry without a message text as { message: <whole entry> }, i.e. as JSON inside JSON.
+ */
+const getLogMessage = (error) => {
+	if (isNonEmptyText(error)) {
+		return error;
 	}
-	return errorLogData;
+
+	const message = getMessageFromUnhandledError(error || {});
+	if (isNonEmptyText(message)) {
+		return message;
+	}
+
+	return isNonEmptyText((error || {}).name) ? error.name : FALLBACK_MESSAGE;
+};
+
+// Application errors carry no status code, the log gets the one the response is sent with.
+const getLogCode = (error) => {
+	if (typeof error !== 'object' || error === null) {
+		return undefined;
+	}
+	if (error.code === undefined && isApplicationError(error)) {
+		return getErrorResponseFromBusinessError(error).code;
+	}
+
+	return error.code;
+};
+
+/**
+ * The fields of the error for the log line, on the root level of the entry.
+ * The message and name of most errors (Feathers, application and built-in errors) are not enumerable,
+ * so the spread does not copy them and they are set here.
+ */
+const getErrorLogData = (error) => {
+	// Something else than an error was thrown or passed to next(), e.g. a text.
+	const fields = typeof error === 'object' && error !== null ? { ...error } : {};
+
+	Object.entries(LOGGER_FIELDS).forEach(([field, logField]) => {
+		if (Object.prototype.hasOwnProperty.call(fields, field)) {
+			fields[logField] = fields[field];
+			delete fields[field];
+		}
+	});
+
+	if (isApplicationError(error) || isFeatherError(error)) {
+		// nested in errors
+		cleanupIncomingMessage(fields.errors);
+	}
+
+	const { message } = error || {};
+	if (typeof message === 'object' && message !== null) {
+		// Kept as data, the message field itself has to be a text.
+		fields.errorMessage = message;
+	}
+	fields.message = getLogMessage(error);
+
+	const name = isNonEmptyText(fields.name) ? fields.name : (error || {}).name;
+	if (name !== undefined) {
+		fields.name = name;
+	}
+	const code = getLogCode(error);
+	if (code !== undefined) {
+		fields.code = code;
+	}
+
+	return fields;
 };
 
 const skipErrorLogging = (error) =>
@@ -316,11 +392,12 @@ const createLogEntry = (buildEntry, error) => {
 		return maskLogEntry(buildEntry());
 	} catch {
 		const name = readSafely(() => error.name);
-		const message = readSafely(() => error.message);
+		// Without a message text the logger would nest this entry under "message".
+		const message = readSafely(() => getLogMessage(error)) || FALLBACK_MESSAGE;
 
 		return {
 			name: typeof name === 'string' ? name : undefined,
-			message: typeof message === 'string' ? message : undefined,
+			message,
 			maskingFailed: true,
 		};
 	}

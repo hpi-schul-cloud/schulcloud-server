@@ -31,7 +31,8 @@ const FILE_NOT_AVAILABLE_REASONS = new Set<BoardImportJobLogReason>([
 	BoardImportJobLogReason.SOURCE_TOO_MANY_REDIRECTS,
 ]);
 
-// Sends a file of the source to the file storage as a file of a board element. See ADR 0019 and ADR 0022.
+// Sends a file of the source to the file storage as a file of a board element, or a text of the source to a writer.
+// See ADR 0019, ADR 0022 and ADR 0023.
 @Injectable()
 export class BoardImportFileTransferService {
 	constructor(
@@ -54,6 +55,39 @@ export class BoardImportFileTransferService {
 		if (file.sizeInBytes !== undefined && file.sizeInBytes > this.fileConfig.maxSizeInBytes) {
 			return { failure: BoardImportFileTransferFailure.TOO_LARGE };
 		}
+
+		// A stream can be read only one time, so each call loads the file from the source again.
+		const result = await this.runWithTimeLimit(job, session, (signal) =>
+			session.call((token) => this.loadAndUpload(token, elementId, file, job.source.type, signal))
+		);
+
+		return result;
+	}
+
+	// Loads an HTML page from a file host of the source and gives its text to write. The time of the job for files and
+	// the failure rules of a file apply, but the page has the size limit of a source response. An error of write
+	// counts as an error of the transfer. Resolves and rejects in the same way as transfer.
+	public async transferText(
+		job: BoardImportJob,
+		textUrl: string,
+		session: BoardImportUserSession,
+		write: (html: string) => Promise<void>
+	): Promise<BoardImportFileTransferFailure | undefined> {
+		const result = await this.runWithTimeLimit(job, session, async (signal) => {
+			const html = await this.requestText(textUrl, job.source.type, signal);
+			await write(html);
+
+			return undefined;
+		});
+
+		return result.failure;
+	}
+
+	private async runWithTimeLimit(
+		job: BoardImportJob,
+		session: BoardImportUserSession,
+		run: (signal: AbortSignal) => Promise<string | undefined>
+	): Promise<BoardImportFileTransferResult> {
 		const timeLimitInMs = this.getTimeLimitInMs(job);
 		if (timeLimitInMs <= 0) {
 			return { failure: BoardImportFileTransferFailure.TIME_LIMIT };
@@ -64,8 +98,7 @@ export class BoardImportFileTransferService {
 		const signal = AbortSignal.any([session.signal, timeLimit.signal]);
 
 		try {
-			// A stream can be read only one time, so each call loads the file from the source again.
-			const title = await session.call((token) => this.loadAndUpload(token, elementId, file, job.source.type, signal));
+			const title = await run(signal);
 
 			return { title };
 		} catch (error) {
@@ -137,7 +170,11 @@ export class BoardImportFileTransferService {
 		if (isTimeLimitReached) {
 			return BoardImportFileTransferFailure.TIME_LIMIT;
 		}
-		if (error instanceof BoardImportSourceFileTooLargeError) {
+		const isTooLarge =
+			error instanceof BoardImportSourceFileTooLargeError ||
+			(error instanceof BoardImportJobRejectedError &&
+				error.reason === BoardImportJobLogReason.SOURCE_RESPONSE_TOO_LARGE);
+		if (isTooLarge) {
 			return BoardImportFileTransferFailure.TOO_LARGE;
 		}
 		if (error instanceof BoardImportJobRejectedError) {
@@ -200,6 +237,20 @@ export class BoardImportFileTransferService {
 			].includes(status);
 
 		return isRefusedForGood;
+	}
+
+	private async requestText(url: string, sourceType: string, signal: AbortSignal): Promise<string> {
+		const page = await this.httpClient.requestFilePage({
+			url,
+			sourceType,
+			signal,
+			maxSizeInBytes: this.fileConfig.maxSizeInBytes,
+		});
+		if (page.body === undefined) {
+			throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_FILE_NOT_READABLE);
+		}
+
+		return page.body;
 	}
 
 	// Resolves with the title that the content of an H5P file names.

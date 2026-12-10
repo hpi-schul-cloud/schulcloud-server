@@ -1,0 +1,1252 @@
+{
+	"uid": "board-import",
+	"title": "Board import",
+	"description": "State of the import of external boards: jobs, duration, failures, queue and workers.",
+	"tags": [
+		"board-import"
+	],
+	"editable": true,
+	"graphTooltip": 1,
+	"schemaVersion": 41,
+	"time": {
+		"from": "now-6h",
+		"to": "now"
+	},
+	"timezone": "browser",
+	"refresh": "1m",
+	"templating": {
+		"list": [
+			{
+				"name": "datasource",
+				"label": "Data source",
+				"type": "datasource",
+				"query": "prometheus",
+				"regex": "/victoriametrics/i",
+				"current": {}
+			},
+			{
+				"name": "cluster",
+				"label": "Cluster",
+				"type": "query",
+				"datasource": {
+					"type": "prometheus",
+					"uid": "${datasource}"
+				},
+				"definition": "label_values(sc_board_import_open_jobs, source)",
+				"query": {
+					"qryType": 1,
+					"query": "label_values(sc_board_import_open_jobs, source)",
+					"refId": "PrometheusVariableQueryEditor-VariableQuery"
+				},
+				"refresh": 2,
+				"sort": 1,
+				"multi": false,
+				"includeAll": false,
+				"allValue": null,
+				"current": {}
+			},
+			{
+				"name": "namespace",
+				"label": "Namespace",
+				"type": "query",
+				"datasource": {
+					"type": "prometheus",
+					"uid": "${datasource}"
+				},
+				"definition": "label_values(sc_board_import_open_jobs{source=~\"$cluster\"}, namespace)",
+				"query": {
+					"qryType": 1,
+					"query": "label_values(sc_board_import_open_jobs{source=~\"$cluster\"}, namespace)",
+					"refId": "PrometheusVariableQueryEditor-VariableQuery"
+				},
+				"refresh": 2,
+				"sort": 1,
+				"multi": false,
+				"includeAll": false,
+				"allValue": null,
+				"current": {}
+			},
+			{
+				"name": "import_source",
+				"label": "Import source",
+				"type": "query",
+				"datasource": {
+					"type": "prometheus",
+					"uid": "${datasource}"
+				},
+				"definition": "label_values(sc_board_import_open_jobs{source=~\"$cluster\", namespace=~\"$namespace\"}, import_source)",
+				"query": {
+					"qryType": 1,
+					"query": "label_values(sc_board_import_open_jobs{source=~\"$cluster\", namespace=~\"$namespace\"}, import_source)",
+					"refId": "PrometheusVariableQueryEditor-VariableQuery"
+				},
+				"refresh": 2,
+				"sort": 1,
+				"multi": true,
+				"includeAll": true,
+				"allValue": ".*",
+				"current": {
+					"text": "All",
+					"value": "$__all"
+				}
+			}
+		]
+	},
+	"panels": [
+		{
+			"id": 1,
+			"type": "row",
+			"title": "Current state",
+			"collapsed": false,
+			"gridPos": {
+				"x": 0,
+				"y": 0,
+				"w": 24,
+				"h": 1
+			},
+			"panels": []
+		},
+		{
+			"id": 2,
+			"type": "stat",
+			"title": "Waiting jobs",
+			"description": "Import jobs that no worker started yet.",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 0,
+				"y": 1,
+				"w": 4,
+				"h": 4
+			},
+			"targets": [
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "sum(max by (source, namespace, import_source) (sc_board_import_open_jobs{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\", status=\"waiting\"}))",
+					"legendFormat": "",
+					"refId": "A",
+					"instant": true,
+					"range": false,
+					"editorMode": "code"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"min": 0,
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "text",
+								"value": null
+							}
+						]
+					},
+					"color": {
+						"mode": "thresholds"
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": [
+						"lastNotNull"
+					],
+					"fields": "",
+					"values": false
+				},
+				"colorMode": "value",
+				"graphMode": "none",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 3,
+			"type": "stat",
+			"title": "Running jobs",
+			"description": "Import jobs that a worker processes.",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 4,
+				"y": 1,
+				"w": 4,
+				"h": 4
+			},
+			"targets": [
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "sum(max by (source, namespace, import_source) (sc_board_import_open_jobs{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\", status=\"running\"}))",
+					"legendFormat": "",
+					"refId": "A",
+					"instant": true,
+					"range": false,
+					"editorMode": "code"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"min": 0,
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "text",
+								"value": null
+							}
+						]
+					},
+					"color": {
+						"mode": "thresholds"
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": [
+						"lastNotNull"
+					],
+					"fields": "",
+					"values": false
+				},
+				"colorMode": "value",
+				"graphMode": "none",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 4,
+			"type": "stat",
+			"title": "Overdue jobs",
+			"description": "Running jobs that started before the maximum duration of a job. Such a job has no worker any more.",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 8,
+				"y": 1,
+				"w": 4,
+				"h": 4
+			},
+			"targets": [
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "sum(max by (source, namespace, import_source) (sc_board_import_overdue_jobs{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\"}))",
+					"legendFormat": "",
+					"refId": "A",
+					"instant": true,
+					"range": false,
+					"editorMode": "code"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"min": 0,
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "green",
+								"value": null
+							},
+							{
+								"color": "red",
+								"value": 1
+							}
+						]
+					},
+					"color": {
+						"mode": "thresholds"
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": [
+						"lastNotNull"
+					],
+					"fields": "",
+					"values": false
+				},
+				"colorMode": "value",
+				"graphMode": "none",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 5,
+			"type": "stat",
+			"title": "Messages in the queue",
+			"description": "Messages in the queue board-import-job that wait for a worker.",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 12,
+				"y": 1,
+				"w": 4,
+				"h": 4
+			},
+			"targets": [
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "max(rabbitmq_queue_messages_ready{source=~\"$cluster\", namespace=~\"$namespace\", queue=\"board-import-job\"})",
+					"legendFormat": "",
+					"refId": "A",
+					"instant": true,
+					"range": false,
+					"editorMode": "code"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"min": 0,
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "text",
+								"value": null
+							}
+						]
+					},
+					"color": {
+						"mode": "thresholds"
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": [
+						"lastNotNull"
+					],
+					"fields": "",
+					"values": false
+				},
+				"colorMode": "value",
+				"graphMode": "none",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 6,
+			"type": "stat",
+			"title": "Workers",
+			"description": "Ready pods of the import worker.",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 16,
+				"y": 1,
+				"w": 4,
+				"h": 4
+			},
+			"targets": [
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "max(kube_deployment_status_replicas_ready{source=~\"$cluster\", namespace=~\"$namespace\", deployment=\"board-import-worker-deployment\"})",
+					"legendFormat": "",
+					"refId": "A",
+					"instant": true,
+					"range": false,
+					"editorMode": "code"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"min": 0,
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "text",
+								"value": null
+							}
+						]
+					},
+					"color": {
+						"mode": "thresholds"
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": [
+						"lastNotNull"
+					],
+					"fields": "",
+					"values": false
+				},
+				"colorMode": "value",
+				"graphMode": "none",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 7,
+			"type": "stat",
+			"title": "Failure share",
+			"description": "Share of failed jobs in all ended jobs of the selected time range. Failures with the cause user are not included.",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 20,
+				"y": 1,
+				"w": 4,
+				"h": 4
+			},
+			"targets": [
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "sum(increase(sc_board_import_jobs_failed_total{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\", cause!=\"user\"}[$__range])) / (sum(increase(sc_board_import_jobs_failed_total{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\", cause!=\"user\"}[$__range])) + sum(increase(sc_board_import_jobs_finished_total{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\"}[$__range])))",
+					"legendFormat": "",
+					"refId": "A",
+					"instant": true,
+					"range": false,
+					"editorMode": "code"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "percentunit",
+					"min": 0,
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "green",
+								"value": null
+							},
+							{
+								"color": "orange",
+								"value": 0.2
+							},
+							{
+								"color": "red",
+								"value": 0.5
+							}
+						]
+					},
+					"color": {
+						"mode": "thresholds"
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": [
+						"lastNotNull"
+					],
+					"fields": "",
+					"values": false
+				},
+				"colorMode": "value",
+				"graphMode": "none",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 8,
+			"type": "row",
+			"title": "Jobs",
+			"collapsed": false,
+			"gridPos": {
+				"x": 0,
+				"y": 5,
+				"w": 24,
+				"h": 1
+			},
+			"panels": []
+		},
+		{
+			"id": 9,
+			"type": "timeseries",
+			"title": "Created jobs for each source",
+			"description": "Jobs that users started.",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 0,
+				"y": 6,
+				"w": 12,
+				"h": 8
+			},
+			"targets": [
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "sum by (import_source) (increase(sc_board_import_jobs_created_total{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\"}[$__interval]))",
+					"legendFormat": "{{import_source}}",
+					"refId": "A",
+					"instant": false,
+					"range": true,
+					"editorMode": "code"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"min": 0,
+					"custom": {
+						"drawStyle": "bars",
+						"fillOpacity": 60,
+						"lineWidth": 1,
+						"showPoints": "never",
+						"stacking": {
+							"mode": "normal",
+							"group": "A"
+						}
+					},
+					"color": {
+						"mode": "palette-classic"
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "table",
+					"placement": "bottom",
+					"calcs": [
+						"lastNotNull",
+						"max"
+					]
+				},
+				"tooltip": {
+					"mode": "multi",
+					"sort": "desc"
+				}
+			}
+		},
+		{
+			"id": 10,
+			"type": "timeseries",
+			"title": "Ended jobs for each source and result",
+			"description": "Jobs with the end status finished or failed.",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 12,
+				"y": 6,
+				"w": 12,
+				"h": 8
+			},
+			"targets": [
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "sum by (import_source) (increase(sc_board_import_jobs_finished_total{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\"}[$__interval]))",
+					"legendFormat": "{{import_source}} finished",
+					"refId": "A",
+					"instant": false,
+					"range": true,
+					"editorMode": "code"
+				},
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "sum by (import_source) (increase(sc_board_import_jobs_failed_total{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\"}[$__interval]))",
+					"legendFormat": "{{import_source}} failed",
+					"refId": "B",
+					"instant": false,
+					"range": true,
+					"editorMode": "code"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"min": 0,
+					"custom": {
+						"drawStyle": "bars",
+						"fillOpacity": 60,
+						"lineWidth": 1,
+						"showPoints": "never",
+						"stacking": {
+							"mode": "normal",
+							"group": "A"
+						}
+					},
+					"color": {
+						"mode": "palette-classic"
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "table",
+					"placement": "bottom",
+					"calcs": [
+						"lastNotNull",
+						"max"
+					]
+				},
+				"tooltip": {
+					"mode": "multi",
+					"sort": "desc"
+				}
+			}
+		},
+		{
+			"id": 11,
+			"type": "timeseries",
+			"title": "Failure share for each source",
+			"description": "Share of failed jobs in all ended jobs. Failures with the cause user are not included.",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 0,
+				"y": 14,
+				"w": 12,
+				"h": 8
+			},
+			"targets": [
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "sum by (import_source) (increase(sc_board_import_jobs_failed_total{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\", cause!=\"user\"}[$__rate_interval])) / (sum by (import_source) (increase(sc_board_import_jobs_failed_total{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\", cause!=\"user\"}[$__rate_interval])) + sum by (import_source) (increase(sc_board_import_jobs_finished_total{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\"}[$__rate_interval])))",
+					"legendFormat": "{{import_source}}",
+					"refId": "A",
+					"instant": false,
+					"range": true,
+					"editorMode": "code"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "percentunit",
+					"min": 0,
+					"custom": {
+						"drawStyle": "line",
+						"fillOpacity": 10,
+						"lineWidth": 1,
+						"showPoints": "never",
+						"stacking": {
+							"mode": "none",
+							"group": "A"
+						}
+					},
+					"color": {
+						"mode": "palette-classic"
+					},
+					"max": 1
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "table",
+					"placement": "bottom",
+					"calcs": [
+						"lastNotNull",
+						"max"
+					]
+				},
+				"tooltip": {
+					"mode": "multi",
+					"sort": "desc"
+				}
+			}
+		},
+		{
+			"id": 12,
+			"type": "timeseries",
+			"title": "Failed jobs for each cause and reason",
+			"description": "The cause tells who can correct the failure: user, source or system.",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 12,
+				"y": 14,
+				"w": 12,
+				"h": 8
+			},
+			"targets": [
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "sum by (cause, reason) (increase(sc_board_import_jobs_failed_total{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\"}[$__interval]))",
+					"legendFormat": "{{cause}}: {{reason}}",
+					"refId": "A",
+					"instant": false,
+					"range": true,
+					"editorMode": "code"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"min": 0,
+					"custom": {
+						"drawStyle": "bars",
+						"fillOpacity": 60,
+						"lineWidth": 1,
+						"showPoints": "never",
+						"stacking": {
+							"mode": "normal",
+							"group": "A"
+						}
+					},
+					"color": {
+						"mode": "palette-classic"
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "table",
+					"placement": "bottom",
+					"calcs": [
+						"lastNotNull",
+						"max"
+					]
+				},
+				"tooltip": {
+					"mode": "multi",
+					"sort": "desc"
+				}
+			}
+		},
+		{
+			"id": 13,
+			"type": "timeseries",
+			"title": "Retried attempts for each source",
+			"description": "Attempts that went back to the queue after an error in the import run.",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 0,
+				"y": 22,
+				"w": 12,
+				"h": 8
+			},
+			"targets": [
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "sum by (import_source) (increase(sc_board_import_job_attempts_retried_total{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\"}[$__interval]))",
+					"legendFormat": "{{import_source}}",
+					"refId": "A",
+					"instant": false,
+					"range": true,
+					"editorMode": "code"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"min": 0,
+					"custom": {
+						"drawStyle": "bars",
+						"fillOpacity": 60,
+						"lineWidth": 1,
+						"showPoints": "never",
+						"stacking": {
+							"mode": "normal",
+							"group": "A"
+						}
+					},
+					"color": {
+						"mode": "palette-classic"
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "table",
+					"placement": "bottom",
+					"calcs": [
+						"lastNotNull",
+						"max"
+					]
+				},
+				"tooltip": {
+					"mode": "multi",
+					"sort": "desc"
+				}
+			}
+		},
+		{
+			"id": 14,
+			"type": "row",
+			"title": "Duration",
+			"collapsed": false,
+			"gridPos": {
+				"x": 0,
+				"y": 30,
+				"w": 24,
+				"h": 1
+			},
+			"panels": []
+		},
+		{
+			"id": 15,
+			"type": "timeseries",
+			"title": "Duration of a job for each source",
+			"description": "Time from the first start of a job to its end status.",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 0,
+				"y": 31,
+				"w": 12,
+				"h": 8
+			},
+			"targets": [
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "histogram_quantile(0.5, sum by (le, import_source) (increase(sc_board_import_job_duration_seconds_bucket{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\"}[$__rate_interval])))",
+					"legendFormat": "{{import_source}} p50",
+					"refId": "A",
+					"instant": false,
+					"range": true,
+					"editorMode": "code"
+				},
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "histogram_quantile(0.95, sum by (le, import_source) (increase(sc_board_import_job_duration_seconds_bucket{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\"}[$__rate_interval])))",
+					"legendFormat": "{{import_source}} p95",
+					"refId": "B",
+					"instant": false,
+					"range": true,
+					"editorMode": "code"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "s",
+					"min": 0,
+					"custom": {
+						"drawStyle": "line",
+						"fillOpacity": 10,
+						"lineWidth": 1,
+						"showPoints": "never",
+						"stacking": {
+							"mode": "none",
+							"group": "A"
+						}
+					},
+					"color": {
+						"mode": "palette-classic"
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "table",
+					"placement": "bottom",
+					"calcs": [
+						"lastNotNull",
+						"max"
+					]
+				},
+				"tooltip": {
+					"mode": "multi",
+					"sort": "desc"
+				}
+			}
+		},
+		{
+			"id": 16,
+			"type": "timeseries",
+			"title": "Wait time of a job for each source",
+			"description": "Time from the creation of a job to its first start.",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 12,
+				"y": 31,
+				"w": 12,
+				"h": 8
+			},
+			"targets": [
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "histogram_quantile(0.5, sum by (le, import_source) (increase(sc_board_import_job_wait_seconds_bucket{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\"}[$__rate_interval])))",
+					"legendFormat": "{{import_source}} p50",
+					"refId": "A",
+					"instant": false,
+					"range": true,
+					"editorMode": "code"
+				},
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "histogram_quantile(0.95, sum by (le, import_source) (increase(sc_board_import_job_wait_seconds_bucket{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\"}[$__rate_interval])))",
+					"legendFormat": "{{import_source}} p95",
+					"refId": "B",
+					"instant": false,
+					"range": true,
+					"editorMode": "code"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "s",
+					"min": 0,
+					"custom": {
+						"drawStyle": "line",
+						"fillOpacity": 10,
+						"lineWidth": 1,
+						"showPoints": "never",
+						"stacking": {
+							"mode": "none",
+							"group": "A"
+						}
+					},
+					"color": {
+						"mode": "palette-classic"
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "table",
+					"placement": "bottom",
+					"calcs": [
+						"lastNotNull",
+						"max"
+					]
+				},
+				"tooltip": {
+					"mode": "multi",
+					"sort": "desc"
+				}
+			}
+		},
+		{
+			"id": 17,
+			"type": "row",
+			"title": "Queue and workers",
+			"collapsed": false,
+			"gridPos": {
+				"x": 0,
+				"y": 39,
+				"w": 24,
+				"h": 1
+			},
+			"panels": []
+		},
+		{
+			"id": 18,
+			"type": "timeseries",
+			"title": "Open jobs for each source and status",
+			"description": "Jobs without an end status, counted in the database.",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 0,
+				"y": 40,
+				"w": 8,
+				"h": 8
+			},
+			"targets": [
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "sum by (import_source, status) (max by (source, namespace, import_source, status) (sc_board_import_open_jobs{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\"}))",
+					"legendFormat": "{{import_source}} {{status}}",
+					"refId": "A",
+					"instant": false,
+					"range": true,
+					"editorMode": "code"
+				},
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "sum by (import_source) (max by (source, namespace, import_source) (sc_board_import_overdue_jobs{source=~\"$cluster\", namespace=~\"$namespace\", import_source=~\"$import_source\"}))",
+					"legendFormat": "{{import_source}} overdue",
+					"refId": "B",
+					"instant": false,
+					"range": true,
+					"editorMode": "code"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"min": 0,
+					"custom": {
+						"drawStyle": "line",
+						"fillOpacity": 10,
+						"lineWidth": 1,
+						"showPoints": "never",
+						"stacking": {
+							"mode": "none",
+							"group": "A"
+						}
+					},
+					"color": {
+						"mode": "palette-classic"
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "table",
+					"placement": "bottom",
+					"calcs": [
+						"lastNotNull",
+						"max"
+					]
+				},
+				"tooltip": {
+					"mode": "multi",
+					"sort": "desc"
+				}
+			}
+		},
+		{
+			"id": 19,
+			"type": "timeseries",
+			"title": "Messages in the queue",
+			"description": "Messages of the queue board-import-job: ready messages wait for a worker, unacknowledged messages are in work.",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 8,
+				"y": 40,
+				"w": 8,
+				"h": 8
+			},
+			"targets": [
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "max(rabbitmq_queue_messages_ready{source=~\"$cluster\", namespace=~\"$namespace\", queue=\"board-import-job\"})",
+					"legendFormat": "ready",
+					"refId": "A",
+					"instant": false,
+					"range": true,
+					"editorMode": "code"
+				},
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "max(rabbitmq_queue_messages_unacked{source=~\"$cluster\", namespace=~\"$namespace\", queue=\"board-import-job\"})",
+					"legendFormat": "unacknowledged",
+					"refId": "B",
+					"instant": false,
+					"range": true,
+					"editorMode": "code"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"min": 0,
+					"custom": {
+						"drawStyle": "line",
+						"fillOpacity": 10,
+						"lineWidth": 1,
+						"showPoints": "never",
+						"stacking": {
+							"mode": "none",
+							"group": "A"
+						}
+					},
+					"color": {
+						"mode": "palette-classic"
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "table",
+					"placement": "bottom",
+					"calcs": [
+						"lastNotNull",
+						"max"
+					]
+				},
+				"tooltip": {
+					"mode": "multi",
+					"sort": "desc"
+				}
+			}
+		},
+		{
+			"id": 20,
+			"type": "timeseries",
+			"title": "Workers",
+			"description": "Pods of the import worker and consumers of the queue.",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 16,
+				"y": 40,
+				"w": 8,
+				"h": 8
+			},
+			"targets": [
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "max(kube_deployment_status_replicas_ready{source=~\"$cluster\", namespace=~\"$namespace\", deployment=\"board-import-worker-deployment\"})",
+					"legendFormat": "ready pods",
+					"refId": "A",
+					"instant": false,
+					"range": true,
+					"editorMode": "code"
+				},
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "max(kube_deployment_status_replicas{source=~\"$cluster\", namespace=~\"$namespace\", deployment=\"board-import-worker-deployment\"})",
+					"legendFormat": "pods",
+					"refId": "B",
+					"instant": false,
+					"range": true,
+					"editorMode": "code"
+				},
+				{
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"expr": "max(rabbitmq_queue_consumers{source=~\"$cluster\", namespace=~\"$namespace\", queue=\"board-import-job\"})",
+					"legendFormat": "consumers of the queue",
+					"refId": "C",
+					"instant": false,
+					"range": true,
+					"editorMode": "code"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"min": 0,
+					"custom": {
+						"drawStyle": "line",
+						"fillOpacity": 10,
+						"lineWidth": 1,
+						"showPoints": "never",
+						"stacking": {
+							"mode": "none",
+							"group": "A"
+						}
+					},
+					"color": {
+						"mode": "palette-classic"
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "table",
+					"placement": "bottom",
+					"calcs": [
+						"lastNotNull",
+						"max"
+					]
+				},
+				"tooltip": {
+					"mode": "multi",
+					"sort": "desc"
+				}
+			}
+		}
+	]
+}

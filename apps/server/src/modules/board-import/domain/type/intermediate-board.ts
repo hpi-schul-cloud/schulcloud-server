@@ -48,6 +48,8 @@ interface IntermediateCollaborativeTextElement {
 	type: IntermediateElementType.COLLABORATIVE_TEXT;
 	// The address of the text in the source.
 	url?: string;
+	// The address on a file host of the source that gives the content of the text as HTML.
+	textUrl?: string;
 }
 
 // Content of the source that the model has no type for. The source decides the value of kind.
@@ -104,6 +106,17 @@ export interface IntermediateConnection {
 	label?: string;
 }
 
+export enum IntermediateAnnotationType {
+	ARROW = 'arrow',
+	LABEL = 'label',
+}
+
+// A drawing that the source puts on the surface of the board and that is not part of a card. The model holds no
+// content and no place of the drawing.
+export interface IntermediateAnnotation {
+	type: IntermediateAnnotationType;
+}
+
 export interface IntermediateCard extends IntermediateVisibility {
 	title: string;
 	// A short text that the source shows above the title.
@@ -151,5 +164,9 @@ export interface IntermediateBoard {
 	// The font of the whole board, as a CSS font family.
 	fontFamily?: string;
 	connections?: IntermediateConnection[];
+	annotations?: IntermediateAnnotation[];
+	// The source shows the board in a layout that the source module does not know. The sections and cards are then
+	// in the default layout of the source.
+	layoutNotKnown?: boolean;
 	sections: IntermediateSection[];
 }

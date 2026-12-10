@@ -4,6 +4,8 @@
 
 Accepted (2026-11-24)
 
+[0024](0024-limits-for-users-and-for-requests-to-the-sources.md) makes the request rate to a source depend on the maximum number of workers (2026-12-07).
+
 ## Context
 
 The import worker has work only while users import boards. A worker that always runs uses resources without work. A fixed number of workers is too small when many users start an import at the same time.

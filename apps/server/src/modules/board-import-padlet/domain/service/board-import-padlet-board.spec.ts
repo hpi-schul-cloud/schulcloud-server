@@ -22,11 +22,12 @@ describe('mapPadletBoard', () => {
 		return isJsonObject(value) ? value : {};
 	};
 
-	const readData = (board: string): PadletBoardData => {
+	// The reader does not read the sections of a Padlet that does not show them, so such a board can have no fixture.
+	const readData = (board: string, hasSectionsFixture = true): PadletBoardData => {
 		const { wall } = readJson(`starting-state-${board}.json`);
 		const data: PadletBoardData = {
 			wall: isJsonObject(wall) ? wall : {},
-			sections: toJsonObjects(readJson(`sections-${board}.json`).data),
+			sections: hasSectionsFixture ? toJsonObjects(readJson(`sections-${board}.json`).data) : [],
 			posts: toJsonObjects(readJson(`posts-${board}.json`).data),
 		};
 
@@ -51,6 +52,9 @@ describe('mapPadletBoard', () => {
 		viz: 'shelf',
 		wish_arrangement: { group_by: 'section', default_section_id: 2 },
 	};
+
+	const wallOfMap = { ...wallWithoutSections, viz: 'map' };
+	const place = { latitude: 48.0676439, longitude: 11.5469239 };
 
 	const buildCard = (title: string): IntermediateCard => {
 		return { title, elements: [] };
@@ -145,6 +149,170 @@ describe('mapPadletBoard', () => {
 			const result = mapPadletBoard(data, source, isFileOfSource);
 
 			expect(result.sections).toEqual(expectedSections);
+		});
+	});
+
+	describe('when the Padlet is a map', () => {
+		const setup = () => {
+			const data = readData('map', false);
+			const expectedSections = [
+				{
+					title: '',
+					cards: [
+						{
+							...buildCard('FWU Institut für Film und Bild gGmbH, Bavariafilmplatz, Grünwald, Germany'),
+							coordinates: { latitude: 48.0676439, longitude: 11.5469239 },
+							elements: [{ type: IntermediateElementType.TEXT, html: '<p>FWU IfFuB</p>' }],
+						},
+						{
+							...buildCard('MaibornWolff Spain SL (Valencia), Carrer del Comte de Montornés, València'),
+							coordinates: { latitude: 39.4739832, longitude: -0.3722242 },
+							elements: [{ type: IntermediateElementType.TEXT, html: '<p>Spain</p>' }],
+						},
+						{
+							...buildCard('Augsburg, Germany'),
+							coordinates: { latitude: 48.3705449, longitude: 10.89779 },
+							elements: [
+								{ type: IntermediateElementType.TEXT, html: '<p>Skyline</p>' },
+								expect.objectContaining({ type: IntermediateElementType.FILE, name: 'Augsburg_skyline.jpg' }),
+							],
+						},
+					],
+				},
+			];
+
+			return { data, expectedSections };
+		};
+
+		it('should map the place of each post to the coordinates of its card, in the order of the posts', () => {
+			const { data, expectedSections } = setup();
+
+			const result = mapPadletBoard(data, source, isFileOfSource);
+
+			expect(result.sections).toEqual(expectedSections);
+		});
+	});
+
+	describe('when the Padlet is not a map', () => {
+		const setup = () => {
+			const locationName = 'Augsburg, Germany';
+			const post = buildPost({ subject: 'Class trip', location_point: place, location_name: locationName });
+			const data = buildData(wallWithoutSections, [], [post]);
+			const dataOfMap = buildData(wallOfMap, [], [post]);
+			const expectedCardOfMap = {
+				...buildCard('Class trip'),
+				coordinates: place,
+				elements: [{ type: IntermediateElementType.LOCATION, name: locationName }],
+			};
+
+			return { data, dataOfMap, expectedCardOfMap };
+		};
+
+		it('should map no coordinates and no place name, which the same post on a map has', () => {
+			const { data, dataOfMap, expectedCardOfMap } = setup();
+
+			const result = mapPadletBoard(data, source, isFileOfSource);
+			const resultOfMap = mapPadletBoard(dataOfMap, source, isFileOfSource);
+
+			expect(result.sections[0].cards[0]).toEqual(buildCard('Class trip'));
+			expect(resultOfMap.sections[0].cards[0]).toEqual(expectedCardOfMap);
+		});
+	});
+
+	describe('when a map groups its posts by section', () => {
+		const setup = () => {
+			const data = buildData(
+				{ ...wallWithSections, viz: 'map' },
+				[buildSection({ id: 2, title: 'section', sort_index: 1 })],
+				[buildPost({ subject: 'post', wall_section_id: 2, location_point: place })]
+			);
+
+			return { data, place };
+		};
+
+		it('should map the coordinates of a card in a section', () => {
+			const { data, place } = setup();
+
+			const result = mapPadletBoard(data, source, isFileOfSource);
+
+			expect(result.sections[0].cards[0].coordinates).toEqual(place);
+		});
+	});
+
+	describe('when a post of a map has no valid place', () => {
+		const setup = (locationPoint: unknown) => {
+			const data = buildData(
+				wallOfMap,
+				[],
+				[
+					buildPost({ subject: 'invalid', location_point: locationPoint, sort_index: 2 }),
+					buildPost({ subject: 'valid', location_point: place, sort_index: 1 }),
+				]
+			);
+
+			return { data, place };
+		};
+
+		it.each([
+			{ name: 'is missing', locationPoint: undefined },
+			{ name: 'is empty', locationPoint: {} },
+			{ name: 'is null', locationPoint: null },
+			{ name: 'has no longitude', locationPoint: { latitude: 48 } },
+			{ name: 'has texts as values', locationPoint: { latitude: '48', longitude: '11' } },
+			{ name: 'has a value that is not a number', locationPoint: { latitude: Number.NaN, longitude: 11 } },
+		])('should map no coordinates when the place $name', ({ locationPoint }) => {
+			const { data, place } = setup(locationPoint);
+
+			const result = mapPadletBoard(data, source, isFileOfSource);
+
+			expect(titlesOfCards(result.sections[0].cards)).toEqual(['invalid', 'valid']);
+			expect(result.sections[0].cards[0].coordinates).toBeUndefined();
+			expect(result.sections[0].cards[1].coordinates).toEqual(place);
+		});
+	});
+
+	describe('when a post of a map has another title than the name of its place', () => {
+		const setup = () => {
+			const locationName = 'Augsburg, Germany';
+			const data = buildData(
+				wallOfMap,
+				[],
+				[buildPost({ subject: 'Class trip', body: '<p>text</p>', location_name: ` ${locationName} ` })]
+			);
+			const expectedElements = [
+				{ type: IntermediateElementType.LOCATION, name: locationName },
+				{ type: IntermediateElementType.TEXT, html: '<p>text</p>' },
+			];
+
+			return { data, expectedElements };
+		};
+
+		it('should map the name of the place as the first element', () => {
+			const { data, expectedElements } = setup();
+
+			const result = mapPadletBoard(data, source, isFileOfSource);
+
+			expect(result.sections[0].cards[0].elements).toEqual(expectedElements);
+		});
+	});
+
+	describe('when a post of a map has no name of a place other than its title', () => {
+		const setup = (locationName: unknown) => {
+			const data = buildData(wallOfMap, [], [buildPost({ subject: 'Augsburg', location_name: locationName })]);
+
+			return { data };
+		};
+
+		it.each([
+			{ name: 'is the title', locationName: ' Augsburg ' },
+			{ name: 'is empty', locationName: ' ' },
+			{ name: 'is missing', locationName: undefined },
+		])('should map no element when the name $name', ({ locationName }) => {
+			const { data } = setup(locationName);
+
+			const result = mapPadletBoard(data, source, isFileOfSource);
+
+			expect(result.sections[0].cards[0].elements).toEqual([]);
 		});
 	});
 

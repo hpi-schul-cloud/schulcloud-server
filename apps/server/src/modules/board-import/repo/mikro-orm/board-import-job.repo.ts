@@ -23,6 +23,8 @@ interface AttemptUpdate {
 	$push?: Record<string, unknown>;
 }
 
+const OPEN_STATUSES = [BoardImportJobStatus.WAITING, BoardImportJobStatus.RUNNING];
+
 interface JobCountGroup {
 	_id: { sourceType: string; status: BoardImportJobStatus };
 	count: number;
@@ -55,11 +57,21 @@ export class BoardImportJobMikroOrmRepo
 		return domainObject;
 	}
 
+	public async countOpenByUser(userId: EntityId, createdAfter: Date): Promise<number> {
+		const count = await this.em.count(BoardImportJobEntity, {
+			userId: new ObjectId(userId),
+			status: { $in: OPEN_STATUSES },
+			createdAt: { $gt: createdAfter },
+		});
+
+		return count;
+	}
+
 	public async startAttempt(id: EntityId, now: Date): Promise<BoardImportJob | null> {
 		const document = await this.em.getCollection(BoardImportJobEntity).findOneAndUpdate(
 			{
 				_id: new ObjectId(id),
-				status: { $in: [BoardImportJobStatus.WAITING, BoardImportJobStatus.RUNNING] },
+				status: { $in: OPEN_STATUSES },
 			},
 			[
 				{
@@ -113,7 +125,7 @@ export class BoardImportJobMikroOrmRepo
 	public async failIfOpen(id: EntityId): Promise<boolean> {
 		const updatedCount = await this.em.nativeUpdate(
 			BoardImportJobEntity,
-			{ id, status: { $in: [BoardImportJobStatus.WAITING, BoardImportJobStatus.RUNNING] } },
+			{ id, status: { $in: OPEN_STATUSES } },
 			{ status: BoardImportJobStatus.FAILED, updatedAt: new Date() }
 		);
 		const isFailed = updatedCount > 0;
