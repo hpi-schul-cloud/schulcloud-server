@@ -115,5 +115,32 @@ describe('MailService', () => {
 				expect(logger.debug).toHaveBeenCalledWith(expect.objectContaining(expectedParams));
 			});
 		});
+		it('keeps sensitive message bodies out of the debug log when requested', async () => {
+			config.shouldSendEmail = false;
+			logger.debug.mockClear();
+			const data: Mail = {
+				mail: { plainTextContent: 'invitation with a secret token', subject: 'Invitation' },
+				recipients: ['test@test.org'],
+				from: 'noreply@dbildungscloud.de',
+			};
+
+			await service.send(data, { logContent: false });
+
+			expect(logger.debug).toHaveBeenCalledWith(expect.objectContaining({ plainTextContent: '' }));
+		});
+
+		it.each([
+			['blocked@example.com', 'The email has no deliverable recipients'],
+			['valid@test.org', 'Email delivery is disabled'],
+		])('rejects the undeliverable recipient %s when delivery is required', async (recipient, message) => {
+			config.shouldSendEmail = false;
+			const data: Mail = {
+				mail: { plainTextContent: 'Invitation link', subject: 'Invitation' },
+				recipients: [recipient],
+				from: 'noreply@dbildungscloud.de',
+			};
+
+			await expect(service.send(data, { logContent: false, requireDelivery: true })).rejects.toThrow(message);
+		});
 	});
 });

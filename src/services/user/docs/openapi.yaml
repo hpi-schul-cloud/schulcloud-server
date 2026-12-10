@@ -69,8 +69,6 @@ components:
         schoolId:
           type: string
           pattern: '^[0-9a-f]{24}$'
-        sendRegistration:
-          type: boolean
         generateRegistrationLink:
           type: boolean
     userAdmin:
@@ -107,8 +105,6 @@ components:
         schoolId:
           type: string
           pattern: '^[0-9a-f]{24}$'
-        sendRegistration:
-          type: boolean
         generateRegistrationLink:
           type: boolean
     admin_list:

@@ -1,90 +1,157 @@
 import { createMock } from '@golevelup/ts-jest';
-import { type AccountService } from '@modules/account';
+import { type MailService } from '@infra/mail';
+import { Account, AccountService } from '@modules/account';
+import { RoleName } from '@modules/role';
+import { type Role } from '@modules/role/repo';
 import { ForbiddenException } from '@nestjs/common';
 import { Permission } from '@shared/domain/interface';
-import {
-	type RegistrationEmailFeathersApp,
-	type RegistrationEmailUser,
-	UserRegistrationEmailUc,
-} from './user-registration-email.uc';
+import { type User, UserMikroOrmRepo } from '../repo';
+import { SchoolUserAdministrationConfig } from './school-user-administration.config';
+import { UserRegistrationEmailUc } from './user-registration-email.uc';
 
 describe(UserRegistrationEmailUc.name, () => {
-	const currentUserId = '507f1f77bcf86cd799439011';
-	const recipientId = '507f1f77bcf86cd799439012';
-	const recipient: RegistrationEmailUser = {
-		_id: recipientId,
-		schoolId: 'school',
-		email: 'recipient@example.org',
-		firstName: 'First',
-		lastName: 'Last',
-		roles: [{ name: 'student' }],
-	};
-
-	const setup = () => {
+	const setup = (role = RoleName.STUDENT) => {
 		const accounts = createMock<AccountService>();
 		accounts.findMultipleByUserId.mockResolvedValue([]);
-		const services = {
-			users: {
-				get: jest.fn().mockResolvedValue({ permissions: [Permission.STUDENT_LIST] }),
-				patch: jest.fn(),
-			},
-			usersModel: {
-				get: jest.fn().mockResolvedValue({ schoolId: 'school' }),
-				find: jest.fn().mockResolvedValue([recipient]),
-			},
-			roles: { get: jest.fn() },
-			registrationlink: { create: jest.fn().mockResolvedValue({ shortLink: 'https://example.org/registration' }) },
-			mails: { create: jest.fn() },
-		};
-		const app: RegistrationEmailFeathersApp = { service: (path) => services[path] };
-		return { app, accounts, services, uc: new UserRegistrationEmailUc(accounts) };
-	};
-
-	it('sends the existing registration link and records delivery for a school user', async () => {
-		const { app, services, uc } = setup();
-
-		await uc.sendForSchool(app, currentUserId, [recipientId]);
-
-		expect(services.registrationlink.create).toHaveBeenCalledWith(
-			expect.objectContaining({ toHash: recipient.email, schoolId: recipient.schoolId })
-		);
-		expect(services.mails.create).toHaveBeenCalledWith(
-			expect.objectContaining({
-				email: recipient.email,
-				content: expect.objectContaining({ text: expect.stringContaining('https://example.org/registration') }),
+		const repo = createMock<UserMikroOrmRepo>();
+		repo.getOrSetRegistrationHash.mockResolvedValue('stored-token');
+		const mail = createMock<MailService>();
+		const uc = new UserRegistrationEmailUc(
+			accounts,
+			repo,
+			mail,
+			createMock<SchoolUserAdministrationConfig>({
+				host: 'https://example.org/',
+				sender: 'sender@example.org',
+				title: 'Test school',
 			})
 		);
-		expect(services.users.patch).toHaveBeenCalledWith(recipientId, { preferences: { registrationMailSend: true } });
+		const recipient = createMock<User>({
+			id: 'recipient',
+			email: 'recipient@example.org',
+			school: { id: 'school' },
+			getRoles: () => [createMock<Role>({ name: role })],
+			preferences: {},
+		});
+		return { accounts, repo, mail, uc, recipient };
+	};
+
+	it.each([
+		[RoleName.STUDENT, ''],
+		[RoleName.TEACHER, '/byemployee'],
+	])('sends the existing registration URL for %s without putting it into the mail log', async (role, suffix) => {
+		const { repo, mail, uc, recipient } = setup(role);
+
+		await uc.send([recipient]);
+
+		expect(mail.send).toHaveBeenCalledWith(
+			expect.objectContaining({
+				recipients: [recipient.email],
+				mail: expect.objectContaining({
+					plainTextContent: expect.stringContaining(
+						`https://example.org/registration/school${suffix}?importHash=stored-token`
+					),
+				}),
+			}),
+			expect.objectContaining({ logContent: false })
+		);
+		expect(repo.markRegistrationMailSent).toHaveBeenCalledWith(recipient.id);
 	});
 
-	it('rejects a request containing an out-of-school user before sending any mail', async () => {
-		const { app, services, uc } = setup();
-		services.usersModel.find.mockResolvedValue([{ ...recipient, schoolId: 'different school' }]);
+	it('skips recipients who already have an account', async () => {
+		const { accounts, repo, mail, uc, recipient } = setup();
+		accounts.findMultipleByUserId.mockResolvedValue([createMock<Account>({ userId: recipient.id })]);
 
-		await expect(uc.sendForSchool(app, currentUserId, [recipientId])).rejects.toThrow(ForbiddenException);
+		await uc.send([recipient]);
 
-		expect(services.registrationlink.create).not.toHaveBeenCalled();
-		expect(services.mails.create).not.toHaveBeenCalled();
+		expect(repo.getOrSetRegistrationHash).not.toHaveBeenCalled();
+		expect(mail.send).not.toHaveBeenCalled();
+		expect(repo.markRegistrationMailSent).not.toHaveBeenCalled();
 	});
 
-	it('rejects a caller without either user-list permission', async () => {
-		const { app, services, uc } = setup();
-		services.users.get.mockResolvedValue({ permissions: [] });
+	it('keeps the send preference unchanged if delivery fails', async () => {
+		const { repo, mail, uc, recipient } = setup();
+		mail.send.mockRejectedValue(new Error('Mail service unavailable'));
 
-		await expect(uc.sendForSchool(app, currentUserId, [recipientId])).rejects.toThrow(ForbiddenException);
+		await expect(uc.send([recipient])).rejects.toThrow('Mail service unavailable');
 
-		expect(services.usersModel.find).not.toHaveBeenCalled();
+		expect(repo.getOrSetRegistrationHash).toHaveBeenCalledTimes(1);
+		expect(repo.markRegistrationMailSent).not.toHaveBeenCalled();
 	});
 
-	it('skips users who already have accounts', async () => {
-		const { accounts, app, services, uc } = setup();
-		type Account = Awaited<ReturnType<AccountService['findMultipleByUserId']>>[number];
-		accounts.findMultipleByUserId.mockResolvedValue([createMock<Account>({ userId: recipientId })]);
+	describe('school bulk invitations', () => {
+		const actorWith = (...permissions: Permission[]) =>
+			createMock<User>({
+				school: { id: 'school' },
+				getRoles: () => [createMock<Role>({ resolvePermissions: () => permissions })],
+			});
 
-		await uc.send(app, [recipient]);
+		it.each([
+			[RoleName.STUDENT, Permission.STUDENT_LIST],
+			[RoleName.TEACHER, Permission.TEACHER_LIST],
+		])('allows a same-school %s with the matching list permission', async (role, permission) => {
+			const { repo, mail, uc, recipient } = setup(role);
+			repo.findByIds.mockResolvedValue([recipient]);
 
-		expect(services.registrationlink.create).not.toHaveBeenCalled();
-		expect(services.mails.create).not.toHaveBeenCalled();
-		expect(services.users.patch).not.toHaveBeenCalled();
+			await uc.sendForSchool(actorWith(permission), [recipient.id]);
+
+			expect(mail.send).toHaveBeenCalledTimes(1);
+		});
+
+		it('rejects the whole mixed batch when the caller cannot list teachers', async () => {
+			const { repo, mail, uc, recipient } = setup(RoleName.STUDENT);
+			const teacher = createMock<User>({
+				id: 'teacher',
+				school: { id: 'school' },
+				getRoles: () => [createMock<Role>({ name: RoleName.TEACHER })],
+			});
+			repo.findByIds.mockResolvedValue([recipient, teacher]);
+
+			await expect(uc.sendForSchool(actorWith(Permission.STUDENT_LIST), [recipient.id, teacher.id])).rejects.toThrow(
+				ForbiddenException
+			);
+			expect(repo.getOrSetRegistrationHash).not.toHaveBeenCalled();
+			expect(mail.send).not.toHaveBeenCalled();
+		});
+
+		it('uses the first role consistently for the list permission and invitation URL', async () => {
+			const { repo, mail, uc, recipient } = setup();
+			const multiRole = createMock<User>({
+				id: recipient.id,
+				email: recipient.email,
+				school: recipient.school,
+				getRoles: () => [createMock<Role>({ name: RoleName.TEACHER }), createMock<Role>({ name: RoleName.STUDENT })],
+				preferences: {},
+			});
+			repo.findByIds.mockResolvedValue([multiRole]);
+
+			await expect(uc.sendForSchool(actorWith(Permission.STUDENT_LIST), [recipient.id])).rejects.toThrow(
+				ForbiddenException
+			);
+			expect(repo.getOrSetRegistrationHash).not.toHaveBeenCalled();
+
+			await uc.sendForSchool(actorWith(Permission.TEACHER_LIST), [recipient.id]);
+			expect(mail.send).toHaveBeenCalledWith(
+				expect.objectContaining({
+					mail: expect.objectContaining({ plainTextContent: expect.stringContaining('/byemployee?importHash=') }),
+				}),
+				expect.objectContaining({ requireDelivery: true })
+			);
+		});
+
+		it('rejects a matching role from a different school', async () => {
+			const { repo, mail, uc } = setup();
+			const foreign = createMock<User>({
+				id: 'foreign',
+				school: { id: 'other-school' },
+				getRoles: () => [createMock<Role>({ name: RoleName.STUDENT })],
+			});
+			repo.findByIds.mockResolvedValue([foreign]);
+
+			await expect(uc.sendForSchool(actorWith(Permission.STUDENT_LIST), [foreign.id])).rejects.toThrow(
+				ForbiddenException
+			);
+			expect(mail.send).not.toHaveBeenCalled();
+		});
 	});
 });

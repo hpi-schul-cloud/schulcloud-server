@@ -1,11 +1,12 @@
 import { FindOptions } from '@mikro-orm/core';
 import { EntityData, EntityName, Populate } from '@mikro-orm/core/typings';
+import { ObjectId } from '@mikro-orm/mongodb';
 import type { SystemEntity } from '@modules/system/repo';
 import { Injectable } from '@nestjs/common';
 import { IFindOptions, SortOrder } from '@shared/domain/interface/find-options';
 import { EntityId } from '@shared/domain/types/entity-id';
 import { BaseDomainObjectRepo } from '@shared/repo/base-domain-object.repo';
-import { School, SchoolProps, SchoolPurpose, SchoolQuery, SchoolRepo } from '../domain';
+import { School, SchoolProps, SchoolPurpose, SchoolQuery, SchoolRepo, type SchoolUserCreationRules } from '../domain';
 import { SchoolEntityMapper } from './mapper';
 import { SchoolEntity } from './school.entity';
 import { SchoolScope } from './scope/school.scope';
@@ -14,6 +15,21 @@ import { SchoolScope } from './scope/school.scope';
 export class SchoolMikroOrmRepo extends BaseDomainObjectRepo<School, SchoolEntity> implements SchoolRepo {
 	get entityName(): EntityName<SchoolEntity> {
 		return SchoolEntity;
+	}
+
+	public async getUserCreationRules(schoolId: EntityId): Promise<SchoolUserCreationRules | null> {
+		const school = await this.em.getCollection(SchoolEntity).findOne<{
+			ldapSchoolIdentifier?: string;
+			source?: string;
+			permissions?: SchoolUserCreationRules['permissionOverrides'];
+		}>({ _id: new ObjectId(schoolId) }, { projection: { ldapSchoolIdentifier: 1, source: 1, permissions: 1 } });
+
+		return school
+			? {
+					externallyManaged: !!school.ldapSchoolIdentifier || !!school.source,
+					permissionOverrides: school.permissions ?? {},
+				}
+			: null;
 	}
 
 	public async getSchools(query: SchoolQuery, options?: IFindOptions<SchoolProps>): Promise<School[]> {

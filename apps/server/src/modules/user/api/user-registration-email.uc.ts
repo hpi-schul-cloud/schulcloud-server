@@ -1,124 +1,102 @@
-import { Configuration } from '@hpi-schul-cloud/commons';
+import { MailService } from '@infra/mail';
 import { AccountService } from '@modules/account';
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { RoleName } from '@modules/role';
+import { BadRequestException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { Permission } from '@shared/domain/interface';
-
-type LegacyId = string | { toString(): string };
-type LegacyRole = LegacyId | { name: string };
-
-export interface RegistrationEmailUser {
-	_id: LegacyId;
-	schoolId: LegacyId;
-	email: string;
-	firstName: string;
-	lastName: string;
-	roles: LegacyRole[];
-	preferences?: { registrationMailSend?: boolean };
-}
-
-interface RegistrationEmailServices {
-	users: {
-		get(id: string): Promise<{ permissions?: Permission[] }>;
-		patch(id: LegacyId, data: { preferences: { registrationMailSend: boolean } }): Promise<unknown>;
-	};
-	usersModel: {
-		get(id: string): Promise<{ schoolId: LegacyId }>;
-		find(params: {
-			query: { _id: { $in: string[] }; $select: string[]; $populate: string };
-			paginate: false;
-		}): Promise<RegistrationEmailUser[]>;
-	};
-	roles: { get(id: LegacyId): Promise<{ name: string }> };
-	registrationlink: {
-		create(data: {
-			role: { name: string };
-			save: boolean;
-			patchUser: boolean;
-			schoolId: LegacyId;
-			toHash: string;
-		}): Promise<{ shortLink: string }>;
-	};
-	mails: {
-		create(data: { email: string; subject: string; content: { text: string; html: string } }): Promise<unknown>;
-	};
-}
-
-export interface RegistrationEmailFeathersApp {
-	service<Path extends keyof RegistrationEmailServices>(path: Path): RegistrationEmailServices[Path];
-}
+import { randomBytes } from 'node:crypto';
+import { User, UserMikroOrmRepo } from '../repo';
+import {
+	SCHOOL_USER_ADMINISTRATION_CONFIG_TOKEN,
+	SchoolUserAdministrationConfig,
+} from './school-user-administration.config';
 
 @Injectable()
 export class UserRegistrationEmailUc {
-	constructor(private readonly accountService: AccountService) {}
+	constructor(
+		private readonly accountService: AccountService,
+		private readonly userRepo: UserMikroOrmRepo,
+		private readonly mailService: MailService,
+		@Inject(SCHOOL_USER_ADMINISTRATION_CONFIG_TOKEN) private readonly config: SchoolUserAdministrationConfig
+	) {}
 
-	public async sendForSchool(
-		app: RegistrationEmailFeathersApp,
-		currentUserId: string,
-		userIds: string[]
-	): Promise<void> {
-		const { permissions = [] } = await app.service('users').get(currentUserId);
-		if (!permissions.includes(Permission.STUDENT_LIST) && !permissions.includes(Permission.TEACHER_LIST)) {
-			throw new ForbiddenException('Sending registration emails requires STUDENT_LIST or TEACHER_LIST');
+	public async sendForSchool(actor: User, userIds: string[]): Promise<void> {
+		const permissions = new Set(actor.getRoles().flatMap((role) => role.resolvePermissions()));
+		if (!permissions.has(Permission.STUDENT_LIST) && !permissions.has(Permission.TEACHER_LIST)) {
+			throw new ForbiddenException('You do not have permission to send registration emails');
 		}
 
-		const currentUser = await app.service('usersModel').get(currentUserId);
-		const users = await app.service('usersModel').find({
-			query: {
-				_id: { $in: userIds },
-				$select: ['schoolId', 'email', 'firstName', 'lastName', 'preferences'],
-				$populate: 'roles',
-			},
-			paginate: false,
+		const ids = [...new Set(userIds.map((id) => id.toLowerCase()))];
+		if (ids.length === 0) {
+			return;
+		}
+
+		const users = await this.userRepo.findByIds(ids, true);
+		const unauthorized = users.some((user) => {
+			const role = user.getRoles()[0]?.name;
+			const mayInvite =
+				(role === RoleName.STUDENT && permissions.has(Permission.STUDENT_LIST)) ||
+				(role === RoleName.TEACHER && permissions.has(Permission.TEACHER_LIST));
+			return user.school.id !== actor.school.id || !mayInvite;
 		});
-		if (
-			users.length !== new Set(userIds.map((id) => id.toLowerCase())).size ||
-			users.some((user) => String(user.schoolId) !== String(currentUser.schoolId))
-		) {
-			throw new ForbiddenException('Registration links can only be sent to users of your school');
+		if (users.length !== ids.length || unauthorized) {
+			throw new ForbiddenException('You do not have permission to invite all selected users');
 		}
 
-		await this.send(app, users);
+		await this.send(users);
 	}
 
-	public async send(app: RegistrationEmailFeathersApp, users: RegistrationEmailUser[]): Promise<void> {
-		const accounts = await this.accountService.findMultipleByUserId(users.map((user) => String(user._id)));
-		const registeredIds = new Set(accounts.map((account) => String(account.userId)));
+	public async send(users: User[]): Promise<void> {
+		if (users.length === 0) {
+			return;
+		}
+
+		const accounts = await this.accountService.findMultipleByUserId(users.map((user) => user.id));
+		const registeredIds = new Set(accounts.map((account) => account.userId));
 
 		for (const user of users) {
-			if (!registeredIds.has(String(user._id))) {
-				// Send sequentially as in the Feathers service.
-
-				await this.sendToUser(app, user);
+			if (!registeredIds.has(user.id)) {
+				await this.sendToUser(user);
 			}
 		}
 	}
 
-	private async sendToUser(app: RegistrationEmailFeathersApp, user: RegistrationEmailUser): Promise<void> {
-		const userRole = user.roles[0];
-		const role =
-			typeof userRole === 'object' && 'name' in userRole ? userRole : await app.service('roles').get(userRole);
-		const { shortLink } = await app.service('registrationlink').create({
-			role,
-			save: true,
-			patchUser: true,
-			schoolId: user.schoolId,
-			toHash: user.email,
-		});
+	private async sendToUser(user: User): Promise<void> {
+		const role = user.getRoles()[0];
+		if (!role || !user.email) {
+			throw new BadRequestException('The user needs a role and an email address to receive a registration email');
+		}
 
-		const title = String(Configuration.get('SC_TITLE'));
-		await app.service('mails').create({
-			email: user.email,
-			subject: `Einladung für die Nutzung der ${title}!`,
-			content: {
-				text: `Einladung in die ${title}\nHallo ${user.firstName} ${user.lastName}!\n\nDu wurdest eingeladen, der ${title} beizutreten, bitte vervollständige deine Registrierung unter folgendem Link: \n${shortLink}\n\nViel Spaß und einen guten Start wünscht dir dein ${title}-Team`,
-				html: '',
+		const importHash = await this.userRepo.getOrSetRegistrationHash(user, randomBytes(32).toString('base64url'));
+		if (!importHash) {
+			throw new BadRequestException('The registration recipient changed. Reload the user and retry.');
+		}
+
+		const suffix = role.name === RoleName.STUDENT ? '' : '/byemployee';
+		const url = new URL(`${this.config.host.replace(/\/+$/, '')}/registration/${user.school.id}${suffix}`);
+		url.searchParams.set('importHash', importHash);
+		const title = this.config.title;
+		await this.mailService.send(
+			{
+				recipients: [user.email],
+				from: this.config.sender,
+				mail: {
+					subject: `Einladung für die Nutzung der ${title}!`,
+					plainTextContent: [
+						`Einladung in die ${title}`,
+						`Hallo ${user.firstName} ${user.lastName}!`,
+						'',
+						`Du wurdest eingeladen, der ${title} beizutreten, bitte vervollständige deine Registrierung unter folgendem Link: `,
+						url.toString(),
+						'',
+						`Viel Spaß und einen guten Start wünscht dir dein ${title}-Team`,
+					].join('\n'),
+				},
 			},
-		});
+			{ logContent: false, requireDelivery: true }
+		);
 
 		if (!user.preferences?.registrationMailSend) {
-			await app.service('users').patch(user._id, {
-				preferences: { ...user.preferences, registrationMailSend: true },
-			});
+			await this.userRepo.markRegistrationMailSent(user.id);
 		}
 	}
 }
