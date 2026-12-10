@@ -1,5 +1,10 @@
 import { type BoardImportJob } from '../../domain';
-import { BoardImportJobResponse, BoardImportNoteResponse, BoardImportProgressResponse } from '../dto';
+import {
+	BoardImportJobListResponse,
+	BoardImportJobResponse,
+	BoardImportNoteResponse,
+	BoardImportProgressResponse,
+} from '../dto';
 
 export class BoardImportJobResponseMapper {
 	public static mapToResponse(job: BoardImportJob): BoardImportJobResponse {
@@ -7,10 +12,21 @@ export class BoardImportJobResponseMapper {
 		const response = new BoardImportJobResponse({
 			id: job.id,
 			status: job.status,
+			sourceType: job.source.type,
+			createdAt: job.createdAt,
+			title: job.plan?.title,
+			boardId: job.boardId,
 			failureReason: job.failureReason,
 			notes: job.getAllNotes().map((note) => new BoardImportNoteResponse(note)),
 			progress: progress && new BoardImportProgressResponse(progress),
 		});
+
+		return response;
+	}
+
+	public static mapToListResponse(jobs: BoardImportJob[]): BoardImportJobListResponse {
+		const data = jobs.map((job) => BoardImportJobResponseMapper.mapToResponse(job));
+		const response = new BoardImportJobListResponse(data);
 
 		return response;
 	}

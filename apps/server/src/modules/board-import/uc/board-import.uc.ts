@@ -50,6 +50,12 @@ export class BoardImportUc {
 		return job;
 	}
 
+	public async getJobs(userId: EntityId, target: BoardImportTarget): Promise<BoardImportJob[]> {
+		const jobs = await this.boardImportJobService.findByUserAndTarget(userId, target);
+
+		return jobs;
+	}
+
 	private async resolveEnabledSource(input: BoardImportInput): Promise<BoardImportSource> {
 		if ('link' in input) {
 			const source = this.boardImportSourceService.resolveSource(input.link);

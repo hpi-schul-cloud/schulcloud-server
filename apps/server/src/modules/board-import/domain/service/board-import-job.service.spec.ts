@@ -116,11 +116,11 @@ describe(BoardImportJobService.name, () => {
 
 				repo.save.mockImplementationOnce((job: BoardImportJob) => Promise.resolve(job));
 
-				return { userId, source, target, status, expiresAt, attempts };
+				return { userId, source, target, status, expiresAt, attempts, now };
 			};
 
 			it('should save a waiting job that expires after the retention time', async () => {
-				const { userId, source, target, status, expiresAt, attempts } = setup();
+				const { userId, source, target, status, expiresAt, attempts, now } = setup();
 
 				const job = await service.create(userId, source, target);
 
@@ -133,6 +133,7 @@ describe(BoardImportJobService.name, () => {
 					status,
 					expiresAt,
 					attempts,
+					createdAt: now,
 					checkpoints: [],
 				});
 			});
@@ -278,6 +279,27 @@ describe(BoardImportJobService.name, () => {
 
 				expect(repo.findById).toHaveBeenCalledWith(job.id);
 				expect(result).toBe(job);
+			});
+		});
+	});
+
+	describe('findByUserAndTarget', () => {
+		describe('when the repo returns jobs', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build();
+
+				repo.findByUserAndTarget.mockResolvedValueOnce([job]);
+
+				return { job };
+			};
+
+			it('should return the jobs', async () => {
+				const { job } = setup();
+
+				const result = await service.findByUserAndTarget(job.userId, job.target);
+
+				expect(repo.findByUserAndTarget).toHaveBeenCalledWith(job.userId, job.target, expect.any(Number));
+				expect(result).toEqual([job]);
 			});
 		});
 	});

@@ -459,4 +459,25 @@ describe(BoardImportUc.name, () => {
 			});
 		});
 	});
+
+	describe('getJobs', () => {
+		describe('when the user has jobs for the target', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build();
+
+				boardImportJobService.findByUserAndTarget.mockResolvedValueOnce([job]);
+
+				return { job };
+			};
+
+			it('should return the jobs of the user for the target', async () => {
+				const { job } = setup();
+
+				const result = await uc.getJobs(job.userId, job.target);
+
+				expect(boardImportJobService.findByUserAndTarget).toHaveBeenCalledWith(job.userId, job.target);
+				expect(result).toEqual([job]);
+			});
+		});
+	});
 });

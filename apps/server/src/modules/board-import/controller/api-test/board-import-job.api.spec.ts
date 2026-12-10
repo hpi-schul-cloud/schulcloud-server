@@ -52,6 +52,7 @@ import {
 	type BoardImportSource,
 	BoardImportSourceRegistryService,
 	BoardImportSourceService,
+	BoardImportTargetType,
 	IntermediateElementType,
 	PlannedElementType,
 } from '../../domain';
@@ -70,6 +71,17 @@ const taskcardsSource: BoardImportSource = {
 	link: 'https://www.taskcards.de/#/board/793bed21-a8ac-4a26-910e-2c3305ac6c0d',
 };
 const edumapsExportFixture = 'export-pinboard.json';
+const getExpectedJob = (entity: BoardImportJobEntity): Record<string, string> => {
+	const expectedJob = {
+		id: entity.id,
+		status: entity.status,
+		sourceType: entity.sourceType,
+		createdAt: entity.createdAt.toISOString(),
+		...(entity.plan && { title: entity.plan.title }),
+	};
+
+	return expectedJob;
+};
 const buildTaskcardsJob = (): BoardImportJob => boardImportJobFactory.build({ source: taskcardsSource });
 
 describe('Board Import Controller (API)', () => {
@@ -198,12 +210,18 @@ describe('Board Import Controller (API)', () => {
 			};
 
 			it('should return status 201 with the id and the status of the job', async () => {
-				const { loggedInClient, body, status } = await setup();
+				const { loggedInClient, source, body, status } = await setup();
 
 				const response = await loggedInClient.post('', body);
 
 				expect(response.status).toEqual(201);
-				expect(response.body).toEqual({ id: expect.any(String), status, notes: [] });
+				expect(response.body).toEqual({
+					id: expect.any(String),
+					status,
+					sourceType: source.type,
+					createdAt: expect.any(String),
+					notes: [],
+				});
 			});
 
 			it('should store the job', async () => {
@@ -433,12 +451,18 @@ describe('Board Import Controller (API)', () => {
 			};
 
 			it('should return status 201 with the id and the status of the job, without the content', async () => {
-				const { loggedInClient, body, status } = await setup();
+				const { loggedInClient, sourceType, body, status } = await setup();
 
 				const response = await loggedInClient.post('', body);
 
 				expect(response.status).toEqual(201);
-				expect(response.body).toEqual({ id: expect.any(String), status, notes: [] });
+				expect(response.body).toEqual({
+					id: expect.any(String),
+					status,
+					sourceType,
+					createdAt: expect.any(String),
+					notes: [],
+				});
 			});
 
 			it('should store the job with the content and without a link', async () => {
@@ -806,6 +830,102 @@ describe('Board Import Controller (API)', () => {
 		});
 	});
 
+	describe('[GET] board-import/jobs', () => {
+		describe('when the user is not logged in', () => {
+			it('should return status 401', async () => {
+				const response = await new TestApiClientBuilder(app, baseRouteName).build().get();
+
+				expect(response.status).toEqual(401);
+			});
+		});
+
+		describe('when the user and another user have jobs for the target', () => {
+			const setup = async () => {
+				const { loggedInClient, teacherUser } = await setupLoggedInClient();
+				const userId = new ObjectId(teacherUser.id);
+				const targetId = new ObjectId();
+				const boardId = new ObjectId();
+				const plan = boardPlanFactory.build();
+				const waitingJob = boardImportJobEntityFactory.build({ userId, targetId });
+				const runningJob = boardImportJobEntityFactory.build({
+					userId,
+					targetId,
+					status: BoardImportJobStatus.RUNNING,
+					plan,
+					boardId,
+				});
+				const jobOfOtherTarget = boardImportJobEntityFactory.build({ userId });
+				const jobOfOtherUser = boardImportJobEntityFactory.build({ targetId });
+				await em.persist([waitingJob, runningJob, jobOfOtherTarget, jobOfOtherUser]).flush();
+				await em
+					.getCollection(BoardImportJobEntity)
+					.updateOne({ _id: new ObjectId(waitingJob.id) }, { $set: { createdAt: new Date(Date.now() - 1000) } });
+				em.clear();
+				const query = { targetType: waitingJob.targetType, targetId: targetId.toHexString() };
+				const progress = { total: 0, imported: 0 };
+
+				return { loggedInClient, query, waitingJob, runningJob, boardId, progress };
+			};
+
+			it('should return only the jobs of the user for the target, the newest first', async () => {
+				const { loggedInClient, query, waitingJob, runningJob, boardId, progress } = await setup();
+
+				const response = await loggedInClient.get().query(query);
+
+				expect(response.status).toEqual(200);
+				expect(response.body).toEqual({
+					data: [
+						{
+							...getExpectedJob(runningJob),
+							boardId: boardId.toHexString(),
+							notes: [],
+							progress,
+						},
+						{ ...getExpectedJob(waitingJob), createdAt: expect.any(String), notes: [] },
+					],
+				});
+			});
+		});
+
+		describe('when only another user has jobs for the target', () => {
+			const setup = async () => {
+				const { loggedInClient } = await setupLoggedInClient();
+				const jobOfOtherUser = boardImportJobEntityFactory.build();
+				await em.persist(jobOfOtherUser).flush();
+				em.clear();
+				const query = { targetType: jobOfOtherUser.targetType, targetId: jobOfOtherUser.targetId.toHexString() };
+
+				return { loggedInClient, query };
+			};
+
+			it('should return an empty list', async () => {
+				const { loggedInClient, query } = await setup();
+
+				const response = await loggedInClient.get().query(query);
+
+				expect(response.status).toEqual(200);
+				expect(response.body).toEqual({ data: [] });
+			});
+		});
+
+		describe('when the target id is not a valid id', () => {
+			const setup = async () => {
+				const { loggedInClient } = await setupLoggedInClient();
+				const query = { targetType: BoardImportTargetType.ROOM, targetId: 'invalid-id' };
+
+				return { loggedInClient, query };
+			};
+
+			it('should return status 400', async () => {
+				const { loggedInClient, query } = await setup();
+
+				const response = await loggedInClient.get().query(query);
+
+				expect(response.status).toEqual(400);
+			});
+		});
+	});
+
 	describe('[GET] board-import/jobs/:jobId', () => {
 		describe('when the user is not authenticated', () => {
 			const setup = () => {
@@ -839,7 +959,7 @@ describe('Board Import Controller (API)', () => {
 				const response = await loggedInClient.get(entity.id);
 
 				expect(response.status).toEqual(200);
-				expect(response.body).toEqual({ id: entity.id, status: entity.status, notes: [] });
+				expect(response.body).toEqual({ ...getExpectedJob(entity), notes: [] });
 			});
 		});
 
@@ -865,7 +985,7 @@ describe('Board Import Controller (API)', () => {
 				const response = await loggedInClient.get(entity.id);
 
 				expect(response.status).toEqual(200);
-				expect(response.body).toEqual({ id: entity.id, status: entity.status, notes: [] });
+				expect(response.body).toEqual({ ...getExpectedJob(entity), notes: [] });
 			});
 		});
 
@@ -906,7 +1026,7 @@ describe('Board Import Controller (API)', () => {
 				const response = await loggedInClient.get(entity.id);
 
 				expect(response.status).toEqual(200);
-				expect(response.body).toEqual({ id: entity.id, status: entity.status, notes, progress });
+				expect(response.body).toEqual({ ...getExpectedJob(entity), notes, progress });
 			});
 		});
 
@@ -963,7 +1083,7 @@ describe('Board Import Controller (API)', () => {
 				const response = await loggedInClient.get(entity.id);
 
 				expect(response.status).toEqual(200);
-				expect(response.body).toEqual({ id: entity.id, status: entity.status, notes: [note], progress });
+				expect(response.body).toEqual({ ...getExpectedJob(entity), notes: [note], progress });
 			});
 		});
 
@@ -988,7 +1108,7 @@ describe('Board Import Controller (API)', () => {
 				const response = await loggedInClient.get(entity.id);
 
 				expect(response.status).toEqual(200);
-				expect(response.body).toEqual({ id: entity.id, status: entity.status, failureReason, notes: [] });
+				expect(response.body).toEqual({ ...getExpectedJob(entity), failureReason, notes: [] });
 			});
 		});
 

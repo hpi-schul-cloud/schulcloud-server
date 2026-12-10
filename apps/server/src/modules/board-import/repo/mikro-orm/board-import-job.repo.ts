@@ -1,4 +1,4 @@
-import { type EntityData, type EntityName } from '@mikro-orm/core';
+import { type EntityData, type EntityName, QueryOrder } from '@mikro-orm/core';
 import { ObjectId } from '@mikro-orm/mongodb';
 import { type EntityId } from '@shared/domain/types';
 import { BaseDomainObjectRepo } from '@shared/repo/base-domain-object.repo';
@@ -10,6 +10,7 @@ import {
 	type BoardImportJobRepo,
 	type BoardImportNote,
 	type BoardImportOpenCard,
+	type BoardImportTarget,
 	type BoardPlan,
 	BoardImportJobStatus,
 	BoardImportJobUnreadableError,
@@ -55,6 +56,21 @@ export class BoardImportJobMikroOrmRepo
 		const domainObject = this.mapEntityToDO(entity);
 
 		return domainObject;
+	}
+
+	public async findByUserAndTarget(
+		userId: EntityId,
+		target: BoardImportTarget,
+		limit: number
+	): Promise<BoardImportJob[]> {
+		const entities = await this.em.find(
+			BoardImportJobEntity,
+			{ userId: new ObjectId(userId), targetType: target.type, targetId: new ObjectId(target.id) },
+			{ orderBy: { createdAt: QueryOrder.DESC }, limit, refresh: true }
+		);
+		const domainObjects = entities.map((entity) => this.mapEntityToDO(entity));
+
+		return domainObjects;
 	}
 
 	public async countOpenByUser(userId: EntityId, createdAfter: Date): Promise<number> {

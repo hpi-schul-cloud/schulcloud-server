@@ -11,6 +11,7 @@ import {
 	type BoardImportNote,
 	BoardImportNoteType,
 	type BoardImportOpenCard,
+	BoardImportTargetType,
 	IntermediateElementType,
 	PlannedElementType,
 } from '../../domain';
@@ -716,6 +717,51 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
 				expect(result).toEqual(false);
 				expect(entity.status).toEqual(status);
+			});
+		});
+	});
+
+	describe('findByUserAndTarget', () => {
+		describe('when the user has jobs for the target and other jobs exist', () => {
+			const setup = async () => {
+				const userId = new ObjectId();
+				const targetId = new ObjectId();
+				const targetType = BoardImportTargetType.COURSE;
+				const [oldJob, middleJob, newJob] = boardImportJobEntityFactory.buildList(3, { userId, targetId, targetType });
+				const jobOfOtherUser = boardImportJobEntityFactory.build({ targetId, targetType });
+				const jobOfOtherTarget = boardImportJobEntityFactory.build({ userId, targetType });
+				const jobOfOtherTargetType = boardImportJobEntityFactory.build({
+					userId,
+					targetId,
+					targetType: BoardImportTargetType.ROOM,
+				});
+				await em.persist([oldJob, middleJob, newJob, jobOfOtherUser, jobOfOtherTarget, jobOfOtherTargetType]).flush();
+				const collection = em.getCollection(BoardImportJobEntity);
+				const now = Date.now();
+				await collection.updateOne({ _id: new ObjectId(oldJob.id) }, { $set: { createdAt: new Date(now - 2000) } });
+				await collection.updateOne({ _id: new ObjectId(middleJob.id) }, { $set: { createdAt: new Date(now - 1000) } });
+				await collection.updateOne({ _id: new ObjectId(newJob.id) }, { $set: { createdAt: new Date(now) } });
+				em.clear();
+
+				const target = { type: targetType, id: targetId.toHexString() };
+
+				return { userId: userId.toHexString(), target, oldJob, middleJob, newJob };
+			};
+
+			it('should return only the jobs of the user for the target, the newest first', async () => {
+				const { userId, target, oldJob, middleJob, newJob } = await setup();
+
+				const jobs = await repo.findByUserAndTarget(userId, target, 10);
+
+				expect(jobs.map((job) => job.id)).toEqual([newJob.id, middleJob.id, oldJob.id]);
+			});
+
+			it('should return not more jobs than the limit', async () => {
+				const { userId, target, middleJob, newJob } = await setup();
+
+				const jobs = await repo.findByUserAndTarget(userId, target, 2);
+
+				expect(jobs.map((job) => job.id)).toEqual([newJob.id, middleJob.id]);
 			});
 		});
 	});

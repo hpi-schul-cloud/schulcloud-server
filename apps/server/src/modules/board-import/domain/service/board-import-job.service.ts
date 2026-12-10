@@ -11,6 +11,7 @@ import { BoardImportJobStatus, type BoardImportSource, type BoardImportTarget } 
 
 const MILLISECONDS_PER_HOUR = 60 * 60 * 1000;
 const MILLISECONDS_PER_DAY = 24 * MILLISECONDS_PER_HOUR;
+const MAX_JOBS_PER_TARGET = 50;
 
 @Injectable()
 export class BoardImportJobService {
@@ -41,6 +42,7 @@ export class BoardImportJobService {
 			target,
 			expiresAt,
 			attempts: 0,
+			createdAt: new Date(),
 			checkpoints: [],
 		});
 
@@ -71,5 +73,11 @@ export class BoardImportJobService {
 		const job = await this.boardImportJobRepo.findById(id);
 
 		return job;
+	}
+
+	public async findByUserAndTarget(userId: EntityId, target: BoardImportTarget): Promise<BoardImportJob[]> {
+		const jobs = await this.boardImportJobRepo.findByUserAndTarget(userId, target, MAX_JOBS_PER_TARGET);
+
+		return jobs;
 	}
 }

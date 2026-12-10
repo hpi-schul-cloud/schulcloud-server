@@ -6,6 +6,7 @@ import {
 	type BoardImportJobStatus,
 	type BoardImportNote,
 	type BoardImportOpenCard,
+	type BoardImportTarget,
 	type BoardPlan,
 } from '../type';
 
@@ -14,6 +15,9 @@ export interface BoardImportJobRepo {
 
 	// Throws BoardImportJobUnreadableError when the stored job does not match the domain object.
 	findById(id: EntityId): Promise<BoardImportJob | null>;
+
+	// Returns the newest jobs of the user for the target, at most the given number.
+	findByUserAndTarget(userId: EntityId, target: BoardImportTarget, limit: number): Promise<BoardImportJob[]>;
 
 	// Counts the jobs of the user that have no end status and were created after the given date.
 	countOpenByUser(userId: EntityId, createdAfter: Date): Promise<number>;
