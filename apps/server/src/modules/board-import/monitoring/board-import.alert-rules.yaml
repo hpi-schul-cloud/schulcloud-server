@@ -1,0 +1,178 @@
+apiVersion: 1
+groups:
+- orgId: 1
+  name: board-import
+  folder: ''
+  interval: 1m
+  rules:
+  - uid: eg6r7etyxysxsc
+    title: 'Board import: overdue jobs'
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: P4455A22B976CD9FA
+      model:
+        editorMode: code
+        expr: max by (source, namespace, import_source) (sc_board_import_overdue_jobs) > 0
+        instant: true
+        intervalMs: 1000
+        maxDataPoints: 43200
+        range: false
+        refId: A
+    - refId: C
+      relativeTimeRange:
+        from: 0
+        to: 0
+      datasourceUid: __expr__
+      model:
+        conditions:
+        - evaluator:
+            params:
+            - 0
+            type: gt
+          operator:
+            type: and
+          query:
+            params:
+            - C
+          reducer:
+            params: []
+            type: last
+          type: query
+        datasource:
+          type: __expr__
+          uid: __expr__
+        expression: A
+        intervalMs: 1000
+        maxDataPoints: 43200
+        refId: C
+        type: threshold
+    noDataState: OK
+    execErrState: Error
+    for: 10m
+    annotations:
+      description: '{{ $values.A.Value }} import jobs of the source {{ $labels.import_source }} in {{ $labels.namespace }} on {{ $labels.source }} have the status running, but started before the maximum duration of a job.'
+      runbook_url: https://github.com/hpi-schul-cloud/schulcloud-server/blob/main/apps/server/src/modules/board-import/monitoring/runbooks/overdue-jobs.md
+      summary: Import jobs run longer than the maximum duration of a job
+    labels:
+      component: board-import
+    isPaused: false
+    notification_settings:
+      receiver: Board Import Slack
+  - uid: bg6r7eu4cqvwgc
+    title: 'Board import: queue is not processed'
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: P4455A22B976CD9FA
+      model:
+        editorMode: code
+        expr: max by (source, namespace) (rabbitmq_queue_messages_ready{queue="board-import-job"}) > 10 or (max by (source, namespace) (rabbitmq_queue_messages_ready{queue="board-import-job"}) > 0 and max by (source, namespace) (rabbitmq_queue_consumers{queue="board-import-job"}) == 0)
+        instant: true
+        intervalMs: 1000
+        maxDataPoints: 43200
+        range: false
+        refId: A
+    - refId: C
+      relativeTimeRange:
+        from: 0
+        to: 0
+      datasourceUid: __expr__
+      model:
+        conditions:
+        - evaluator:
+            params:
+            - 0
+            type: gt
+          operator:
+            type: and
+          query:
+            params:
+            - C
+          reducer:
+            params: []
+            type: last
+          type: query
+        datasource:
+          type: __expr__
+          uid: __expr__
+        expression: A
+        intervalMs: 1000
+        maxDataPoints: 43200
+        refId: C
+        type: threshold
+    noDataState: OK
+    execErrState: Error
+    for: 15m
+    annotations:
+      description: '{{ $values.A.Value }} messages wait in the queue board-import-job in {{ $labels.namespace }} on {{ $labels.source }}. Either more than 10 messages wait, or messages wait and no worker consumes the queue.'
+      runbook_url: https://github.com/hpi-schul-cloud/schulcloud-server/blob/main/apps/server/src/modules/board-import/monitoring/runbooks/queue-not-processed.md
+      summary: Import jobs wait in the queue and the workers do not process them fast enough
+    labels:
+      component: board-import
+    isPaused: false
+    notification_settings:
+      receiver: Board Import Slack
+  - uid: eg6r7eu9f1h4wc
+    title: 'Board import: failure rate of a source'
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: P4455A22B976CD9FA
+      model:
+        editorMode: code
+        expr: sum by (source, namespace, import_source) (increase(sc_board_import_jobs_failed_total{cause!="user"}[1h])) / (sum by (source, namespace, import_source) (increase(sc_board_import_jobs_failed_total{cause!="user"}[1h])) + (sum by (source, namespace, import_source) (increase(sc_board_import_jobs_finished_total[1h])) or 0 * sum by (source, namespace, import_source) (increase(sc_board_import_jobs_failed_total{cause!="user"}[1h])))) > 0.5
+        instant: true
+        intervalMs: 1000
+        maxDataPoints: 43200
+        range: false
+        refId: A
+    - refId: C
+      relativeTimeRange:
+        from: 0
+        to: 0
+      datasourceUid: __expr__
+      model:
+        conditions:
+        - evaluator:
+            params:
+            - 0
+            type: gt
+          operator:
+            type: and
+          query:
+            params:
+            - C
+          reducer:
+            params: []
+            type: last
+          type: query
+        datasource:
+          type: __expr__
+          uid: __expr__
+        expression: A
+        intervalMs: 1000
+        maxDataPoints: 43200
+        refId: C
+        type: threshold
+    noDataState: OK
+    execErrState: Error
+    for: 5m
+    annotations:
+      description: '{{ humanizePercentage $values.A.Value }} of the import jobs of the source {{ $labels.import_source }} in {{ $labels.namespace }} on {{ $labels.source }} failed in the last hour. Failures with the cause user are not included.'
+      runbook_url: https://github.com/hpi-schul-cloud/schulcloud-server/blob/main/apps/server/src/modules/board-import/monitoring/runbooks/source-failure-rate.md
+      summary: More than half of the import jobs of a source fail
+    labels:
+      component: board-import
+    isPaused: false
+    notification_settings:
+      receiver: Board Import Slack

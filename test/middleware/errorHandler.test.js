@@ -4,14 +4,17 @@ const http = require('http');
 const jwt = require('jsonwebtoken');
 const sinon = require('sinon');
 const request = require('supertest');
+const { PassThrough } = require('stream');
 const util = require('util');
+const winston = require('winston');
+const { UnauthorizedException } = require('@nestjs/common');
 const { ObjectId } = require('mongoose').Types;
 
 const logger = require('../../src/logger');
 const { getProductionFormat } = require('../../src/logger/utils');
 
 const errorHandler = require('../../src/middleware/errorHandler');
-const { ValidationError, AssertionError } = require('../../src/errors');
+const { ValidationError, AssertionError, BadRequest } = require('../../src/errors');
 const { API_VALIDATION_ERROR_TYPE } = require('../../src/errors/commonErrorTypes');
 
 const { isSecretDataKey } = errorHandler;
@@ -438,6 +441,194 @@ describe('errorHandler', () => {
 
 			expect(util.inspect(entry.deep, { depth: null })).to.contain('<max level exceeded>');
 			expect(entry.shallow).to.deep.equal({ password: '<secret>', inner: { value: 'kept' } });
+		});
+
+		describe('when the logger writes the entry', () => {
+			// A real winston logger with the production format: logger.error(entry) nests an entry without a message
+			// text under "message", which only shows in the written line.
+			const writeLogLine = (entry) =>
+				new Promise((resolve) => {
+					const stream = new PassThrough();
+					stream.once('data', (chunk) => resolve(chunk.toString()));
+					const productionLogger = winston.createLogger({
+						levels: winston.config.syslog.levels,
+						format: getProductionFormat(),
+						transports: [new winston.transports.Stream({ stream })],
+					});
+					productionLogger.error(entry);
+				});
+
+			const handleAndWrite = async (error, req = createRequest()) => {
+				const { entry } = runErrorHandler(error, req);
+				const output = await writeLogLine(entry);
+
+				return { output, line: JSON.parse(output) };
+			};
+
+			it('should write a feathers error as one flat line', async () => {
+				const { line } = await handleAndWrite(new BadRequest('Invalid id'));
+
+				expect(line).to.include({
+					level: 'error',
+					type: 'error',
+					message: 'Invalid id',
+					name: 'BadRequest',
+					code: 400,
+					className: 'bad-request',
+					errorType: 'FeathersError',
+					url: '/users',
+					method: 'POST',
+				});
+				expect(line.user).to.deep.equal({ status: 'No jwt is set.' });
+			});
+
+			it('should write an application error as one flat line with the code of the response', async () => {
+				const { line } = await handleAndWrite(new ValidationError(API_VALIDATION_ERROR_TYPE, { field: 'invalid' }));
+
+				expect(line).to.include({
+					level: 'error',
+					type: 'error',
+					message: API_VALIDATION_ERROR_TYPE.type,
+					name: 'ValidationError',
+					code: 400,
+					url: '/users',
+					method: 'POST',
+				});
+				expect(line.params).to.deep.equal({ field: 'invalid' });
+			});
+
+			it('should write a nest exception with the same fields as before', async () => {
+				const { line } = await handleAndWrite(new UnauthorizedException('not allowed'));
+
+				const { timestamp, ...fields } = line;
+				expect(timestamp).to.be.a('string');
+				expect(fields).to.deep.equal({
+					level: 'error',
+					type: 'error',
+					message: 'not allowed',
+					name: 'UnauthorizedException',
+					status: 401,
+					response: { message: 'not allowed', error: 'Unauthorized', statusCode: 401 },
+					options: {},
+					url: '/users',
+					method: 'POST',
+					data: {},
+					user: { status: 'No jwt is set.' },
+				});
+			});
+
+			it('should write the message and name of a built-in error', async () => {
+				const { line } = await handleAndWrite(new TypeError('value is undefined'));
+
+				expect(line).to.include({ message: 'value is undefined', name: 'TypeError', url: '/users', method: 'POST' });
+			});
+
+			[
+				{ description: 'a text', error: 'something failed', message: 'something failed' },
+				{ description: 'an error without a message', error: new Error(), message: 'Error' },
+				{ description: 'a feathers error without a message', error: new BadRequest(), message: 'Error' },
+			].forEach(({ description, error, message }) => {
+				it(`should write a message text and a flat line for ${description}`, async () => {
+					const { line } = await handleAndWrite(error);
+
+					expect(line.message).to.equal(message);
+					expect(line.url).to.equal('/users');
+				});
+			});
+
+			it('should keep an object message as data and write a message text', async () => {
+				const error = new Error('test');
+				error.message = { reason: 'kept' };
+
+				const { line } = await handleAndWrite(error);
+
+				expect(line.message).to.equal('Error');
+				expect(line.errorMessage).to.deep.equal({ reason: 'kept' });
+			});
+
+			it('should write the user as an object with and without a jwt', async () => {
+				const token = jwt.sign({ accountId: 'account1', userId: 'user1' }, 'test-key');
+				const withJwt = { ...createRequest(), headers: { authorization: `Bearer ${token}` } };
+				const withBrokenJwt = { ...createRequest(), headers: { authorization: 'Bearer broken' } };
+
+				const { line: decoded } = await handleAndWrite(new BadRequest('test'), withJwt);
+				const { line: notDecoded } = await handleAndWrite(new BadRequest('test'), withBrokenJwt);
+				const { line: missing } = await handleAndWrite(new BadRequest('test'));
+
+				expect(decoded.user).to.deep.equal({ accountId: 'account1', userId: 'user1' });
+				expect(notDecoded.user).to.deep.equal({ status: 'Can not decode jwt.' });
+				expect(missing.user).to.deep.equal({ status: 'No jwt is set.' });
+			});
+
+			it('should read the jwt from the cookie, as the authentication does', async () => {
+				const token = jwt.sign({ accountId: 'account1', userId: 'user1' }, 'test-key');
+				const otherToken = jwt.sign({ accountId: 'account2', userId: 'user2' }, 'test-key');
+				const withCookie = { ...createRequest(), headers: { cookie: `other=1; jwt=${token}` } };
+				const withBoth = {
+					...createRequest(),
+					headers: { cookie: `jwt=${token}`, authorization: `Bearer ${otherToken}` },
+				};
+				const withBrokenCookie = { ...createRequest(), headers: { cookie: 'jwt=broken' } };
+
+				const { line: fromCookie } = await handleAndWrite(new BadRequest('test'), withCookie);
+				const { line: cookieFirst } = await handleAndWrite(new BadRequest('test'), withBoth);
+				const { line: notDecoded } = await handleAndWrite(new BadRequest('test'), withBrokenCookie);
+
+				expect(fromCookie.user).to.deep.equal({ accountId: 'account1', userId: 'user1' });
+				expect(cookieFirst.user).to.deep.equal({ accountId: 'account1', userId: 'user1' });
+				expect(notDecoded.user).to.deep.equal({ status: 'Can not decode jwt.' });
+			});
+
+			it('should keep fields of the error that have the name of a logger field', async () => {
+				const error = new BadRequest('test');
+				error.level = 'error level';
+				error.timestamp = 'error timestamp';
+
+				const { line } = await handleAndWrite(error);
+
+				expect(line).to.include({
+					level: 'error',
+					type: 'error',
+					errorLevel: 'error level',
+					errorType: 'FeathersError',
+					errorTimestamp: 'error timestamp',
+				});
+				expect(line.timestamp).not.to.equal('error timestamp');
+				expect(error.level).to.equal('error level');
+			});
+
+			it('should still mask secrets in the flat line', async () => {
+				const error = new BadRequest('login failed', { clientSecret: 'secretClientValue', schoolId: 'school' });
+				const req = {
+					...createRequest({ password: 'secretBodyPassword', name: 'test' }),
+					originalUrl: '/passwordRecovery/secretRecoveryToken?page=2',
+				};
+
+				const { output, line } = await handleAndWrite(error, req);
+
+				['secretClientValue', 'secretBodyPassword', 'secretRecoveryToken'].forEach((secret) =>
+					expect(output).not.to.include(secret)
+				);
+				expect(line.message).to.equal('login failed');
+				expect(line.url).to.equal('/passwordRecovery/***?page=2');
+				expect(line.errors.schoolId).to.equal('school');
+				expect(line.data.name).to.equal('test');
+				expect(line.maskingFailed).to.equal(undefined);
+			});
+
+			it('should write a flat line when masking fails', async () => {
+				const error = new BadRequest('test');
+				Object.defineProperty(error, 'broken', {
+					enumerable: true,
+					get: () => {
+						throw new Error('getter failed');
+					},
+				});
+
+				const { line } = await handleAndWrite(error);
+
+				expect(line).to.include({ message: 'test', name: 'BadRequest', maskingFailed: true });
+			});
 		});
 	});
 
