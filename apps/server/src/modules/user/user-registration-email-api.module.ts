@@ -10,4 +10,8 @@ import { UserRegistrationEmailUc } from './api/user-registration-email.uc';
 })
 export class UserRegistrationEmailApiModule {}
 
-export { UserRegistrationEmailUc, type RegistrationEmailFeathersApp, type RegistrationEmailUser } from './api/user-registration-email.uc';
+export {
+	UserRegistrationEmailUc,
+	type RegistrationEmailFeathersApp,
+	type RegistrationEmailUser,
+} from './api/user-registration-email.uc';
