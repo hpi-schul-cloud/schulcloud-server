@@ -18,7 +18,7 @@ export class UserRegistrationEmailController {
 
 	@Post('school-users')
 	@ApiCreatedResponse({ type: CreateSchoolUserResponse })
-	public async createSchoolUser(
+	public createSchoolUser(
 		@CurrentUser() currentUser: ICurrentUser,
 		@Body() params: CreateSchoolUserBodyParams
 	): Promise<CreateSchoolUserResponse> {

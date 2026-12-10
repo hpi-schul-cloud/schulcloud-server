@@ -1,19 +1,19 @@
 import { createMock } from '@golevelup/ts-jest';
-import { Account, AccountService } from '@modules/account';
-import { RoleName, RoleService } from '@modules/role';
+import { type Account, type AccountService } from '@modules/account';
+import { RoleName, type RoleService } from '@modules/role';
 import type { Role } from '@modules/role/repo';
-import { SchoolService } from '@modules/school';
+import { type SchoolService } from '@modules/school';
 import { ForbiddenException } from '@nestjs/common';
 import { Permission } from '@shared/domain/interface';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
-import { type UserDo, UserService } from '../domain';
-import { type User, UserMikroOrmRepo } from '../repo';
+import { type UserDo, type UserService } from '../domain';
+import { type User, type UserMikroOrmRepo } from '../repo';
 import { CreateSchoolUserBodyParams } from './dto/create-school-user.body.params';
 import { SchoolUserInvitationOutcome } from './dto/create-school-user.response';
-import { SchoolUserAdministrationConfig } from './school-user-administration.config';
+import { type SchoolUserAdministrationConfig } from './school-user-administration.config';
 import { SchoolUserAdministrationUc } from './school-user-administration.uc';
-import { UserRegistrationEmailUc } from './user-registration-email.uc';
+import { type UserRegistrationEmailUc } from './user-registration-email.uc';
 
 describe(SchoolUserAdministrationUc.name, () => {
 	const accountId = 'account';

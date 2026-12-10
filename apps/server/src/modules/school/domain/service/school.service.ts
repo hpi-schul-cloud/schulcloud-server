@@ -21,7 +21,7 @@ export class SchoolService {
 		private readonly systemService: SystemService
 	) {}
 
-	public async getUserCreationRules(schoolId: EntityId): Promise<SchoolUserCreationRules | null> {
+	public getUserCreationRules(schoolId: EntityId): Promise<SchoolUserCreationRules | null> {
 		return this.schoolRepo.getUserCreationRules(schoolId);
 	}
 

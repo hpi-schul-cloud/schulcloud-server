@@ -1,12 +1,12 @@
 import { createMock } from '@golevelup/ts-jest';
 import { type MailService } from '@infra/mail';
-import { Account, AccountService } from '@modules/account';
+import { type Account, type AccountService } from '@modules/account';
 import { RoleName } from '@modules/role';
 import { type Role } from '@modules/role/repo';
 import { ForbiddenException } from '@nestjs/common';
 import { Permission } from '@shared/domain/interface';
-import { type User, UserMikroOrmRepo } from '../repo';
-import { SchoolUserAdministrationConfig } from './school-user-administration.config';
+import { type User, type UserMikroOrmRepo } from '../repo';
+import { type SchoolUserAdministrationConfig } from './school-user-administration.config';
 import { UserRegistrationEmailUc } from './user-registration-email.uc';
 
 describe(UserRegistrationEmailUc.name, () => {

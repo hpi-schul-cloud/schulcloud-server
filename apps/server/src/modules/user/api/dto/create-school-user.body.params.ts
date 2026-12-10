@@ -8,29 +8,29 @@ export class CreateSchoolUserBodyParams {
 	@IsString()
 	@IsNotEmpty()
 	@SanitizeHtml()
-	public firstName!: string;
+	firstName!: string;
 
 	@ApiProperty()
 	@IsString()
 	@IsNotEmpty()
 	@SanitizeHtml()
-	public lastName!: string;
+	lastName!: string;
 
 	@ApiProperty()
 	@IsEmail()
-	public email!: string;
+	email!: string;
 
 	@ApiProperty({ enum: [RoleName.STUDENT, RoleName.TEACHER] })
 	@IsIn([RoleName.STUDENT, RoleName.TEACHER])
-	public role!: RoleName.STUDENT | RoleName.TEACHER;
+	role!: RoleName.STUDENT | RoleName.TEACHER;
 
 	@ApiPropertyOptional({ type: String, format: 'date-time' })
 	@IsOptional()
 	@IsISO8601({ strict: true })
-	public birthday?: string;
+	birthday?: string;
 
 	@ApiPropertyOptional({ default: false })
 	@IsOptional()
 	@IsBoolean()
-	public sendRegistration?: boolean;
+	sendRegistration?: boolean;
 }

@@ -8,10 +8,10 @@ export enum SchoolUserInvitationOutcome {
 
 export class CreateSchoolUserResponse {
 	@ApiProperty()
-	public id: string;
+	id: string;
 
 	@ApiProperty({ enum: SchoolUserInvitationOutcome, enumName: 'SchoolUserInvitationOutcome' })
-	public invitation: SchoolUserInvitationOutcome;
+	invitation: SchoolUserInvitationOutcome;
 
 	constructor(id: string, invitation: SchoolUserInvitationOutcome) {
 		this.id = id;

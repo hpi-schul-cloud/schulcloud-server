@@ -12,11 +12,11 @@ export class SchoolUserAdministrationConfig {
 
 	@ConfigProperty('SC_TITLE')
 	@IsString()
-	public title!: string;
+	public title = 'dBildungscloud';
 
 	@ConfigProperty('SMTP_SENDER')
 	@IsString()
-	public sender!: string;
+	public sender = 'noreply@dbildungscloud.de';
 
 	@ConfigProperty('BLOCK_DISPOSABLE_EMAIL_DOMAINS')
 	@StringToBoolean()
