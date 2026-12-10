@@ -1,6 +1,7 @@
 import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { EtherpadClientAdapter } from '@infra/etherpad-client';
 import { Logger } from '@infra/logger';
+import { ConflictException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { CollaborativeTextEditorParentType } from '../api/dto/get-collaborative-text-editor-for-parent.params';
 import { COLLABORATIVE_TEXT_EDITOR_CONFIG_TOKEN } from '../collaborative-text-editor.config';
@@ -9,6 +10,7 @@ import { CollaborativeTextEditorService } from './collaborative-text-editor.serv
 describe('CollaborativeTextEditorService', () => {
 	let service: CollaborativeTextEditorService;
 	let etherpadClientAdapter: DeepMocked<EtherpadClientAdapter>;
+	let logger: DeepMocked<Logger>;
 	const COOKIE_EXPIRES_SECONDS = 2;
 	const COOKIE_RELEASE_THRESHOLD = 5;
 
@@ -37,6 +39,7 @@ describe('CollaborativeTextEditorService', () => {
 
 		service = module.get(CollaborativeTextEditorService);
 		etherpadClientAdapter = module.get(EtherpadClientAdapter);
+		logger = module.get(Logger);
 	});
 
 	afterEach(() => {
@@ -227,6 +230,99 @@ describe('CollaborativeTextEditorService', () => {
 				const { userId, userName, params, error } = setup();
 
 				await expect(service.getOrCreateCollaborativeTextEditor(userId, userName, params)).rejects.toThrow(error);
+			});
+		});
+	});
+
+	describe('createCollaborativeTextEditorWithHtml', () => {
+		describe('when the editor has no pad', () => {
+			const setup = () => {
+				const parentId = 'parentId';
+				const groupId = 'groupId';
+				const html = '<strong>content</strong> of the editor';
+
+				etherpadClientAdapter.getOrCreateGroupId.mockResolvedValueOnce(groupId);
+				const padId = 'padId';
+				etherpadClientAdapter.createEtherpad.mockResolvedValueOnce(padId);
+
+				return { parentId, groupId, html, padId };
+			};
+
+			it('should create the pad and set the HTML', async () => {
+				const { parentId, groupId, html, padId } = setup();
+
+				await service.createCollaborativeTextEditorWithHtml(parentId, html);
+
+				expect(etherpadClientAdapter.getOrCreateGroupId).toHaveBeenCalledWith(parentId);
+				expect(etherpadClientAdapter.createEtherpad).toHaveBeenCalledWith(groupId, parentId);
+				expect(etherpadClientAdapter.setHtml).toHaveBeenCalledWith(padId, html);
+			});
+		});
+
+		describe('when the editor has a pad', () => {
+			const setup = () => {
+				const parentId = 'parentId';
+				const html = '<strong>content</strong> of the editor';
+
+				etherpadClientAdapter.getOrCreateGroupId.mockResolvedValueOnce('groupId');
+				etherpadClientAdapter.createEtherpad.mockResolvedValueOnce(undefined);
+
+				return { parentId, html };
+			};
+
+			it('should throw a ConflictException', async () => {
+				const { parentId, html } = setup();
+
+				await expect(service.createCollaborativeTextEditorWithHtml(parentId, html)).rejects.toThrow(ConflictException);
+				expect(etherpadClientAdapter.setHtml).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when setting the HTML fails', () => {
+			const setup = () => {
+				const parentId = 'parentId';
+				const html = '<strong>content</strong> of the editor';
+				const padId = 'padId';
+				const error = new Error('setHtml failed');
+
+				etherpadClientAdapter.getOrCreateGroupId.mockResolvedValueOnce('groupId');
+				etherpadClientAdapter.createEtherpad.mockResolvedValueOnce(padId);
+				etherpadClientAdapter.setHtml.mockRejectedValueOnce(error);
+
+				return { parentId, html, padId, error };
+			};
+
+			it('should delete the pad and throw the error', async () => {
+				const { parentId, html, padId, error } = setup();
+
+				await expect(service.createCollaborativeTextEditorWithHtml(parentId, html)).rejects.toThrow(error);
+
+				expect(etherpadClientAdapter.deletePad).toHaveBeenCalledWith(padId);
+			});
+		});
+
+		describe('when setting the HTML and deleting the pad fail', () => {
+			const setup = () => {
+				const parentId = 'parentId';
+				const html = '<strong>content</strong> of the editor';
+				const padId = 'padId';
+				const error = new Error('setHtml failed');
+				const deleteError = new Error('deletePad failed');
+
+				etherpadClientAdapter.getOrCreateGroupId.mockResolvedValueOnce('groupId');
+				etherpadClientAdapter.createEtherpad.mockResolvedValueOnce(padId);
+				etherpadClientAdapter.setHtml.mockRejectedValueOnce(error);
+				etherpadClientAdapter.deletePad.mockRejectedValueOnce(deleteError);
+
+				return { parentId, html, padId, error, deleteError };
+			};
+
+			it('should log an error and throw the error of setHtml', async () => {
+				const { parentId, html, padId, error, deleteError } = setup();
+
+				await expect(service.createCollaborativeTextEditorWithHtml(parentId, html)).rejects.toThrow(error);
+
+				expect(logger.error).toHaveBeenCalledWith(expect.any(String), { padId, parentId, error: deleteError });
 			});
 		});
 	});

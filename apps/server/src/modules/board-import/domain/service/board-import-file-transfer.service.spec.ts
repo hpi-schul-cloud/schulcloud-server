@@ -12,6 +12,7 @@ import { HttpStatus } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { axiosErrorFactory } from '@testing/factory/axios-error.factory';
 import { axiosResponseFactory } from '@testing/factory/axios-response.factory';
+import AdmZip from 'adm-zip';
 import { Readable } from 'node:stream';
 import {
 	BOARD_IMPORT_CONFIG_TOKEN,
@@ -142,7 +143,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBeUndefined();
+				expect(result).toEqual({});
 			});
 
 			it('should close the stream of the source', async () => {
@@ -216,7 +217,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileTransferFailure.REFUSED);
+				expect(result).toEqual({ failure: BoardImportFileTransferFailure.REFUSED });
 			});
 		});
 
@@ -275,7 +276,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileTransferFailure.TOO_LARGE);
+				expect(result).toEqual({ failure: BoardImportFileTransferFailure.TOO_LARGE });
 				expect(httpClient.requestFile).not.toHaveBeenCalled();
 			});
 		});
@@ -293,7 +294,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBeUndefined();
+				expect(result).toEqual({});
 			});
 		});
 
@@ -310,7 +311,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileTransferFailure.TOO_LARGE);
+				expect(result).toEqual({ failure: BoardImportFileTransferFailure.TOO_LARGE });
 			});
 		});
 
@@ -332,7 +333,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileTransferFailure.TOO_LARGE);
+				expect(result).toEqual({ failure: BoardImportFileTransferFailure.TOO_LARGE });
 			});
 		});
 
@@ -353,7 +354,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileTransferFailure.NOT_AVAILABLE);
+				expect(result).toEqual({ failure: BoardImportFileTransferFailure.NOT_AVAILABLE });
 			});
 
 			it('should log the reason', async () => {
@@ -397,7 +398,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileTransferFailure.TIME_LIMIT);
+				expect(result).toEqual({ failure: BoardImportFileTransferFailure.TIME_LIMIT });
 				expect(httpClient.requestFile).not.toHaveBeenCalled();
 			});
 		});
@@ -419,7 +420,7 @@ describe(BoardImportFileTransferService.name, () => {
 				const result = service.transfer(job, elementId, file, session);
 				await jest.advanceTimersByTimeAsync(timeLimitInMs);
 
-				await expect(result).resolves.toBe(BoardImportFileTransferFailure.TIME_LIMIT);
+				await expect(result).resolves.toEqual({ failure: BoardImportFileTransferFailure.TIME_LIMIT });
 			});
 		});
 
@@ -442,7 +443,7 @@ describe(BoardImportFileTransferService.name, () => {
 				const result = service.transfer(job, elementId, file, session);
 				await jest.advanceTimersByTimeAsync(remainingTimeInMs);
 
-				await expect(result).resolves.toBe(BoardImportFileTransferFailure.TIME_LIMIT);
+				await expect(result).resolves.toEqual({ failure: BoardImportFileTransferFailure.TIME_LIMIT });
 			});
 		});
 
@@ -482,7 +483,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileTransferFailure.LAST_ATTEMPT);
+				expect(result).toEqual({ failure: BoardImportFileTransferFailure.LAST_ATTEMPT });
 			});
 
 			it('should log the kind of the error without its message', async () => {
@@ -515,7 +516,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transfer(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileTransferFailure.LAST_ATTEMPT);
+				expect(result).toEqual({ failure: BoardImportFileTransferFailure.LAST_ATTEMPT });
 				expect(logger.warning).toHaveBeenCalledWith('Board import file transfer failed in the last attempt', {
 					jobId: job.id,
 					errorName: error.name,
@@ -544,6 +545,93 @@ describe(BoardImportFileTransferService.name, () => {
 			});
 		});
 
+		describe('when the file is an H5P file', () => {
+			const setup = (content?: Buffer) => {
+				const result = setupTransfer();
+				const file: PlannedFileElement = { ...result.file, name: 'exercise.h5p', isH5p: true };
+				const title = 'Title of the exercise';
+				const zip = new AdmZip();
+				zip.addFile('content/content.json', Buffer.from('{}'));
+				zip.addFile('h5p.json', Buffer.from(JSON.stringify({ title })));
+				const archive = content ?? zip.toBuffer();
+				const data = Readable.from([archive.subarray(0, 40), archive.subarray(40)]);
+				const uploadedChunks: Buffer[] = [];
+				httpClient.requestFile.mockResolvedValueOnce(data);
+				filesStorageClient.uploadStream.mockImplementationOnce(
+					async (_token, _schoolId, _location, _id, _type, upload) => {
+						const chunks: AsyncIterable<Buffer> = upload.data;
+						for await (const chunk of chunks) {
+							uploadedChunks.push(chunk);
+						}
+
+						return createMock<FileRecordResponse>();
+					}
+				);
+
+				return { ...result, file, title, archive, data, uploadedChunks };
+			};
+
+			it('should resolve with the title that the file names', async () => {
+				const { session, elementId, file, job, title } = setup();
+
+				const result = await service.transfer(job, elementId, file, session);
+
+				expect(result).toEqual({ title });
+			});
+
+			it('should send the data of the source to the file storage without a change', async () => {
+				const { session, elementId, file, job, archive, uploadedChunks } = setup();
+
+				await service.transfer(job, elementId, file, session);
+
+				expect(Buffer.concat(uploadedChunks)).toEqual(archive);
+			});
+
+			it('should close the stream of the source', async () => {
+				const { session, elementId, file, job, data } = setup();
+
+				await service.transfer(job, elementId, file, session);
+
+				expect(data.destroyed).toBe(true);
+			});
+
+			it('should resolve without a title when the file names no title', async () => {
+				const content = Buffer.from('This is not an archive, but it has more bytes than a header');
+				const { session, elementId, file, job, uploadedChunks } = setup(content);
+
+				const result = await service.transfer(job, elementId, file, session);
+
+				expect(result).toEqual({});
+				expect(Buffer.concat(uploadedChunks)).toEqual(content);
+			});
+		});
+
+		describe('when the stream of the source fails during the upload of an H5P file', () => {
+			const setup = () => {
+				const result = setupTransfer();
+				const file: PlannedFileElement = { ...result.file, isH5p: true };
+				httpClient.requestFile.mockResolvedValueOnce(result.data);
+				filesStorageClient.uploadStream.mockImplementationOnce(
+					(_token, _schoolId, _location, _id, _type, upload) =>
+						new Promise((_resolve, reject) => {
+							upload.data.once('error', () => reject(new Error('canceled')));
+							result.data.destroy(new Error(`request to ${file.url} failed`));
+						})
+				);
+
+				return { ...result, file };
+			};
+
+			it('should end the upload and reject with an error that does not contain the address of the file', async () => {
+				const { session, elementId, file, job } = setup();
+
+				const result = service.transfer(job, elementId, file, session);
+
+				await expect(result).rejects.toThrow('File of the source not loaded');
+				await expect(result).rejects.not.toThrow(file.url);
+			});
+		});
+
 		describe('when the session sends the request a second time', () => {
 			const setup = () => {
 				const result = setupTransfer();
@@ -566,6 +654,166 @@ describe(BoardImportFileTransferService.name, () => {
 				await service.transfer(job, elementId, file, session);
 
 				expect(filesStorageClient.uploadStream.mock.calls.map((call) => call[5].data)).toEqual([data, secondData]);
+			});
+		});
+	});
+
+	describe('transferText', () => {
+		const setupText = (jobProps: { attempts?: number; startedAt?: Date } = {}) => {
+			const result = setupTransfer(jobProps);
+			const textUrl = 'https://files.source.example/p/pad/export/html';
+			const text = '<strong>Text</strong> of the source';
+			const write = jest.fn<Promise<void>, [string]>().mockResolvedValue(undefined);
+
+			return { ...result, textUrl, text, write };
+		};
+
+		describe('when the source gives the text', () => {
+			const setup = () => {
+				const result = setupText();
+				httpClient.requestFilePage.mockResolvedValueOnce({ status: 200, url: result.textUrl, body: result.text });
+
+				return result;
+			};
+
+			it('should load the page from the source of the job with the size limit of a file', async () => {
+				const { session, textUrl, job, write } = setup();
+
+				await service.transferText(job, textUrl, session, write);
+
+				expect(httpClient.requestFilePage).toHaveBeenCalledWith({
+					url: textUrl,
+					sourceType: job.source.type,
+					signal: expect.any(AbortSignal),
+					maxSizeInBytes: fileConfig.maxSizeInBytes,
+				});
+			});
+
+			it('should write the text and resolve with no failure', async () => {
+				const { session, textUrl, job, text, write } = setup();
+
+				const result = await service.transferText(job, textUrl, session, write);
+
+				expect(write.mock.calls).toEqual([[text]]);
+				expect(result).toBeUndefined();
+			});
+		});
+
+		describe('when the source gives no HTML page with the status 200', () => {
+			const setup = () => {
+				const result = setupText();
+				httpClient.requestFilePage.mockResolvedValueOnce({ status: 404, url: result.textUrl });
+
+				return result;
+			};
+
+			it('should resolve with the failure that the text is not available and write nothing', async () => {
+				const { session, textUrl, job, write } = setup();
+
+				const result = await service.transferText(job, textUrl, session, write);
+
+				expect(result).toBe(BoardImportFileTransferFailure.NOT_AVAILABLE);
+				expect(write).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the answer of the source is above the size limit', () => {
+			const setup = () => {
+				const result = setupText();
+				httpClient.requestFilePage.mockRejectedValueOnce(
+					new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_RESPONSE_TOO_LARGE)
+				);
+
+				return result;
+			};
+
+			it('should resolve with the failure that the text is too large', async () => {
+				const { session, textUrl, job, write } = setup();
+
+				const result = await service.transferText(job, textUrl, session, write);
+
+				expect(result).toBe(BoardImportFileTransferFailure.TOO_LARGE);
+			});
+		});
+
+		describe('when the writer refuses the text for good', () => {
+			const setup = () => {
+				const result = setupText();
+				httpClient.requestFilePage.mockResolvedValueOnce({ status: 200, url: result.textUrl, body: result.text });
+				result.write.mockRejectedValueOnce(
+					axiosErrorFactory.build({ response: axiosResponseFactory.build({ status: HttpStatus.CONFLICT }) })
+				);
+
+				return result;
+			};
+
+			it('should resolve with the failure that the text is refused', async () => {
+				const { session, textUrl, job, write } = setup();
+
+				const result = await service.transferText(job, textUrl, session, write);
+
+				expect(result).toBe(BoardImportFileTransferFailure.REFUSED);
+			});
+		});
+
+		describe('when the source is not available and the job has attempts left', () => {
+			const setup = () => {
+				const result = setupText();
+				const error = new Error('Request to the source failed');
+				httpClient.requestFilePage.mockRejectedValueOnce(error);
+
+				return { ...result, error };
+			};
+
+			it('should pass the error', async () => {
+				const { session, textUrl, job, error, write } = setup();
+
+				await expect(service.transferText(job, textUrl, session, write)).rejects.toBe(error);
+			});
+		});
+
+		describe('when the writer fails in the last permitted attempt', () => {
+			const setup = () => {
+				const result = setupText({ attempts: config.jobMaxAttempts });
+				httpClient.requestFilePage.mockResolvedValueOnce({ status: 200, url: result.textUrl, body: result.text });
+				result.write.mockRejectedValueOnce(new Error(`Board not available: ${result.text}`));
+
+				return result;
+			};
+
+			it('should resolve with the failure of the last attempt', async () => {
+				const { session, textUrl, job, write } = setup();
+
+				const result = await service.transferText(job, textUrl, session, write);
+
+				expect(result).toBe(BoardImportFileTransferFailure.LAST_ATTEMPT);
+			});
+
+			it('should log the failure without the text', async () => {
+				const { session, textUrl, job, text, write } = setup();
+
+				await service.transferText(job, textUrl, session, write);
+
+				expect(logger.warning).toHaveBeenCalledTimes(1);
+				expect(JSON.stringify(logger.warning.mock.calls)).not.toContain(text);
+			});
+		});
+
+		describe('when the time for the files of the job is over', () => {
+			const setup = () => {
+				const jobFileTransferTimeInMs = config.jobFileTransferTimeInMinutes * MILLISECONDS_PER_MINUTE;
+				const result = setupText({ startedAt: new Date(Date.now() - jobFileTransferTimeInMs) });
+
+				return result;
+			};
+
+			it('should resolve with the failure that the time is over and load nothing', async () => {
+				const { session, textUrl, job, write } = setup();
+
+				const result = await service.transferText(job, textUrl, session, write);
+
+				expect(result).toBe(BoardImportFileTransferFailure.TIME_LIMIT);
+				expect(httpClient.requestFilePage).not.toHaveBeenCalled();
 			});
 		});
 	});
@@ -604,7 +852,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transferIfMissing(job, elementId, file, session);
 
-				expect(result).toBeUndefined();
+				expect(result).toEqual({});
 				expect(httpClient.requestFile).not.toHaveBeenCalled();
 				expect(filesStorageClient.uploadStream).not.toHaveBeenCalled();
 				expect(filesStorageClient.deleteFile).not.toHaveBeenCalled();
@@ -626,7 +874,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transferIfMissing(job, elementId, file, session);
 
-				expect(result).toBeUndefined();
+				expect(result).toEqual({});
 				expect(filesStorageClient.deleteFile.mock.calls).toEqual([[token, record.id]]);
 				expect(filesStorageClient.deleteFile.mock.invocationCallOrder[0]).toBeLessThan(
 					filesStorageClient.uploadStream.mock.invocationCallOrder[0]
@@ -652,7 +900,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transferIfMissing(job, elementId, file, session);
 
-				expect(result).toBeUndefined();
+				expect(result).toEqual({});
 				expect(filesStorageClient.uploadStream).toHaveBeenCalledTimes(1);
 			});
 		});
@@ -695,7 +943,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = await service.transferIfMissing(job, elementId, file, session);
 
-				expect(result).toBe(BoardImportFileTransferFailure.REFUSED);
+				expect(result).toEqual({ failure: BoardImportFileTransferFailure.REFUSED });
 			});
 		});
 	});

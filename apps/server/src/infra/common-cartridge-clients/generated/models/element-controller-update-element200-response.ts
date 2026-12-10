@@ -15,6 +15,9 @@
 
 // May contain unused imports in some cases
 // @ts-ignore
+import type { CollaborativeTextEditorElementResponse } from './collaborative-text-editor-element-response';
+// May contain unused imports in some cases
+// @ts-ignore
 import type { ContentElementType } from './content-element-type';
 // May contain unused imports in some cases
 // @ts-ignore
@@ -28,9 +31,6 @@ import type { FileElementResponse } from './file-element-response';
 // May contain unused imports in some cases
 // @ts-ignore
 import type { FileFolderElementResponse } from './file-folder-element-response';
-// May contain unused imports in some cases
-// @ts-ignore
-import type { H5pElementContent } from './h5p-element-content';
 // May contain unused imports in some cases
 // @ts-ignore
 import type { H5pElementResponse } from './h5p-element-response';
@@ -50,6 +50,6 @@ import type { VideoConferenceElementResponse } from './video-conference-element-
 /**
  * @type ElementControllerUpdateElement200Response
  */
-export type ElementControllerUpdateElement200Response = DrawingElementResponse | ExternalToolElementResponse | FileElementResponse | FileFolderElementResponse | H5pElementResponse | LinkElementResponse | RichTextElementResponse | VideoConferenceElementResponse;
+export type ElementControllerUpdateElement200Response = CollaborativeTextEditorElementResponse | DrawingElementResponse | ExternalToolElementResponse | FileElementResponse | FileFolderElementResponse | H5pElementResponse | LinkElementResponse | RichTextElementResponse | VideoConferenceElementResponse;
 
 

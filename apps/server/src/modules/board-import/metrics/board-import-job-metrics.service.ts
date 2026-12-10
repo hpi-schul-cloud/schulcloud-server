@@ -45,43 +45,44 @@ const FAILURE_CAUSES: Record<FailureReason, BoardImportFailureCause> = {
 };
 
 // A value from a board, a link or a user must never be a label.
+// The monitoring writes the name of the cluster to the label `source`, so no metric uses this label name.
 @Injectable()
 export class BoardImportJobMetricsService implements OnModuleInit {
 	public static readonly createdJobsCounter = new Counter({
 		name: 'sc_board_import_jobs_created_total',
 		help: 'Number of import jobs that the import API created',
-		labelNames: ['source'],
+		labelNames: ['import_source'],
 	});
 
 	public static readonly finishedJobsCounter = new Counter({
 		name: 'sc_board_import_jobs_finished_total',
 		help: 'Number of import jobs with the end status finished',
-		labelNames: ['source'],
+		labelNames: ['import_source'],
 	});
 
 	public static readonly failedJobsCounter = new Counter({
 		name: 'sc_board_import_jobs_failed_total',
 		help: 'Number of import jobs with the end status failed',
-		labelNames: ['source', 'reason', 'cause'],
+		labelNames: ['import_source', 'reason', 'cause'],
 	});
 
 	public static readonly retriedAttemptsCounter = new Counter({
 		name: 'sc_board_import_job_attempts_retried_total',
 		help: 'Number of attempts that go back to the queue after an error in the import run',
-		labelNames: ['source'],
+		labelNames: ['import_source'],
 	});
 
 	public static readonly jobDurationHistogram = new Histogram({
 		name: 'sc_board_import_job_duration_seconds',
 		help: 'Time from the first start of an import job to its end status',
-		labelNames: ['source', 'status'],
+		labelNames: ['import_source', 'status'],
 		buckets: [0.5, 1, 2.5, 5, 10, 20, 30, 60, 120, 300, 600, 1500],
 	});
 
 	public static readonly jobWaitHistogram = new Histogram({
 		name: 'sc_board_import_job_wait_seconds',
 		help: 'Time from the creation of an import job to its first start',
-		labelNames: ['source'],
+		labelNames: ['import_source'],
 		buckets: [1, 2.5, 5, 10, 20, 30, 60, 120, 300, 600, 1800],
 	});
 
@@ -93,12 +94,13 @@ export class BoardImportJobMetricsService implements OnModuleInit {
 		const reasons = Object.keys(FAILURE_CAUSES) as FailureReason[];
 
 		for (const source of sources) {
-			BoardImportJobMetricsService.createdJobsCounter.inc({ source }, 0);
-			BoardImportJobMetricsService.finishedJobsCounter.inc({ source }, 0);
-			BoardImportJobMetricsService.retriedAttemptsCounter.inc({ source }, 0);
-			BoardImportJobMetricsService.jobWaitHistogram.zero({ source });
-			BoardImportJobMetricsService.jobDurationHistogram.zero({ source, status: BoardImportJobStatus.FINISHED });
-			BoardImportJobMetricsService.jobDurationHistogram.zero({ source, status: BoardImportJobStatus.FAILED });
+			BoardImportJobMetricsService.createdJobsCounter.inc({ import_source: source }, 0);
+			BoardImportJobMetricsService.finishedJobsCounter.inc({ import_source: source }, 0);
+			BoardImportJobMetricsService.retriedAttemptsCounter.inc({ import_source: source }, 0);
+			BoardImportJobMetricsService.jobWaitHistogram.zero({ import_source: source });
+			for (const status of [BoardImportJobStatus.FINISHED, BoardImportJobStatus.FAILED]) {
+				BoardImportJobMetricsService.jobDurationHistogram.zero({ import_source: source, status });
+			}
 			for (const reason of reasons) {
 				this.countFailure(source, reason, 0);
 			}
@@ -107,7 +109,7 @@ export class BoardImportJobMetricsService implements OnModuleInit {
 	}
 
 	public countCreatedJob(job: BoardImportJob): void {
-		BoardImportJobMetricsService.createdJobsCounter.inc({ source: job.source.type });
+		BoardImportJobMetricsService.createdJobsCounter.inc({ import_source: job.source.type });
 	}
 
 	public countNotPublishedJob(job: BoardImportJob): void {
@@ -124,11 +126,11 @@ export class BoardImportJobMetricsService implements OnModuleInit {
 		const waitInMs = Math.max(0, job.startedAt.getTime() - job.createdAt.getTime());
 		const waitInSeconds = waitInMs / MILLISECONDS_PER_SECOND;
 
-		BoardImportJobMetricsService.jobWaitHistogram.observe({ source: job.source.type }, waitInSeconds);
+		BoardImportJobMetricsService.jobWaitHistogram.observe({ import_source: job.source.type }, waitInSeconds);
 	}
 
 	public countFinishedJob(job: BoardImportJob): void {
-		BoardImportJobMetricsService.finishedJobsCounter.inc({ source: job.source.type });
+		BoardImportJobMetricsService.finishedJobsCounter.inc({ import_source: job.source.type });
 		this.observeDuration(job, BoardImportJobStatus.FINISHED);
 	}
 
@@ -143,11 +145,14 @@ export class BoardImportJobMetricsService implements OnModuleInit {
 	}
 
 	public countRetriedAttempt(job: BoardImportJob): void {
-		BoardImportJobMetricsService.retriedAttemptsCounter.inc({ source: job.source.type });
+		BoardImportJobMetricsService.retriedAttemptsCounter.inc({ import_source: job.source.type });
 	}
 
 	private countFailure(source: string, reason: FailureReason, value = 1): void {
-		BoardImportJobMetricsService.failedJobsCounter.inc({ source, reason, cause: FAILURE_CAUSES[reason] }, value);
+		BoardImportJobMetricsService.failedJobsCounter.inc(
+			{ import_source: source, reason, cause: FAILURE_CAUSES[reason] },
+			value
+		);
 	}
 
 	private observeDuration(job: BoardImportJob, status: BoardImportJobStatus): void {
@@ -156,6 +161,9 @@ export class BoardImportJobMetricsService implements OnModuleInit {
 		}
 		const durationInSeconds = (Date.now() - job.startedAt.getTime()) / MILLISECONDS_PER_SECOND;
 
-		BoardImportJobMetricsService.jobDurationHistogram.observe({ source: job.source.type, status }, durationInSeconds);
+		BoardImportJobMetricsService.jobDurationHistogram.observe(
+			{ import_source: job.source.type, status },
+			durationInSeconds
+		);
 	}
 }

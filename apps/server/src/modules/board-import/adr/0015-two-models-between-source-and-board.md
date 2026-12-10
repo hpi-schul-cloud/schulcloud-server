@@ -26,6 +26,8 @@ The free position of a card and the connections between cards are properties of 
 
 An element of the type "not supported" can contain the part of its content that is readable as text (2026-12-04). The planner then makes a text element from it and writes a note that the element is simplified. Without this text, or when the text is empty after the conversion, the element is left out as before.
 
+An H5P file of a source stays a file element in the two models (2026-12-07). The planner marks it in the board plan and adds no other element for it. The exporter writes its import note, which tells the user that the content is only a file ([0026](0026-worker-reads-the-title-of-an-h5p-file-from-the-stream.md)).
+
 ## Context
 
 Each source has its own data format ([0014](0014-one-module-for-each-source.md)). The board of the server has limits and rules: a maximum length of the board title, a fixed set of element types, a fixed set of card colours. Content of a source that does not fit must be shortened, replaced or left out, and the user must learn about it.

@@ -1,7 +1,7 @@
 const { Configuration } = require('@hpi-schul-cloud/commons');
 const { authenticate } = require('@feathersjs/authentication');
 const { keep } = require('feathers-hooks-common');
-const { Forbidden, NotFound, BadRequest, GeneralError } = require('../../../errors');
+const { Forbidden, BadRequest, GeneralError } = require('../../../errors');
 const logger = require('../../../logger');
 const { ObjectId } = require('../../../helper/compare');
 const { hasRoleNoHook, hasPermissionNoHook, hasPermission } = require('../../../hooks');
@@ -245,32 +245,6 @@ const protectImmutableAttributes = async (context) => {
 	removeImmutableUserPaths(context.data);
 
 	return context;
-};
-
-const securePatching = async (context) => {
-	const targetUser = await context.app.service('users').get(context.id, { query: { $populate: 'roles' } });
-	const actingUser = await context.app
-		.service('users')
-		.get(context.params.account.userId, { query: { $populate: 'roles' } });
-	const isSuperHero = actingUser.roles.find((r) => r.name === 'superhero');
-	const isAdmin = actingUser.roles.find((r) => r.name === 'administrator');
-	const isTeacher = actingUser.roles.find((r) => r.name === 'teacher');
-	const targetIsStudent = targetUser.roles.find((r) => r.name === 'student');
-
-	if (isSuperHero) {
-		return context;
-	}
-
-	if (!ObjectId.equal(targetUser.schoolId, actingUser.schoolId)) {
-		return Promise.reject(new NotFound(`no record found for id '${context.id.toString()}'`));
-	}
-
-	if (!ObjectId.equal(context.id, context.params.account.userId)) {
-		if (!(isAdmin || (isTeacher && targetIsStudent))) {
-			return Promise.reject(new BadRequest('You have not the permissions to change other users'));
-		}
-	}
-	return Promise.resolve(context);
 };
 
 const formatLastName = (name, isOutdated) => `${name}${isOutdated ? ' ~~' : ''}`;
@@ -542,7 +516,6 @@ module.exports = {
 	sanitizeData,
 	pinIsVerified,
 	protectImmutableAttributes,
-	securePatching,
 	decorateUser,
 	decorateAvatar,
 	decorateUsers,
