@@ -28,4 +28,6 @@ The labels of the alert give the cluster (`source`), the namespace and the sourc
 
 The exact names of the reasons are the values of the label `reason`.
 
+A job that the worker cannot read has the source `unknown` and the reason `job-unreadable`. One such job is sufficient for the alert, because the source `unknown` has no finished jobs. Give the ID of the job from the log entry `Board import job failed` to the development team.
+
 The switch of a source stops only new imports. A change has an effect without a deployment. Set the switch to on again when the fault is corrected.

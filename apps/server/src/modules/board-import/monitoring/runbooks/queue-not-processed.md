@@ -29,9 +29,10 @@ The labels of the alert give the cluster (`source`) and the namespace.
 
 | Finding | Type | Solution |
 |---------|------|----------|
+| No worker pod runs, and the namespace is a Dev namespace that is not active | None | The activator of the namespace scaled the worker to 0. Activate the namespace again, or ignore the alert |
 | No worker pod runs | Platform | The scaling does not start a worker. Check KEDA, the `ScaledObject` and the secret of its RabbitMQ trigger. Start a worker by hand if necessary: `kubectl --kubeconfig <file> -n <namespace> scale deployment board-import-worker-deployment --replicas=1` |
 | Worker pods are pending or start again and again | Platform or application | Read the events and the logs of the pod. Missing resources, a missing secret or no connection to MongoDB or RabbitMQ is a fault of the platform. An error at the start of the app is a fault of the application |
-| The maximum number of workers runs, and users create more jobs than the workers can process | Platform | The capacity is too small. Increase `BOARD_IMPORT_WORKER_MAX_REPLICA_COUNT` in `dof_app_deploy` |
+| The maximum number of workers runs, and users create more jobs than the workers can process | Platform | The capacity is too small. Increase `BOARD_IMPORT_WORKER_MAX_REPLICA_COUNT` in `dof_app_deploy`. Increase `BOARD_IMPORT_SOURCE_REQUEST_MIN_INTERVAL_IN_MILLISECONDS` and the intervals in `BOARD_IMPORT_SOURCE_REQUEST_MIN_INTERVALS_BY_HOST` by the same factor. Otherwise the requests to the sources increase above their limit ([ADR 0024](../../adr/0024-limits-for-users-and-for-requests-to-the-sources.md)) |
 | The workers run, but the jobs take much longer than usual or are tried again and again | Source or application | Find the source in the panels for the duration and the retried attempts. If one source is slow or blocks the requests, set its switch to off in the runtime configuration (`superhero-dashboard`). Then no new jobs for this source start. Tell the development team |
 
 The switch of a source stops only new imports. The jobs that wait in the queue continue.

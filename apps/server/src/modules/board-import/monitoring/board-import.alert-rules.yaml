@@ -130,7 +130,7 @@ groups:
       datasourceUid: P4455A22B976CD9FA
       model:
         editorMode: code
-        expr: (sum by (source, namespace, import_source) (increase(sc_board_import_jobs_failed_total{cause!="user"}[1h])) / (sum by (source, namespace, import_source) (increase(sc_board_import_jobs_failed_total{cause!="user"}[1h])) + (sum by (source, namespace, import_source) (increase(sc_board_import_jobs_finished_total[1h])) or 0 * sum by (source, namespace, import_source) (increase(sc_board_import_jobs_failed_total{cause!="user"}[1h])))) > 0.5) and (sum by (source, namespace, import_source) (increase(sc_board_import_jobs_failed_total{cause!="user"}[1h])) > 0.5)
+        expr: sum by (source, namespace, import_source) (increase(sc_board_import_jobs_failed_total{cause!="user"}[1h])) / (sum by (source, namespace, import_source) (increase(sc_board_import_jobs_failed_total{cause!="user"}[1h])) + (sum by (source, namespace, import_source) (increase(sc_board_import_jobs_finished_total[1h])) or 0 * sum by (source, namespace, import_source) (increase(sc_board_import_jobs_failed_total{cause!="user"}[1h])))) > 0.5
         instant: true
         intervalMs: 1000
         maxDataPoints: 43200
