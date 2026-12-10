@@ -16,7 +16,12 @@ export {
 	BoardImportSourceDefinition,
 	BoardImportSourceReader,
 } from './interface';
-export { BoardImportJobService, BoardImportSourceRegistryService, BoardImportSourceService } from './service';
+export {
+	BoardImportJobService,
+	BoardImportSourceRegistryService,
+	BoardImportSourceService,
+	isVisibleCssColor,
+} from './service';
 export {
 	BoardImportCheckpoint,
 	BoardImportInput,
@@ -30,6 +35,8 @@ export {
 	BoardImportTarget,
 	BoardImportTargetType,
 	BoardPlan,
+	IntermediateAnnotation,
+	IntermediateAnnotationType,
 	IntermediateBackground,
 	IntermediateBoard,
 	IntermediateCard,

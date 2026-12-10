@@ -17,7 +17,10 @@ export class BoardImportNoteResponse {
 	})
 	elementType?: string;
 
-	@ApiPropertyOptional({ description: 'The kind of an element that the import has no type for.' })
+	@ApiPropertyOptional({
+		description:
+			'The kind of an element that the import has no type for, or of a file with content that the board cannot run, for example h5p.',
+	})
 	elementKind?: string;
 
 	constructor(props: BoardImportNoteResponse) {

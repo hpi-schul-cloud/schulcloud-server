@@ -4,8 +4,6 @@ const { authenticate } = require('@feathersjs/authentication');
 const { iff, isProvider } = require('feathers-hooks-common');
 const { Forbidden } = require('../../../errors');
 
-const { hasPermission } = require('../../../hooks');
-
 /**
  * checks if the user has valid permissions to skip registration of the target user.
  * @param {context} hook hook context.
@@ -43,16 +41,4 @@ const skipRegistrationSingleHooks = {
 	},
 };
 
-const skipRegistrationBulkHooks = {
-	before: {
-		all: [authenticate('jwt')],
-		find: [disallow()],
-		get: [disallow()],
-		create: [iff(isProvider('external'), [hasPermission('ADMIN_VIEW')])],
-		update: [disallow()],
-		patch: [disallow()],
-		remove: [disallow()],
-	},
-};
-
-module.exports = { skipRegistrationSingleHooks, skipRegistrationBulkHooks };
+module.exports = { skipRegistrationSingleHooks };
