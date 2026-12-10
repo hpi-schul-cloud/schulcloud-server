@@ -80,8 +80,8 @@ export class SchoolUserAdministrationUc {
 		if (params.sendRegistration) {
 			try {
 				const recipient = await this.userRepo.findById(user.id, true);
-				await this.registrationEmailUc.send([recipient]);
-				invitation = SchoolUserInvitationOutcome.SENT;
+				const { queued } = await this.registrationEmailUc.send([recipient]);
+				invitation = queued > 0 ? SchoolUserInvitationOutcome.SENT : SchoolUserInvitationOutcome.FAILED;
 			} catch {
 				invitation = SchoolUserInvitationOutcome.FAILED;
 			}

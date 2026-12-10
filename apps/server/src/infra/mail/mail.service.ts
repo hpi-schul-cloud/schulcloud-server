@@ -5,6 +5,7 @@ import { InternalMailConfig } from './interfaces';
 import { SendEmailLoggable } from './loggable';
 import { RecipientAddressesEmptyLoggable } from './loggable/recipient-addresses-empty.loggable';
 import { Mail } from './mail.interface';
+import { NoDeliverableRecipientsException } from './no-deliverable-recipients.exception';
 
 @Injectable()
 export class MailService {
@@ -26,7 +27,7 @@ export class MailService {
 		if (data.recipients.length === 0) {
 			this.logger.warning(new RecipientAddressesEmptyLoggable(originalRecipients));
 			if (requireDelivery) {
-				throw new ServiceUnavailableException('The email has no deliverable recipients');
+				throw new NoDeliverableRecipientsException();
 			}
 			return;
 		}

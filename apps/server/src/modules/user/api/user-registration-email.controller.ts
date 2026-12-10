@@ -1,8 +1,9 @@
 import { CurrentUser, ICurrentUser, JwtAuthentication } from '@infra/auth-guard';
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
-import { ApiCreatedResponse, ApiNoContentResponse, ApiTags } from '@nestjs/swagger';
+import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { CreateSchoolUserBodyParams } from './dto/create-school-user.body.params';
 import { CreateSchoolUserResponse } from './dto/create-school-user.response';
+import { RegistrationEmailsResponse } from './dto/registration-emails.response';
 import { SendRegistrationEmailsBodyParams } from './dto/send-registration-emails.body.params';
 import { SchoolUserAdministrationUc } from './school-user-administration.uc';
 import { UserRegistrationEmailUc } from './user-registration-email.uc';
@@ -26,13 +27,13 @@ export class UserRegistrationEmailController {
 	}
 
 	@Post('registration-emails')
-	@HttpCode(HttpStatus.NO_CONTENT)
-	@ApiNoContentResponse({ description: 'Registration emails processed' })
+	@HttpCode(HttpStatus.OK)
+	@ApiOkResponse({ type: RegistrationEmailsResponse })
 	public async sendRegistrationEmails(
 		@CurrentUser() currentUser: ICurrentUser,
 		@Body() params: SendRegistrationEmailsBodyParams
-	): Promise<void> {
+	): Promise<RegistrationEmailsResponse> {
 		const actor = await this.schoolUserAdministrationUc.findActor(currentUser.accountId);
-		await this.registrationEmailUc.sendForSchool(actor, params.userIds);
+		return this.registrationEmailUc.sendForSchool(actor, params.userIds);
 	}
 }

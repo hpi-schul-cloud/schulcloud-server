@@ -1,5 +1,5 @@
 import { createMock } from '@golevelup/ts-jest';
-import { type MailService } from '@infra/mail';
+import { type MailService, NoDeliverableRecipientsException } from '@infra/mail';
 import { type Account, type AccountService } from '@modules/account';
 import { RoleName } from '@modules/role';
 import { type Role } from '@modules/role/repo';
@@ -76,6 +76,38 @@ describe(UserRegistrationEmailUc.name, () => {
 		await expect(uc.send([recipient])).rejects.toThrow('Mail service unavailable');
 
 		expect(repo.getOrSetRegistrationHash).toHaveBeenCalledTimes(1);
+		expect(repo.markRegistrationMailSent).not.toHaveBeenCalled();
+	});
+
+	it('queues both valid emails when a blocked recipient is between them', async () => {
+		const { repo, mail, uc, recipient } = setup();
+		const blocked = createMock<User>({
+			id: 'blocked',
+			email: 'blocked@example.net',
+			school: recipient.school,
+			getRoles: () => recipient.getRoles(),
+		});
+		const last = createMock<User>({
+			id: 'last',
+			email: 'last@example.org',
+			school: recipient.school,
+			getRoles: () => recipient.getRoles(),
+			preferences: {},
+		});
+		mail.send.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new NoDeliverableRecipientsException());
+
+		await expect(uc.send([recipient, blocked, last])).resolves.toEqual({ queued: 2, blocked: 1 });
+
+		expect(mail.send).toHaveBeenCalledTimes(3);
+		expect(repo.markRegistrationMailSent.mock.calls).toEqual([[recipient.id], [last.id]]);
+	});
+
+	it('reports zero queued invitations when all recipients are blocked', async () => {
+		const { repo, mail, uc, recipient } = setup();
+		mail.send.mockRejectedValue(new NoDeliverableRecipientsException());
+
+		await expect(uc.send([recipient])).resolves.toEqual({ queued: 0, blocked: 1 });
+
 		expect(repo.markRegistrationMailSent).not.toHaveBeenCalled();
 	});
 

@@ -1,10 +1,11 @@
-import { MailService } from '@infra/mail';
+import { MailService, NoDeliverableRecipientsException } from '@infra/mail';
 import { AccountService } from '@modules/account';
 import { RoleName } from '@modules/role';
 import { BadRequestException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { Permission } from '@shared/domain/interface';
 import { randomBytes } from 'node:crypto';
 import { User, UserMikroOrmRepo } from '../repo';
+import { RegistrationEmailsResponse } from './dto/registration-emails.response';
 import {
 	SCHOOL_USER_ADMINISTRATION_CONFIG_TOKEN,
 	SchoolUserAdministrationConfig,
@@ -19,7 +20,7 @@ export class UserRegistrationEmailUc {
 		@Inject(SCHOOL_USER_ADMINISTRATION_CONFIG_TOKEN) private readonly config: SchoolUserAdministrationConfig
 	) {}
 
-	public async sendForSchool(actor: User, userIds: string[]): Promise<void> {
+	public async sendForSchool(actor: User, userIds: string[]): Promise<RegistrationEmailsResponse> {
 		const permissions = new Set(actor.getRoles().flatMap((role) => role.resolvePermissions()));
 		if (!permissions.has(Permission.STUDENT_LIST) && !permissions.has(Permission.TEACHER_LIST)) {
 			throw new ForbiddenException('You do not have permission to send registration emails');
@@ -27,7 +28,7 @@ export class UserRegistrationEmailUc {
 
 		const ids = [...new Set(userIds.map((id) => id.toLowerCase()))];
 		if (ids.length === 0) {
-			return;
+			return new RegistrationEmailsResponse();
 		}
 
 		const users = await this.userRepo.findByIds(ids, true);
@@ -42,12 +43,13 @@ export class UserRegistrationEmailUc {
 			throw new ForbiddenException('You do not have permission to invite all selected users');
 		}
 
-		await this.send(users);
+		return this.send(users);
 	}
 
-	public async send(users: User[]): Promise<void> {
+	public async send(users: User[]): Promise<RegistrationEmailsResponse> {
+		const result = new RegistrationEmailsResponse();
 		if (users.length === 0) {
-			return;
+			return result;
 		}
 
 		const accounts = await this.accountService.findMultipleByUserId(users.map((user) => user.id));
@@ -55,9 +57,18 @@ export class UserRegistrationEmailUc {
 
 		for (const user of users) {
 			if (!registeredIds.has(user.id)) {
-				await this.sendToUser(user);
+				try {
+					await this.sendToUser(user);
+					result.queued += 1;
+				} catch (error) {
+					if (!(error instanceof NoDeliverableRecipientsException)) {
+						throw error;
+					}
+					result.blocked += 1;
+				}
 			}
 		}
+		return result;
 	}
 
 	private async sendToUser(user: User): Promise<void> {

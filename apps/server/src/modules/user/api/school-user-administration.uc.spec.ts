@@ -44,6 +44,7 @@ describe(SchoolUserAdministrationUc.name, () => {
 		const userRepo = createMock<UserMikroOrmRepo>();
 		userRepo.findById.mockResolvedValueOnce(actor).mockResolvedValueOnce(created);
 		const registration = createMock<UserRegistrationEmailUc>();
+		registration.send.mockResolvedValue({ queued: 1, blocked: 0 });
 		const uc = new SchoolUserAdministrationUc(
 			accountService,
 			roleService,
@@ -135,6 +136,17 @@ describe(SchoolUserAdministrationUc.name, () => {
 	it('reports partial success when mail fails after persistence', async () => {
 		const { uc, created, registration, userService } = setup();
 		registration.send.mockRejectedValue(new Error('Mail service unavailable'));
+
+		await expect(uc.create(accountId, params)).resolves.toEqual({
+			id: created.id,
+			invitation: SchoolUserInvitationOutcome.FAILED,
+		});
+		expect(userService.save).toHaveBeenCalledTimes(1);
+	});
+
+	it('reports the invitation as failed when the created user’s email is blocked', async () => {
+		const { uc, created, registration, userService } = setup();
+		registration.send.mockResolvedValue({ queued: 0, blocked: 1 });
 
 		await expect(uc.create(accountId, params)).resolves.toEqual({
 			id: created.id,
