@@ -13,7 +13,7 @@ import {
 	BoardImportSourceFileTooLargeError,
 	BoardImportSourceTemporaryError,
 } from '../error';
-import { BoardImportJobLogReason, BoardImportSourceErrorCode } from '../type';
+import { BoardImportJobLogReason } from '../type';
 import {
 	type BoardImportSourceFilePageRequest,
 	type BoardImportSourceFileRequest,
@@ -181,7 +181,7 @@ describe(BoardImportSourceHttpClientService.name, () => {
 				const error = await service.request(request).catch((e: unknown) => e);
 
 				expect(error).toBeInstanceOf(BoardImportSourceTemporaryError);
-				expect(error).toMatchObject({ code: BoardImportSourceErrorCode.TEMPORARY_STATUS, status });
+				expect(error).toMatchObject({ detail: 'temporary status after all retries', status });
 			});
 		});
 
@@ -459,13 +459,13 @@ describe(BoardImportSourceHttpClientService.name, () => {
 				return { request };
 			};
 
-			it('should throw an error with the code for a failed request', async () => {
+			it('should throw an error without the code', async () => {
 				const { request } = setup();
 
 				const error = await service.request(request).catch((e: unknown) => e);
 
 				expect(error).toBeInstanceOf(BoardImportSourceTemporaryError);
-				expect(error).toHaveProperty('code', BoardImportSourceErrorCode.REQUEST_FAILED);
+				expect(error).toHaveProperty('detail', 'request failed');
 			});
 		});
 
@@ -488,7 +488,7 @@ describe(BoardImportSourceHttpClientService.name, () => {
 					const error = await service.request(request).catch((e: unknown) => e);
 
 					expect(error).toBeInstanceOf(BoardImportSourceTemporaryError);
-					expect(error).toHaveProperty('code', code);
+					expect(error).toHaveProperty('detail', `request failed with ${code}`);
 					expect(error).not.toBeInstanceOf(AxiosError);
 					expect(error).toEqual(expect.objectContaining({ message: expect.not.stringContaining('source.example') }));
 					expect(error).not.toHaveProperty('cause');

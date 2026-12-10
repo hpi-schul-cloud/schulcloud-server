@@ -13,9 +13,9 @@ The worker does not log the error of a failed attempt, because the error can con
 ## Decision
 
 - The retry delay doubles after each failed attempt, up to a maximum. The maximum is the limit for the delay that [0008](0008-retry-import-jobs-through-redelivery.md) already has, because the delay counts against the acknowledgement timeout of RabbitMQ. A job has more attempts, so that the attempts together cover a failure of some minutes.
-- For each attempt that fails with an error that permits a new attempt, the worker logs the type of the error, a code and an HTTP status. It does not log the message or other fields of the error.
-- A temporary error of a source has a code that tells the cause without data of the source: the code of the network error (for example `ECONNRESET`), a status for a temporary error after all retries of the request, or an answer that the reader cannot use.
-- A code of another error is logged only when it is a constant (upper case letters, digits and underscores) or a number.
+- For each attempt that fails with an error that permits a new attempt, the worker logs the type of the error, its code, a detail and an HTTP status. It does not log the message or other fields of the error.
+- A temporary error of a source has a short text, set where the error is made, that tells the cause without data of the source. Examples: the request failed with a network error (with its code, for example `ECONNRESET`), or the answer is not JSON.
+- A code of an error is logged only when it is a constant (upper case letters, digits and underscores) or a number.
 
 ## Consequences
 

@@ -331,7 +331,14 @@ describe(BoardImportJobProcessService.name, () => {
 
 				const causeLogEntry = [
 					'Board import job attempt failed',
-					{ jobId: job.id, attempts: config.jobMaxAttempts, errorType: TypeError.name, errorCode: undefined },
+					{
+						jobId: job.id,
+						attempts: config.jobMaxAttempts,
+						errorType: TypeError.name,
+						errorCode: undefined,
+						errorDetail: undefined,
+						status: undefined,
+					},
 				] as const;
 
 				repo.findById.mockResolvedValueOnce(job);
@@ -402,7 +409,7 @@ describe(BoardImportJobProcessService.name, () => {
 					attempts: 1,
 					startedAt: new Date(),
 				});
-				const error = new BoardImportSourceTemporaryError('ECONNRESET');
+				const error = new BoardImportSourceTemporaryError('request failed with ECONNRESET');
 				const expectedError = new BoardImportJobAttemptFailedError(startedJob.attempts);
 				const logEntry = [
 					'Board import job attempt failed',
@@ -410,7 +417,8 @@ describe(BoardImportJobProcessService.name, () => {
 						jobId: job.id,
 						attempts: startedJob.attempts,
 						errorType: BoardImportSourceTemporaryError.name,
-						errorCode: error.code,
+						errorCode: undefined,
+						errorDetail: error.detail,
 						status: undefined,
 					},
 				] as const;

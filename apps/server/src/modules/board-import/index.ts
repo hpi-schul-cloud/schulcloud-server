@@ -20,7 +20,6 @@ export {
 	BoardImportSourceReader,
 	BoardImportSourceRegistryService,
 	BoardImportSourceService,
-	BoardImportSourceErrorCode,
 	BoardImportSourceTemporaryError,
 	IntermediateAnnotation,
 	IntermediateAnnotationType,

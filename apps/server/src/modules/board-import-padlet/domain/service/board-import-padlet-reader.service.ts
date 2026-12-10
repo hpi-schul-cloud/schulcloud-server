@@ -2,7 +2,6 @@ import {
 	type BoardImportJob,
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
-	BoardImportSourceErrorCode,
 	BoardImportSourceHttpClientService,
 	type BoardImportSourceReader,
 	BoardImportSourceReaderRegistryService,
@@ -190,12 +189,12 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 	private async readList(url: string, signal: AbortSignal): Promise<JsonObject> {
 		const { status, body } = await this.get(url, signal);
 		if (status !== STATUS_OK) {
-			throw this.temporaryError(BoardImportSourceErrorCode.UNEXPECTED_STATUS, status);
+			throw this.temporaryError('list with unexpected status', status);
 		}
 
 		const list = this.parseJson(body);
 		if (!Array.isArray(list.data)) {
-			throw this.temporaryError(BoardImportSourceErrorCode.INVALID_ANSWER);
+			throw this.temporaryError('list without data');
 		}
 
 		return list;
@@ -214,11 +213,11 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 		try {
 			value = JSON.parse(body);
 		} catch {
-			throw this.temporaryError(BoardImportSourceErrorCode.INVALID_ANSWER);
+			throw this.temporaryError('answer is not JSON');
 		}
 
 		if (!isJsonObject(value)) {
-			throw this.temporaryError(BoardImportSourceErrorCode.INVALID_ANSWER);
+			throw this.temporaryError('answer is no JSON object');
 		}
 
 		return value;
@@ -231,8 +230,8 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 	}
 
 	// The error has no details of the answer, because the answer of the source can contain contents of the board.
-	private temporaryError(code: BoardImportSourceErrorCode, status?: number): BoardImportSourceTemporaryError {
-		const error = new BoardImportSourceTemporaryError(code, status);
+	private temporaryError(detail: string, status?: number): BoardImportSourceTemporaryError {
+		const error = new BoardImportSourceTemporaryError(detail, status);
 
 		return error;
 	}

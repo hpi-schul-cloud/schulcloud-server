@@ -4,7 +4,6 @@ import {
 	type BoardImportJob,
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
-	BoardImportSourceErrorCode,
 	BoardImportSourceHttpClientService,
 	BoardImportSourceTemporaryError,
 	BoardImportSourceReaderRegistryService,
@@ -94,9 +93,9 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 		expect(error).toHaveProperty('reason', BoardImportJobLogReason.SOURCE_NOT_READABLE);
 	};
 
-	const expectTemporaryError = (error: unknown, code: BoardImportSourceErrorCode): void => {
+	const expectTemporaryError = (error: unknown, detail: string): void => {
 		expect(error).toBeInstanceOf(BoardImportSourceTemporaryError);
-		expect(error).toHaveProperty('code', code);
+		expect(error).toHaveProperty('detail', detail);
 	};
 
 	describe('readBoard', () => {
@@ -297,7 +296,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error, BoardImportSourceErrorCode.INVALID_ANSWER);
+				expectTemporaryError(error, 'visitor answer without id');
 			});
 		});
 
@@ -417,7 +416,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error, BoardImportSourceErrorCode.SOURCE_ERROR);
+				expectTemporaryError(error, 'GraphQL error without board');
 			});
 		});
 
@@ -467,7 +466,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error, BoardImportSourceErrorCode.SOURCE_ERROR);
+				expectTemporaryError(error, 'board with errors');
 			});
 		});
 
@@ -521,7 +520,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error, BoardImportSourceErrorCode.SOURCE_ERROR);
+				expectTemporaryError(error, 'board with errors');
 			});
 		});
 
@@ -542,7 +541,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error, BoardImportSourceErrorCode.SOURCE_ERROR);
+				expectTemporaryError(error, 'board with errors');
 			});
 		});
 
@@ -746,7 +745,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error, BoardImportSourceErrorCode.INVALID_ANSWER);
+				expectTemporaryError(error, 'answer is not JSON');
 			});
 		});
 
@@ -763,7 +762,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error, BoardImportSourceErrorCode.INVALID_ANSWER);
+				expectTemporaryError(error, 'answer is no JSON object');
 			});
 		});
 

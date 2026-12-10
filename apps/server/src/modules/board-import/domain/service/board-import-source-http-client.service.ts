@@ -9,7 +9,8 @@ import {
 	BoardImportSourceFileTooLargeError,
 	BoardImportSourceTemporaryError,
 } from '../error';
-import { BoardImportJobLogReason, BoardImportSourceErrorCode } from '../type';
+import { BoardImportJobLogReason } from '../type';
+import { toLoggableErrorCode } from './board-import-error-data';
 import { BoardImportSourceService } from './board-import-source.service';
 
 type Method = 'GET' | 'POST';
@@ -201,9 +202,7 @@ export class BoardImportSourceHttpClientService {
 				chunks.push(buffer);
 			}
 		} catch (error) {
-			throw error instanceof BoardImportJobRejectedError
-				? error
-				: this.temporaryError(BoardImportSourceErrorCode.STREAM_FAILED);
+			throw error instanceof BoardImportJobRejectedError ? error : this.temporaryError('page stream failed');
 		}
 		const text = Buffer.concat(chunks).toString('utf8');
 
@@ -263,7 +262,7 @@ export class BoardImportSourceHttpClientService {
 			const delayInMs = this.getRetryAfterInMs(response) ?? exponentialDelayInMs;
 			this.delayHost(host, Math.min(delayInMs, MAX_TIMER_DELAY_IN_MILLISECONDS));
 			if (retries >= this.config.maxRetries || delayInMs > maxRetryDelayInMs) {
-				throw this.temporaryError(BoardImportSourceErrorCode.TEMPORARY_STATUS, response.status);
+				throw this.temporaryError('temporary status after all retries', response.status);
 			}
 		}
 	}
@@ -362,9 +361,10 @@ export class BoardImportSourceHttpClientService {
 			return new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_RESPONSE_TOO_LARGE);
 		}
 
-		const code = isAxiosError(error) ? error.code : undefined;
+		const code = isAxiosError(error) ? toLoggableErrorCode(error.code) : undefined;
+		const detail = code === undefined ? 'request failed' : `request failed with ${code}`;
 
-		return this.temporaryError(code);
+		return this.temporaryError(detail);
 	}
 
 	private async send(hop: Hop, signal: AbortSignal): Promise<AxiosResponse<string>> {
@@ -423,7 +423,7 @@ export class BoardImportSourceHttpClientService {
 			},
 		});
 		const timer = setTimeout(
-			() => file.destroy(this.temporaryError(BoardImportSourceErrorCode.STREAM_FAILED)),
+			() => file.destroy(this.temporaryError('no data within the request timeout')),
 			this.requestTimeoutInMs
 		);
 		addAbortSignal(signal, file);
@@ -453,8 +453,8 @@ export class BoardImportSourceHttpClientService {
 		return isTemporaryError;
 	}
 
-	private temporaryError(code: unknown, status?: number): BoardImportSourceTemporaryError {
-		const error = new BoardImportSourceTemporaryError(code, status);
+	private temporaryError(detail: string, status?: number): BoardImportSourceTemporaryError {
+		const error = new BoardImportSourceTemporaryError(detail, status);
 
 		return error;
 	}

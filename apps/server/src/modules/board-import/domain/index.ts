@@ -33,7 +33,6 @@ export {
 	BoardImportNoteType,
 	BoardImportOpenCard,
 	BoardImportSource,
-	BoardImportSourceErrorCode,
 	BoardImportTarget,
 	BoardImportTargetType,
 	BoardPlan,
