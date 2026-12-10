@@ -11,7 +11,7 @@ import { BoardImportJobStatus, type BoardImportSource, type BoardImportTarget } 
 
 const MILLISECONDS_PER_HOUR = 60 * 60 * 1000;
 const MILLISECONDS_PER_DAY = 24 * MILLISECONDS_PER_HOUR;
-const MAX_JOBS_PER_TARGET = 50;
+const MAX_JOBS_PER_TARGET = 20;
 
 @Injectable()
 export class BoardImportJobService {
