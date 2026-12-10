@@ -1,5 +1,7 @@
 import { ObjectId } from '@mikro-orm/mongodb';
 import { Inject, Injectable } from '@nestjs/common';
+import { type Page } from '@shared/domain/domainobject';
+import { type Pagination } from '@shared/domain/interface';
 import { type EntityId } from '@shared/domain/types';
 import { BoardImportJobProducer } from '../../amqp';
 import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../../board-import.config';
@@ -11,7 +13,6 @@ import { BoardImportJobStatus, type BoardImportSource, type BoardImportTarget } 
 
 const MILLISECONDS_PER_HOUR = 60 * 60 * 1000;
 const MILLISECONDS_PER_DAY = 24 * MILLISECONDS_PER_HOUR;
-const MAX_JOBS_PER_TARGET = 20;
 
 @Injectable()
 export class BoardImportJobService {
@@ -75,8 +76,12 @@ export class BoardImportJobService {
 		return job;
 	}
 
-	public async findByUserAndTarget(userId: EntityId, target: BoardImportTarget): Promise<BoardImportJob[]> {
-		const jobs = await this.boardImportJobRepo.findByUserAndTarget(userId, target, MAX_JOBS_PER_TARGET);
+	public async findByUserAndTarget(
+		userId: EntityId,
+		target: BoardImportTarget,
+		pagination: Pagination
+	): Promise<Page<BoardImportJob>> {
+		const jobs = await this.boardImportJobRepo.findByUserAndTarget(userId, target, pagination);
 
 		return jobs;
 	}

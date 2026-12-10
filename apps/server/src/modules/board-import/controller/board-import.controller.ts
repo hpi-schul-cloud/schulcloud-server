@@ -66,7 +66,7 @@ export class BoardImportController {
 
 	@Get()
 	@ApiOperation({
-		summary: 'Get the newest import jobs that the current user started for a room or course.',
+		summary: 'Get the import jobs that the current user started for a room or course, the newest first.',
 	})
 	@ApiOkResponse({ type: BoardImportJobListResponse })
 	@ApiBadRequestResponse({ type: ApiValidationError })
@@ -76,8 +76,9 @@ export class BoardImportController {
 		@CurrentUser() currentUser: ICurrentUser
 	): Promise<BoardImportJobListResponse> {
 		const target = { type: queryParams.targetType, id: queryParams.targetId };
-		const jobs = await this.boardImportUc.getJobs(currentUser.userId, target);
-		const response = BoardImportJobResponseMapper.mapToListResponse(jobs);
+		const pagination = { skip: queryParams.skip, limit: queryParams.limit };
+		const jobs = await this.boardImportUc.getJobs(currentUser.userId, target, pagination);
+		const response = BoardImportJobResponseMapper.mapToListResponse(jobs, pagination);
 
 		return response;
 	}

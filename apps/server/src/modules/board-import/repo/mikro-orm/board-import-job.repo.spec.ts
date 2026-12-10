@@ -751,17 +751,19 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 			it('should return only the jobs of the user for the target, the newest first', async () => {
 				const { userId, target, oldJob, middleJob, newJob } = await setup();
 
-				const jobs = await repo.findByUserAndTarget(userId, target, 10);
+				const page = await repo.findByUserAndTarget(userId, target, {});
 
-				expect(jobs.map((job) => job.id)).toEqual([newJob.id, middleJob.id, oldJob.id]);
+				expect(page.data.map((job) => job.id)).toEqual([newJob.id, middleJob.id, oldJob.id]);
+				expect(page.total).toEqual(3);
 			});
 
-			it('should return not more jobs than the limit', async () => {
-				const { userId, target, middleJob, newJob } = await setup();
+			it('should return the requested page and the total number of jobs', async () => {
+				const { userId, target, middleJob } = await setup();
 
-				const jobs = await repo.findByUserAndTarget(userId, target, 2);
+				const page = await repo.findByUserAndTarget(userId, target, { skip: 1, limit: 1 });
 
-				expect(jobs.map((job) => job.id)).toEqual([newJob.id, middleJob.id]);
+				expect(page.data.map((job) => job.id)).toEqual([middleJob.id]);
+				expect(page.total).toEqual(3);
 			});
 		});
 	});

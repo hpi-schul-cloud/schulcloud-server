@@ -1,5 +1,7 @@
 import { type EntityData, type EntityName, QueryOrder } from '@mikro-orm/core';
 import { ObjectId } from '@mikro-orm/mongodb';
+import { Page } from '@shared/domain/domainobject';
+import { type Pagination } from '@shared/domain/interface';
 import { type EntityId } from '@shared/domain/types';
 import { BaseDomainObjectRepo } from '@shared/repo/base-domain-object.repo';
 import {
@@ -61,16 +63,17 @@ export class BoardImportJobMikroOrmRepo
 	public async findByUserAndTarget(
 		userId: EntityId,
 		target: BoardImportTarget,
-		limit: number
-	): Promise<BoardImportJob[]> {
-		const entities = await this.em.find(
+		pagination: Pagination
+	): Promise<Page<BoardImportJob>> {
+		const [entities, total] = await this.em.findAndCount(
 			BoardImportJobEntity,
 			{ userId: new ObjectId(userId), targetType: target.type, targetId: new ObjectId(target.id) },
-			{ orderBy: { createdAt: QueryOrder.DESC }, limit, refresh: true }
+			{ orderBy: { createdAt: QueryOrder.DESC }, offset: pagination.skip, limit: pagination.limit, refresh: true }
 		);
 		const domainObjects = entities.map((entity) => this.mapEntityToDO(entity));
+		const page = new Page(domainObjects, total);
 
-		return domainObjects;
+		return page;
 	}
 
 	public async countOpenByUser(userId: EntityId, createdAfter: Date): Promise<number> {

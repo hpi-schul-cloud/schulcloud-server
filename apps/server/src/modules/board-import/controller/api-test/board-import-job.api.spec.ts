@@ -883,6 +883,23 @@ describe('Board Import Controller (API)', () => {
 						},
 						{ ...getExpectedJob(waitingJob), createdAt: expect.any(String), notes: [] },
 					],
+					total: 2,
+					skip: 0,
+					limit: 10,
+				});
+			});
+
+			it('should return the requested page with the total number of jobs', async () => {
+				const { loggedInClient, query, waitingJob } = await setup();
+
+				const response = await loggedInClient.get().query({ ...query, skip: 1, limit: 1 });
+
+				expect(response.status).toEqual(200);
+				expect(response.body).toEqual({
+					data: [{ ...getExpectedJob(waitingJob), createdAt: expect.any(String), notes: [] }],
+					total: 2,
+					skip: 1,
+					limit: 1,
 				});
 			});
 		});
@@ -904,7 +921,7 @@ describe('Board Import Controller (API)', () => {
 				const response = await loggedInClient.get().query(query);
 
 				expect(response.status).toEqual(200);
-				expect(response.body).toEqual({ data: [] });
+				expect(response.body).toEqual({ data: [], total: 0, skip: 0, limit: 10 });
 			});
 		});
 

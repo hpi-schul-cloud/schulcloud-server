@@ -1,6 +1,8 @@
 import { RuntimeConfigService } from '@infra/runtime-config';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { FeatureDisabledLoggableException } from '@shared/common/loggable-exception';
+import { type Page } from '@shared/domain/domainobject';
+import { type Pagination } from '@shared/domain/interface';
 import { type EntityId } from '@shared/domain/types';
 import { BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN, BoardImportPublicApiConfig } from '../board-import.config';
 import {
@@ -50,8 +52,12 @@ export class BoardImportUc {
 		return job;
 	}
 
-	public async getJobs(userId: EntityId, target: BoardImportTarget): Promise<BoardImportJob[]> {
-		const jobs = await this.boardImportJobService.findByUserAndTarget(userId, target);
+	public async getJobs(
+		userId: EntityId,
+		target: BoardImportTarget,
+		pagination: Pagination
+	): Promise<Page<BoardImportJob>> {
+		const jobs = await this.boardImportJobService.findByUserAndTarget(userId, target, pagination);
 
 		return jobs;
 	}

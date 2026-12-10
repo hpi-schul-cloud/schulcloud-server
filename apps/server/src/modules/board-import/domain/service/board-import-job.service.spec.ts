@@ -1,5 +1,6 @@
 import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { Test, type TestingModule } from '@nestjs/testing';
+import { Page } from '@shared/domain/domainobject';
 import { BoardImportJobProducer } from '../../amqp';
 import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../../board-import.config';
 import { BoardImportJobMetricsService } from '../../metrics';
@@ -288,18 +289,21 @@ describe(BoardImportJobService.name, () => {
 			const setup = () => {
 				const job = boardImportJobFactory.build();
 
-				repo.findByUserAndTarget.mockResolvedValueOnce([job]);
+				const pagination = { skip: 1, limit: 2 };
+				const page = new Page([job], 5);
 
-				return { job };
+				repo.findByUserAndTarget.mockResolvedValueOnce(page);
+
+				return { job, pagination, page };
 			};
 
-			it('should return the jobs', async () => {
-				const { job } = setup();
+			it('should return the page of jobs', async () => {
+				const { job, pagination, page } = setup();
 
-				const result = await service.findByUserAndTarget(job.userId, job.target);
+				const result = await service.findByUserAndTarget(job.userId, job.target, pagination);
 
-				expect(repo.findByUserAndTarget).toHaveBeenCalledWith(job.userId, job.target, expect.any(Number));
-				expect(result).toEqual([job]);
+				expect(repo.findByUserAndTarget).toHaveBeenCalledWith(job.userId, job.target, pagination);
+				expect(result).toEqual(page);
 			});
 		});
 	});

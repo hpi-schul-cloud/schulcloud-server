@@ -1,3 +1,5 @@
+import { type Page } from '@shared/domain/domainobject';
+import { type Pagination } from '@shared/domain/interface';
 import { type BoardImportJob } from '../../domain';
 import {
 	BoardImportJobListResponse,
@@ -24,9 +26,9 @@ export class BoardImportJobResponseMapper {
 		return response;
 	}
 
-	public static mapToListResponse(jobs: BoardImportJob[]): BoardImportJobListResponse {
-		const data = jobs.map((job) => BoardImportJobResponseMapper.mapToResponse(job));
-		const response = new BoardImportJobListResponse(data);
+	public static mapToListResponse(jobs: Page<BoardImportJob>, pagination: Pagination): BoardImportJobListResponse {
+		const data = jobs.data.map((job) => BoardImportJobResponseMapper.mapToResponse(job));
+		const response = new BoardImportJobListResponse(data, jobs.total, pagination.skip, pagination.limit);
 
 		return response;
 	}
