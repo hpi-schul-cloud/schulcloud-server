@@ -126,8 +126,6 @@ components:
         skip:
           type: integer
 
-    mail:
-      description: TODO
     qrRegistrationLink:
       description: TODO
     userId:
@@ -1197,31 +1195,6 @@ paths:
       tags:
         - users
       security: []
-  /users/mail/registrationLink:
-    post:
-      parameters: []
-      responses:
-        '201':
-          description: created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/mail'
-        '401':
-          description: not authenticated
-        '500':
-          description: general error
-      description: Creates a new resource with data.
-      summary: ''
-      tags:
-        - users
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/mail'
   /users/qrRegistrationLink:
     post:
       parameters: []

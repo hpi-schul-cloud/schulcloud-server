@@ -435,9 +435,7 @@ const sendRegistrationLink = async (context) => {
 	const { result, data, app } = context;
 	if (data.sendRegistration === true) {
 		delete data.sendRegistration;
-		await app.service('/users/mail/registrationLink').create({
-			users: [result],
-		});
+		await app.service('nest-user-registration-email').send(result);
 	}
 	return context;
 };

@@ -135,7 +135,6 @@ const ignorePathsList = [
 	/|(.*\/registration\/consent\/[0-9a-f]{24}($|\/$))/,
 	/|(.*\/forcePasswordChange($|\/$))/,
 	/|(.*\/firstLogin($|\/$))/,
-	/|(.*\/users\/mail\/registrationLink($|\/$))/,
 	/|(.*\/users\/qrRegistrationLink($|\/$))/,
 	/|(.*\/users\/[0-9a-f]{24}\/skipregistration($|\/$))/,
 	/|(.*\/registrationSchool\/[0-9a-f]{24}($|\/$))/,

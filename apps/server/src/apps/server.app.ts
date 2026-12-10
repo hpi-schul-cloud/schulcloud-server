@@ -21,6 +21,11 @@ import { FeathersRosterService } from '@modules/roster';
 import { cookieCredentialCsrfMiddleware } from '@modules/server';
 import { ServerModule } from '@modules/server/server.app.module';
 import { ContextExternalToolService } from '@modules/tool/context-external-tool';
+import {
+	type RegistrationEmailFeathersApp,
+	type RegistrationEmailUser,
+	UserRegistrationEmailUc,
+} from '@modules/user/user-registration-email-api.module';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import express from 'express';
 import { join } from 'node:path';
@@ -33,10 +38,11 @@ import { createMetricsServer } from './helpers/metrics.server';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import legacyAppPromise = require('../../../../src/app');
 
-type LegacyFeathersApp = express.Application & {
-	setup: () => Promise<void>;
-	services: Record<string, unknown>;
-};
+type LegacyFeathersApp = express.Application &
+	RegistrationEmailFeathersApp & {
+		setup: () => Promise<void>;
+		services: Record<string, unknown>;
+	};
 
 type LegacyAppFactory = (orm: MikroORM) => Promise<LegacyFeathersApp>;
 
@@ -86,6 +92,13 @@ async function bootstrap(): Promise<void> {
 		async send(data: Mail): Promise<void> {
 			const mailService = nestApp.get(MailService);
 			await mailService.send(data);
+		},
+	};
+
+	const registrationEmailUc = nestApp.get(UserRegistrationEmailUc);
+	feathersExpress.services['nest-user-registration-email'] = {
+		send(user: RegistrationEmailUser): Promise<void> {
+			return registrationEmailUc.send(feathersExpress, [user]);
 		},
 	};
 
