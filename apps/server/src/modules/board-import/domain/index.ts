@@ -6,6 +6,7 @@ export {
 	BoardImportJobUnreadableError,
 	BoardImportLinkInvalidLoggableException,
 	BoardImportSourceDisabledLoggableException,
+	BoardImportSourceTemporaryError,
 	BoardImportSourceUnknownLoggableException,
 } from './error';
 export {
@@ -32,6 +33,7 @@ export {
 	BoardImportNoteType,
 	BoardImportOpenCard,
 	BoardImportSource,
+	BoardImportSourceErrorCode,
 	BoardImportTarget,
 	BoardImportTargetType,
 	BoardPlan,

@@ -2,9 +2,11 @@ import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import {
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
+	BoardImportSourceErrorCode,
 	BoardImportSourceHttpClientService,
 	BoardImportSourceReaderRegistryService,
 	BoardImportSourceService,
+	BoardImportSourceTemporaryError,
 	IntermediateElementType,
 } from '@modules/board-import';
 import { boardImportJobFactory } from '@modules/board-import/testing';
@@ -110,10 +112,12 @@ describe(BoardImportPadletReaderService.name, () => {
 		expect(error).toHaveProperty('reason', BoardImportJobLogReason.SOURCE_NOT_READABLE);
 	};
 
-	const expectTemporaryError = (error: unknown): void => {
-		expect(error).toBeInstanceOf(Error);
-		expect(error).not.toBeInstanceOf(BoardImportJobRejectedError);
-		expect(error).toHaveProperty('message', 'Padlet request failed');
+	const expectTemporaryError = (
+		error: unknown,
+		expected: { code: BoardImportSourceErrorCode; status?: number }
+	): void => {
+		expect(error).toBeInstanceOf(BoardImportSourceTemporaryError);
+		expect(error).toMatchObject(expected);
 	};
 
 	describe('readBoard', () => {
@@ -527,15 +531,27 @@ describe(BoardImportPadletReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error);
+				expectTemporaryError(error, { code: BoardImportSourceErrorCode.INVALID_ANSWER });
 			});
 		});
 
 		describe.each([
-			{ name: 'has a status that is not 200', response: { status: 403, body: postsBody } },
-			{ name: 'is not JSON', response: { body: 'no json' } },
-			{ name: 'has no list', response: { body: '{"error":"x"}' } },
-		])('when a page of the posts $name', ({ response }) => {
+			{
+				name: 'has a status that is not 200',
+				response: { status: 403, body: postsBody },
+				expected: { code: BoardImportSourceErrorCode.UNEXPECTED_STATUS, status: 403 },
+			},
+			{
+				name: 'is not JSON',
+				response: { body: 'no json' },
+				expected: { code: BoardImportSourceErrorCode.INVALID_ANSWER },
+			},
+			{
+				name: 'has no list',
+				response: { body: '{"error":"x"}' },
+				expected: { code: BoardImportSourceErrorCode.INVALID_ANSWER },
+			},
+		])('when a page of the posts $name', ({ response, expected }) => {
 			const setup = () => {
 				const { job, signal } = setupJob();
 				mockResponses({ body: pageBody }, { body: startingStateBody }, response);
@@ -548,14 +564,18 @@ describe(BoardImportPadletReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error);
+				expectTemporaryError(error, expected);
 			});
 		});
 
 		describe.each([
-			{ name: 'has a status that is not 200', response: { status: 404, body: sectionsBody } },
-			{ name: 'has no list', response: { body: '{}' } },
-		])('when the answer for the sections $name', ({ response }) => {
+			{
+				name: 'has a status that is not 200',
+				response: { status: 404, body: sectionsBody },
+				expected: { code: BoardImportSourceErrorCode.UNEXPECTED_STATUS, status: 404 },
+			},
+			{ name: 'has no list', response: { body: '{}' }, expected: { code: BoardImportSourceErrorCode.INVALID_ANSWER } },
+		])('when the answer for the sections $name', ({ response, expected }) => {
 			const setup = () => {
 				const { job, signal } = setupJob();
 				mockResponses({ body: pageBody }, { body: startingStateBody }, { body: postsBody }, response);
@@ -568,7 +588,7 @@ describe(BoardImportPadletReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error);
+				expectTemporaryError(error, expected);
 			});
 		});
 

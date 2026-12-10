@@ -4,7 +4,9 @@ import {
 	type BoardImportJob,
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
+	BoardImportSourceErrorCode,
 	BoardImportSourceHttpClientService,
+	BoardImportSourceTemporaryError,
 	BoardImportSourceReaderRegistryService,
 	type IntermediateBoard,
 } from '@modules/board-import';
@@ -92,9 +94,9 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 		expect(error).toHaveProperty('reason', BoardImportJobLogReason.SOURCE_NOT_READABLE);
 	};
 
-	const expectTemporaryError = (error: unknown): void => {
-		expect(error).toBeInstanceOf(Error);
-		expect(error).not.toBeInstanceOf(BoardImportJobRejectedError);
+	const expectTemporaryError = (error: unknown, code: BoardImportSourceErrorCode): void => {
+		expect(error).toBeInstanceOf(BoardImportSourceTemporaryError);
+		expect(error).toHaveProperty('code', code);
 	};
 
 	describe('readBoard', () => {
@@ -295,7 +297,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error);
+				expectTemporaryError(error, BoardImportSourceErrorCode.INVALID_ANSWER);
 			});
 		});
 
@@ -415,7 +417,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error);
+				expectTemporaryError(error, BoardImportSourceErrorCode.SOURCE_ERROR);
 			});
 		});
 
@@ -465,7 +467,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error);
+				expectTemporaryError(error, BoardImportSourceErrorCode.SOURCE_ERROR);
 			});
 		});
 
@@ -519,7 +521,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error);
+				expectTemporaryError(error, BoardImportSourceErrorCode.SOURCE_ERROR);
 			});
 		});
 
@@ -540,7 +542,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error);
+				expectTemporaryError(error, BoardImportSourceErrorCode.SOURCE_ERROR);
 			});
 		});
 
@@ -744,7 +746,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error);
+				expectTemporaryError(error, BoardImportSourceErrorCode.INVALID_ANSWER);
 			});
 		});
 
@@ -761,7 +763,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error);
+				expectTemporaryError(error, BoardImportSourceErrorCode.INVALID_ANSWER);
 			});
 		});
 

@@ -2,7 +2,9 @@ import {
 	type BoardImportJob,
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
+	BoardImportSourceErrorCode,
 	BoardImportSourceHttpClientService,
+	BoardImportSourceTemporaryError,
 	type BoardImportSourceReader,
 	BoardImportSourceReaderRegistryService,
 	type IntermediateBoard,
@@ -84,7 +86,7 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 		const visitorId = isJsonObject(visitor) ? visitor.id : undefined;
 
 		if (typeof visitorId !== 'string' || visitorId === '') {
-			throw this.temporaryError();
+			throw this.temporaryError(BoardImportSourceErrorCode.INVALID_ANSWER);
 		}
 
 		return visitorId;
@@ -118,7 +120,9 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 		const board = this.findBoard(answer);
 		if (board) {
 			if (!this.hasOnlyAcceptedErrors(answer, board)) {
-				throw hasNotSupportedTaskcardsBoardType(board) ? this.notSupportedBoardType() : this.temporaryError();
+				throw hasNotSupportedTaskcardsBoardType(board)
+					? this.notSupportedBoardType()
+					: this.temporaryError(BoardImportSourceErrorCode.SOURCE_ERROR);
 			}
 
 			return board;
@@ -127,7 +131,7 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 		const errorCodes = this.getErrorCodes(answer);
 		if (!errorCodes.includes(BOARD_ERROR_CODE)) {
 			const isNotReadable = errorCodes.length === 0 || errorCodes.some((code) => REQUEST_ERROR_CODES.has(code));
-			throw isNotReadable ? this.notReadable() : this.temporaryError();
+			throw isNotReadable ? this.notReadable() : this.temporaryError(BoardImportSourceErrorCode.SOURCE_ERROR);
 		}
 
 		const retryDelayInMs = link.token === undefined ? undefined : BOARD_QUERY_RETRY_DELAYS_IN_MS.at(attempt);
@@ -231,11 +235,11 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 		try {
 			value = JSON.parse(body);
 		} catch {
-			throw this.temporaryError();
+			throw this.temporaryError(BoardImportSourceErrorCode.INVALID_ANSWER);
 		}
 
 		if (!isJsonObject(value)) {
-			throw this.temporaryError();
+			throw this.temporaryError(BoardImportSourceErrorCode.INVALID_ANSWER);
 		}
 
 		return value;
@@ -253,9 +257,9 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 		return error;
 	}
 
-	// The message has no details, because the answer of the source can contain contents of the board.
-	private temporaryError(): Error {
-		const error = new Error('TaskCards request failed');
+	// The error has no details of the answer, because the answer of the source can contain contents of the board.
+	private temporaryError(code: BoardImportSourceErrorCode): BoardImportSourceTemporaryError {
+		const error = new BoardImportSourceTemporaryError(code);
 
 		return error;
 	}

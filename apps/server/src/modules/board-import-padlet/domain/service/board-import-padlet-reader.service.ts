@@ -2,11 +2,13 @@ import {
 	type BoardImportJob,
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
+	BoardImportSourceErrorCode,
 	BoardImportSourceHttpClientService,
 	type BoardImportSourceReader,
 	BoardImportSourceReaderRegistryService,
 	type BoardImportSourceResponse,
 	BoardImportSourceService,
+	BoardImportSourceTemporaryError,
 	type IntermediateBoard,
 } from '@modules/board-import';
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -188,12 +190,12 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 	private async readList(url: string, signal: AbortSignal): Promise<JsonObject> {
 		const { status, body } = await this.get(url, signal);
 		if (status !== STATUS_OK) {
-			throw this.temporaryError();
+			throw this.temporaryError(BoardImportSourceErrorCode.UNEXPECTED_STATUS, status);
 		}
 
 		const list = this.parseJson(body);
 		if (!Array.isArray(list.data)) {
-			throw this.temporaryError();
+			throw this.temporaryError(BoardImportSourceErrorCode.INVALID_ANSWER);
 		}
 
 		return list;
@@ -212,11 +214,11 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 		try {
 			value = JSON.parse(body);
 		} catch {
-			throw this.temporaryError();
+			throw this.temporaryError(BoardImportSourceErrorCode.INVALID_ANSWER);
 		}
 
 		if (!isJsonObject(value)) {
-			throw this.temporaryError();
+			throw this.temporaryError(BoardImportSourceErrorCode.INVALID_ANSWER);
 		}
 
 		return value;
@@ -228,9 +230,9 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 		return error;
 	}
 
-	// The message has no details, because the answer of the source can contain contents of the board.
-	private temporaryError(): Error {
-		const error = new Error('Padlet request failed');
+	// The error has no details of the answer, because the answer of the source can contain contents of the board.
+	private temporaryError(code: BoardImportSourceErrorCode, status?: number): BoardImportSourceTemporaryError {
+		const error = new BoardImportSourceTemporaryError(code, status);
 
 		return error;
 	}

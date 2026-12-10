@@ -4,7 +4,12 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../../board-import.config';
 import { BoardImportJobMetricsService } from '../../metrics';
 import { boardImportJobFactory } from '../../testing';
-import { BoardImportJobRejectedError, BoardImportJobUnreadableError } from '../error';
+import {
+	BoardImportJobAttemptFailedError,
+	BoardImportJobRejectedError,
+	BoardImportJobUnreadableError,
+	BoardImportSourceTemporaryError,
+} from '../error';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import { BoardImportJobLogReason, BoardImportJobStatus } from '../type';
 import { BoardImportJobProcessService } from './board-import-job-process.service';
@@ -324,12 +329,17 @@ describe(BoardImportJobProcessService.name, () => {
 					},
 				] as const;
 
+				const causeLogEntry = [
+					'Board import job attempt failed',
+					{ jobId: job.id, attempts: config.jobMaxAttempts, errorType: TypeError.name, errorCode: undefined },
+				] as const;
+
 				repo.findById.mockResolvedValueOnce(job);
 				repo.startAttempt.mockResolvedValueOnce(startedJob);
-				runner.run.mockRejectedValueOnce(new Error('import failed'));
+				runner.run.mockRejectedValueOnce(new TypeError('import failed for https://source.example'));
 				repo.failAttempt.mockResolvedValueOnce(true);
 
-				return { job, startedJob, logEntry };
+				return { job, startedJob, logEntry, causeLogEntry };
 			};
 
 			it('should resolve and save the status failed', async () => {
@@ -339,6 +349,14 @@ describe(BoardImportJobProcessService.name, () => {
 
 				expect(repo.failAttempt).toHaveBeenCalledWith(startedJob.id, startedJob.attempts, logEntry[1].reason);
 				expect(logger.warning).toHaveBeenCalledWith(...logEntry);
+			});
+
+			it('should log the cause without the message of the error', async () => {
+				const { job, causeLogEntry } = setup();
+
+				await service.process(job.id);
+
+				expect(logger.warning).toHaveBeenCalledWith(...causeLogEntry);
 			});
 		});
 
@@ -384,37 +402,56 @@ describe(BoardImportJobProcessService.name, () => {
 					attempts: 1,
 					startedAt: new Date(),
 				});
-				const error = new Error('import failed');
+				const error = new BoardImportSourceTemporaryError('ECONNRESET');
+				const expectedError = new BoardImportJobAttemptFailedError(startedJob.attempts);
+				const logEntry = [
+					'Board import job attempt failed',
+					{
+						jobId: job.id,
+						attempts: startedJob.attempts,
+						errorType: BoardImportSourceTemporaryError.name,
+						errorCode: error.code,
+						status: undefined,
+					},
+				] as const;
 
 				repo.findById.mockResolvedValueOnce(job);
 				repo.startAttempt.mockResolvedValueOnce(startedJob);
 				runner.run.mockRejectedValueOnce(error);
 
-				return { job, startedJob, error };
+				return { job, startedJob, expectedError, logEntry };
 			};
 
-			it('should pass the error and store no end status', async () => {
-				const { job, error } = setup();
+			it('should reject with the number of attempts and store no end status', async () => {
+				const { job, expectedError } = setup();
 
-				await expect(service.process(job.id)).rejects.toThrow(error);
+				await expect(service.process(job.id)).rejects.toEqual(expectedError);
 
 				expect(repo.finishAttempt).not.toHaveBeenCalled();
 				expect(repo.failAttempt).not.toHaveBeenCalled();
 			});
 
-			it('should count the attempt as retried and count no end status', async () => {
-				const { job, startedJob, error } = setup();
+			it('should log the cause without the message of the error', async () => {
+				const { job, expectedError, logEntry } = setup();
 
-				await expect(service.process(job.id)).rejects.toThrow(error);
+				await expect(service.process(job.id)).rejects.toEqual(expectedError);
+
+				expect(logger.warning).toHaveBeenCalledWith(...logEntry);
+			});
+
+			it('should count the attempt as retried and count no end status', async () => {
+				const { job, startedJob, expectedError } = setup();
+
+				await expect(service.process(job.id)).rejects.toEqual(expectedError);
 
 				expect(metrics.countRetriedAttempt).toHaveBeenCalledWith(startedJob);
 				expect(metrics.countFailedJob).not.toHaveBeenCalled();
 			});
 
 			it('should abort the signal', async () => {
-				const { job, error } = setup();
+				const { job, expectedError } = setup();
 
-				await expect(service.process(job.id)).rejects.toThrow(error);
+				await expect(service.process(job.id)).rejects.toEqual(expectedError);
 
 				const signal = runner.run.mock.calls[0][1];
 				expect(signal.aborted).toEqual(true);

@@ -4,8 +4,12 @@ import { type AxiosRequestConfig, type AxiosResponse, isAxiosError } from 'axios
 import { addAbortSignal, pipeline, type Readable, Transform } from 'node:stream';
 import { RequestFilteringHttpsAgent } from 'request-filtering-agent';
 import { BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN, BoardImportSourceRequestConfig } from '../../board-import.config';
-import { BoardImportJobRejectedError, BoardImportSourceFileTooLargeError } from '../error';
-import { BoardImportJobLogReason } from '../type';
+import {
+	BoardImportJobRejectedError,
+	BoardImportSourceFileTooLargeError,
+	BoardImportSourceTemporaryError,
+} from '../error';
+import { BoardImportJobLogReason, BoardImportSourceErrorCode } from '../type';
 import { BoardImportSourceService } from './board-import-source.service';
 
 type Method = 'GET' | 'POST';
@@ -197,7 +201,9 @@ export class BoardImportSourceHttpClientService {
 				chunks.push(buffer);
 			}
 		} catch (error) {
-			throw error instanceof BoardImportJobRejectedError ? error : this.temporaryError();
+			throw error instanceof BoardImportJobRejectedError
+				? error
+				: this.temporaryError(BoardImportSourceErrorCode.STREAM_FAILED);
 		}
 		const text = Buffer.concat(chunks).toString('utf8');
 
@@ -257,7 +263,7 @@ export class BoardImportSourceHttpClientService {
 			const delayInMs = this.getRetryAfterInMs(response) ?? exponentialDelayInMs;
 			this.delayHost(host, Math.min(delayInMs, MAX_TIMER_DELAY_IN_MILLISECONDS));
 			if (retries >= this.config.maxRetries || delayInMs > maxRetryDelayInMs) {
-				throw this.temporaryError();
+				throw this.temporaryError(BoardImportSourceErrorCode.TEMPORARY_STATUS, response.status);
 			}
 		}
 	}
@@ -356,7 +362,9 @@ export class BoardImportSourceHttpClientService {
 			return new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_RESPONSE_TOO_LARGE);
 		}
 
-		return this.temporaryError();
+		const code = isAxiosError(error) ? error.code : undefined;
+
+		return this.temporaryError(code);
 	}
 
 	private async send(hop: Hop, signal: AbortSignal): Promise<AxiosResponse<string>> {
@@ -414,7 +422,10 @@ export class BoardImportSourceHttpClientService {
 				callback(null, chunk);
 			},
 		});
-		const timer = setTimeout(() => file.destroy(this.temporaryError()), this.requestTimeoutInMs);
+		const timer = setTimeout(
+			() => file.destroy(this.temporaryError(BoardImportSourceErrorCode.STREAM_FAILED)),
+			this.requestTimeoutInMs
+		);
 		addAbortSignal(signal, file);
 		// The pipeline destroys the source when the file stream ends with an error, and the other way round.
 		pipeline(source, file, () => clearTimeout(timer));
@@ -442,8 +453,8 @@ export class BoardImportSourceHttpClientService {
 		return isTemporaryError;
 	}
 
-	private temporaryError(): Error {
-		const error = new Error('Request to the source failed');
+	private temporaryError(code: unknown, status?: number): BoardImportSourceTemporaryError {
+		const error = new BoardImportSourceTemporaryError(code, status);
 
 		return error;
 	}
