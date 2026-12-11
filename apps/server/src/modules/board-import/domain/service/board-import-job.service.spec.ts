@@ -307,4 +307,76 @@ describe(BoardImportJobService.name, () => {
 			});
 		});
 	});
+
+	describe('hideIfFailedOrTooOld', () => {
+		describe('when the job is younger than the maximum age of open jobs', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build({ createdAt: new Date() });
+
+				repo.hideIfFailed.mockResolvedValueOnce(true);
+
+				return { job };
+			};
+
+			it('should not fail the job', async () => {
+				const { job } = setup();
+
+				await service.hideIfFailedOrTooOld(job);
+
+				expect(repo.failIfOpen).not.toHaveBeenCalled();
+			});
+
+			it('should hide the job if it is failed and return the result of the repo', async () => {
+				const { job } = setup();
+
+				const result = await service.hideIfFailedOrTooOld(job);
+
+				expect(repo.hideIfFailed).toHaveBeenCalledWith(job.id);
+				expect(result).toEqual(true);
+			});
+		});
+
+		describe('when the job is older than the maximum age of open jobs', () => {
+			const setup = () => {
+				const now = new Date('2026-01-01T12:00:00.000Z');
+				jest.useFakeTimers({ now });
+
+				const createdAt = new Date(now.getTime() - config.openJobMaxAgeInHours * 60 * 60 * 1000 - 1);
+				const job = boardImportJobFactory.build({ status: BoardImportJobStatus.RUNNING, createdAt });
+
+				repo.failIfOpen.mockResolvedValueOnce(true);
+				repo.hideIfFailed.mockResolvedValueOnce(true);
+
+				return { job };
+			};
+
+			it('should fail the job if it is open before it hides it', async () => {
+				const { job } = setup();
+
+				const result = await service.hideIfFailedOrTooOld(job);
+
+				expect(repo.failIfOpen).toHaveBeenCalledWith(job.id);
+				expect(repo.failIfOpen.mock.invocationCallOrder[0]).toBeLessThan(repo.hideIfFailed.mock.invocationCallOrder[0]);
+				expect(result).toEqual(true);
+			});
+		});
+
+		describe('when the repo does not hide the job', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build({ status: BoardImportJobStatus.FINISHED });
+
+				repo.hideIfFailed.mockResolvedValueOnce(false);
+
+				return { job };
+			};
+
+			it('should return false', async () => {
+				const { job } = setup();
+
+				const result = await service.hideIfFailedOrTooOld(job);
+
+				expect(result).toEqual(false);
+			});
+		});
+	});
 });

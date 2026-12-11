@@ -26,7 +26,7 @@ export class BoardImportJobService {
 	// Two requests at the same time can both pass the check, so a user can go above the limit by the number of
 	// parallel requests.
 	public async checkOpenJobLimit(userId: EntityId): Promise<void> {
-		const createdAfter = new Date(Date.now() - this.config.openJobMaxAgeInHours * MILLISECONDS_PER_HOUR);
+		const createdAfter = this.getOpenJobMinCreatedAt();
 		const openJobs = await this.boardImportJobRepo.countOpenByUser(userId, createdAfter);
 		if (openJobs >= this.config.maxOpenJobsPerUser) {
 			throw new BoardImportJobLimitReachedLoggableException(userId);
@@ -84,5 +84,22 @@ export class BoardImportJobService {
 		const jobs = await this.boardImportJobRepo.findByUserAndTarget(userId, target, pagination);
 
 		return jobs;
+	}
+
+	// An open job older than the maximum age of open jobs fails first, because it will not get an end status.
+	// Returns false when the job is neither failed nor such an old open job.
+	public async hideIfFailedOrTooOld(job: BoardImportJob): Promise<boolean> {
+		if (job.createdAt < this.getOpenJobMinCreatedAt()) {
+			await this.boardImportJobRepo.failIfOpen(job.id);
+		}
+		const isHidden = await this.boardImportJobRepo.hideIfFailed(job.id);
+
+		return isHidden;
+	}
+
+	private getOpenJobMinCreatedAt(): Date {
+		const minCreatedAt = new Date(Date.now() - this.config.openJobMaxAgeInHours * MILLISECONDS_PER_HOUR);
+
+		return minCreatedAt;
 	}
 }

@@ -18,13 +18,17 @@ export interface BoardImportJobRepo {
 	// Throws BoardImportJobUnreadableError when the stored job does not match the domain object.
 	findById(id: EntityId): Promise<BoardImportJob | null>;
 
-	// Returns one page of the jobs of the user for the target, the newest first. Leaves out the jobs that do not match
-	// the domain object, but counts them in the total.
+	// Returns one page of the jobs of the user for the target that are not hidden, the newest first. Leaves out the
+	// jobs that do not match the domain object, but counts them in the total.
 	findByUserAndTarget(
 		userId: EntityId,
 		target: BoardImportTarget,
 		pagination: Pagination
 	): Promise<Page<BoardImportJob>>;
+
+	// Marks the job as hidden only if it is failed. The job stays in the database until it expires.
+	// Returns false when the job has another status.
+	hideIfFailed(id: EntityId): Promise<boolean>;
 
 	// Counts the jobs of the user that have no end status and were created after the given date.
 	countOpenByUser(userId: EntityId, createdAfter: Date): Promise<number>;

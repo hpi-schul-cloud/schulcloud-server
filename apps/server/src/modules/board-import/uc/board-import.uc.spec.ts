@@ -1,5 +1,5 @@
 import { createMock, type DeepMocked } from '@golevelup/ts-jest';
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Page } from '@shared/domain/domainobject';
 import { FeatureDisabledLoggableException } from '@shared/common/loggable-exception';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -10,6 +10,7 @@ import {
 	BoardImportFileTooLargeLoggableException,
 	type BoardImportInput,
 	BoardImportJobService,
+	BoardImportJobStatus,
 	BoardImportLinkInvalidLoggableException,
 	BoardImportSourceDisabledLoggableException,
 	BoardImportSourceService,
@@ -481,6 +482,79 @@ describe(BoardImportUc.name, () => {
 
 				expect(boardImportJobService.findByUserAndTarget).toHaveBeenCalledWith(job.userId, job.target, pagination);
 				expect(result).toEqual(page);
+			});
+		});
+	});
+
+	describe('hideJob', () => {
+		describe('when the service hides the job of the user', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build({ status: BoardImportJobStatus.FAILED });
+
+				boardImportJobService.findById.mockResolvedValueOnce(job);
+				boardImportJobService.hideIfFailedOrTooOld.mockResolvedValueOnce(true);
+
+				return { job };
+			};
+
+			it('should hide the job', async () => {
+				const { job } = setup();
+
+				await uc.hideJob(job.userId, job.id);
+
+				expect(boardImportJobService.hideIfFailedOrTooOld).toHaveBeenCalledWith(job);
+			});
+		});
+
+		describe('when the job belongs to another user', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build({ status: BoardImportJobStatus.FAILED });
+				const { userId: otherUserId } = boardImportJobFactory.build();
+
+				boardImportJobService.findById.mockResolvedValueOnce(job);
+
+				return { job, otherUserId };
+			};
+
+			it('should throw a not found exception and not hide the job', async () => {
+				const { job, otherUserId } = setup();
+
+				await expect(uc.hideJob(otherUserId, job.id)).rejects.toThrow(NotFoundException);
+
+				expect(boardImportJobService.hideIfFailedOrTooOld).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the job does not exist', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build();
+
+				boardImportJobService.findById.mockResolvedValueOnce(null);
+
+				return { job };
+			};
+
+			it('should throw a not found exception', async () => {
+				const { job } = setup();
+
+				await expect(uc.hideJob(job.userId, job.id)).rejects.toThrow(NotFoundException);
+			});
+		});
+
+		describe('when the service does not hide the job of the user', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build({ status: BoardImportJobStatus.RUNNING });
+
+				boardImportJobService.findById.mockResolvedValueOnce(job);
+				boardImportJobService.hideIfFailedOrTooOld.mockResolvedValueOnce(false);
+
+				return { job };
+			};
+
+			it('should throw a conflict exception', async () => {
+				const { job } = setup();
+
+				await expect(uc.hideJob(job.userId, job.id)).rejects.toThrow(ConflictException);
 			});
 		});
 	});

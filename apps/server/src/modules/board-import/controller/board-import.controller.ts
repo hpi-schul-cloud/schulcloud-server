@@ -1,10 +1,12 @@
 import { CurrentUser, ICurrentUser, JwtAuthentication } from '@infra/auth-guard';
 import { ErrorResponse } from '@infra/error';
-import { BadRequestException, Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
 import {
 	ApiBadRequestResponse,
+	ApiConflictResponse,
 	ApiCreatedResponse,
 	ApiForbiddenResponse,
+	ApiNoContentResponse,
 	ApiNotFoundResponse,
 	ApiOkResponse,
 	ApiOperation,
@@ -66,7 +68,8 @@ export class BoardImportController {
 
 	@Get()
 	@ApiOperation({
-		summary: 'Get the import jobs that the current user started for a room or course, the newest first.',
+		summary:
+			'Get the import jobs that the current user started for a room or course and did not hide, the newest first.',
 	})
 	@ApiOkResponse({ type: BoardImportJobListResponse })
 	@ApiBadRequestResponse({ type: ApiValidationError })
@@ -97,6 +100,24 @@ export class BoardImportController {
 		const response = BoardImportJobResponseMapper.mapToResponse(job);
 
 		return response;
+	}
+
+	@Post(':jobId/hide')
+	@HttpCode(HttpStatus.NO_CONTENT)
+	@ApiOperation({
+		summary:
+			'Hide a failed import job that the current user started. An open job above the maximum age of open jobs fails and is hidden. The list of jobs leaves out a hidden job. The job is not deleted.',
+	})
+	@ApiNoContentResponse({ description: 'The job is hidden.' })
+	@ApiBadRequestResponse({ type: ApiValidationError })
+	@ApiUnauthorizedResponse({ description: 'Request is unauthorized.' })
+	@ApiNotFoundResponse({ description: 'The job does not exist or belongs to another user.' })
+	@ApiConflictResponse({ description: 'The job is finished, or it is open and below the maximum age.' })
+	public async hideJob(
+		@Param() urlParams: BoardImportJobUrlParams,
+		@CurrentUser() currentUser: ICurrentUser
+	): Promise<void> {
+		await this.boardImportUc.hideJob(currentUser.userId, urlParams.jobId);
 	}
 
 	private getInput(bodyParams: CreateBoardImportJobBodyParams): BoardImportInput {
