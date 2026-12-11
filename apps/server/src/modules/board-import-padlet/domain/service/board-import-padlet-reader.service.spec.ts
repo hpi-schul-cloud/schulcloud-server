@@ -5,6 +5,7 @@ import {
 	BoardImportSourceHttpClientService,
 	BoardImportSourceReaderRegistryService,
 	BoardImportSourceService,
+	BoardImportSourceTemporaryError,
 	IntermediateElementType,
 } from '@modules/board-import';
 import { boardImportJobFactory } from '@modules/board-import/testing';
@@ -110,10 +111,9 @@ describe(BoardImportPadletReaderService.name, () => {
 		expect(error).toHaveProperty('reason', BoardImportJobLogReason.SOURCE_NOT_READABLE);
 	};
 
-	const expectTemporaryError = (error: unknown): void => {
-		expect(error).toBeInstanceOf(Error);
-		expect(error).not.toBeInstanceOf(BoardImportJobRejectedError);
-		expect(error).toHaveProperty('message', 'Padlet request failed');
+	const expectTemporaryError = (error: unknown, expected: { detail: string; status?: number }): void => {
+		expect(error).toBeInstanceOf(BoardImportSourceTemporaryError);
+		expect(error).toMatchObject(expected);
 	};
 
 	describe('readBoard', () => {
@@ -512,9 +512,9 @@ describe(BoardImportPadletReaderService.name, () => {
 		});
 
 		describe.each([
-			{ name: 'is not JSON', body: '<html></html>' },
-			{ name: 'is no JSON object', body: '[]' },
-		])('when the starting state $name', ({ body }) => {
+			{ name: 'is not JSON', body: '<html></html>', detail: 'answer is not JSON' },
+			{ name: 'is no JSON object', body: '[]', detail: 'answer is no JSON object' },
+		])('when the starting state $name', ({ body, detail }) => {
 			const setup = () => {
 				const { job, signal } = setupJob();
 				mockBodies(pageBody, body);
@@ -527,15 +527,27 @@ describe(BoardImportPadletReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error);
+				expectTemporaryError(error, { detail });
 			});
 		});
 
 		describe.each([
-			{ name: 'has a status that is not 200', response: { status: 403, body: postsBody } },
-			{ name: 'is not JSON', response: { body: 'no json' } },
-			{ name: 'has no list', response: { body: '{"error":"x"}' } },
-		])('when a page of the posts $name', ({ response }) => {
+			{
+				name: 'has a status that is not 200',
+				response: { status: 403, body: postsBody },
+				expected: { detail: 'list with unexpected status', status: 403 },
+			},
+			{
+				name: 'is not JSON',
+				response: { body: 'no json' },
+				expected: { detail: 'answer is not JSON' },
+			},
+			{
+				name: 'has no list',
+				response: { body: '{"error":"x"}' },
+				expected: { detail: 'list without data' },
+			},
+		])('when a page of the posts $name', ({ response, expected }) => {
 			const setup = () => {
 				const { job, signal } = setupJob();
 				mockResponses({ body: pageBody }, { body: startingStateBody }, response);
@@ -548,14 +560,18 @@ describe(BoardImportPadletReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error);
+				expectTemporaryError(error, expected);
 			});
 		});
 
 		describe.each([
-			{ name: 'has a status that is not 200', response: { status: 404, body: sectionsBody } },
-			{ name: 'has no list', response: { body: '{}' } },
-		])('when the answer for the sections $name', ({ response }) => {
+			{
+				name: 'has a status that is not 200',
+				response: { status: 404, body: sectionsBody },
+				expected: { detail: 'list with unexpected status', status: 404 },
+			},
+			{ name: 'has no list', response: { body: '{}' }, expected: { detail: 'list without data' } },
+		])('when the answer for the sections $name', ({ response, expected }) => {
 			const setup = () => {
 				const { job, signal } = setupJob();
 				mockResponses({ body: pageBody }, { body: startingStateBody }, { body: postsBody }, response);
@@ -568,7 +584,7 @@ describe(BoardImportPadletReaderService.name, () => {
 
 				const error = await readBoardError(job, signal);
 
-				expectTemporaryError(error);
+				expectTemporaryError(error, expected);
 			});
 		});
 

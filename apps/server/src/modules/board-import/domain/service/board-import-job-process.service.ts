@@ -4,9 +4,10 @@ import { type EntityId } from '@shared/domain/types';
 import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../../board-import.config';
 import { BoardImportJobMetricsService } from '../../metrics';
 import { type BoardImportJob } from '../do';
-import { BoardImportJobRejectedError, BoardImportJobUnreadableError } from '../error';
+import { BoardImportJobAttemptFailedError, BoardImportJobRejectedError, BoardImportJobUnreadableError } from '../error';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import { BoardImportJobLogReason } from '../type';
+import { getBoardImportErrorData } from './board-import-error-data';
 import { BoardImportRunnerService } from './board-import-runner.service';
 
 const MILLISECONDS_PER_MINUTE = 60 * 1000;
@@ -21,7 +22,8 @@ export class BoardImportJobProcessService {
 		private readonly logger: Logger
 	) {}
 
-	// Resolves when the job has an end status or needs no work. Rejects when the job must be delivered again.
+	// Resolves when the job has an end status or needs no work. Rejects when the job must be delivered again: with
+	// BoardImportJobAttemptFailedError after a failed attempt, and with the original error before the start.
 	public async process(jobId: EntityId): Promise<void> {
 		let job: BoardImportJob | null;
 		try {
@@ -88,9 +90,11 @@ export class BoardImportJobProcessService {
 
 				return;
 			}
+			const errorData = getBoardImportErrorData(error);
+			this.logger.warning('Board import job attempt failed', { jobId: job.id, attempts: job.attempts, ...errorData });
 			if (job.hasAttemptsLeft(this.config.jobMaxAttempts)) {
 				this.boardImportJobMetricsService.countRetriedAttempt(job);
-				throw error;
+				throw new BoardImportJobAttemptFailedError(job.attempts);
 			}
 			await this.fail(job, BoardImportJobLogReason.MAX_ATTEMPTS);
 

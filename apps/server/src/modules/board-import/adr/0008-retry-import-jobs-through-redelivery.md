@@ -16,6 +16,8 @@ Accepted (2026-11-24)
 
 [0024](0024-limits-for-users-and-for-requests-to-the-sources.md) adds retries of a single request to a source. A status for a temporary error fails the attempt only after these retries (2026-12-07).
 
+[0027](0027-growing-retry-delay-and-logged-cause-of-a-failed-attempt.md) replaces the fixed retry delay with a delay that grows after each failed attempt, and increases the number of attempts (2026-12-10).
+
 ## Context
 
 A job that the broker delivers again must not run without end. The import uses no delayed queues and no dead-letter queues (see [0002](0002-asynchronous-import-through-rabbitmq.md)).

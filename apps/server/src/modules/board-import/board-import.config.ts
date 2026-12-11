@@ -85,7 +85,7 @@ export class BoardImportConfig {
 	@StringToNumber()
 	@IsInt()
 	@Min(1)
-	public jobMaxAttempts = 3;
+	public jobMaxAttempts = 5;
 
 	// Must stay below the acknowledgement timeout of RabbitMQ, see ADR 0008. The import API and the worker must have the
 	// same value, because the API uses it for the metric of the overdue jobs.
@@ -111,6 +111,13 @@ export class BoardImportConfig {
 	@Min(0)
 	@Max(MAX_RETRY_DELAY_IN_SECONDS)
 	public jobRetryDelayInSeconds = 10;
+
+	// The delay doubles after each failed attempt, so that a short failure of a source does not use all attempts.
+	public getJobRetryDelayInSeconds(attempts: number): number {
+		const delayInSeconds = Math.min(this.jobRetryDelayInSeconds * 2 ** (attempts - 1), MAX_RETRY_DELAY_IN_SECONDS);
+
+		return delayInSeconds;
+	}
 }
 
 const MAX_TIMER_DELAY_IN_SECONDS = MAX_TIMER_DELAY_IN_MINUTES * 60;
