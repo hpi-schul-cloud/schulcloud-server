@@ -73,9 +73,6 @@ export class BoardImportPlannerService {
 		if (board.layoutNotKnown === true) {
 			notes.push({ type: BoardImportNoteType.SOURCE_LAYOUT_NOT_KNOWN });
 		}
-		if (this.hasCard(board, (card) => card.hasCommentsOrReactions === true)) {
-			notes.push({ type: BoardImportNoteType.COMMENTS_AND_REACTIONS_LEFT_OUT });
-		}
 		const layout = this.planLayout(board);
 		const columns = board.sections.map((section) => this.planColumn(section, notes));
 		const plan: BoardPlan = { version: BOARD_PLAN_VERSION, title, layout, columns, notes };

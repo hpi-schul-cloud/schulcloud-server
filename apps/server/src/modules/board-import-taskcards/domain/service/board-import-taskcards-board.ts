@@ -25,8 +25,8 @@ const WORLD_MAP_POSITION_FIELD = 'worldMapPosition';
 const BLOG_POSITION_FIELD = 'storyPosition';
 const CONNECTIONS_FIELD = 'connections';
 const COLLAPSED_MODE = 2;
-// A card is complete without these fields. An error in one of them loses no more than an import note.
-const FIELDS_FOR_NOTES = new Set<unknown>(['mode', 'comments', 'reaction_count']);
+// A card is complete without this field. An error in it loses no more than an import note.
+const MODE_FIELD = 'mode';
 const HALF_TURN = 180;
 const MAX_LATITUDE = 90;
 const TURN = 360;
@@ -102,17 +102,11 @@ const mapElements = (card: JsonObject): IntermediateElement[] => {
 	return elements;
 };
 
-// The source gives a count as a number or as text.
-const isMoreThanZero = (value: unknown): boolean =>
-	(typeof value === 'number' || typeof value === 'string') && Number(value) > 0;
-
 const mapCard = (card: JsonObject): IntermediateCard => {
 	const mappedCard: IntermediateCard = {
 		title: toText(card.title),
 		color: toColor(card.color),
 		collapsed: card.mode === COLLAPSED_MODE ? true : undefined,
-		hasCommentsOrReactions:
-			toObjects(card.comments).length > 0 || isMoreThanZero(card.reaction_count) ? true : undefined,
 		elements: mapElements(card),
 	};
 
@@ -362,7 +356,7 @@ export const isTaskcardsCardFieldNotNeeded = (board: JsonObject, pathInCard: unk
 	const positionField = BOARD_TYPES.get(board.type)?.positionField;
 	const isPositionFieldOfOtherType = POSITION_FIELDS.has(field) && field !== positionField;
 	const isConnection = field === CHALKBOARD_POSITION_FIELD && subField === CONNECTIONS_FIELD;
-	const isFieldNotNeeded = isPositionFieldOfOtherType || isConnection || FIELDS_FOR_NOTES.has(field);
+	const isFieldNotNeeded = isPositionFieldOfOtherType || isConnection || field === MODE_FIELD;
 
 	return isFieldNotNeeded;
 };

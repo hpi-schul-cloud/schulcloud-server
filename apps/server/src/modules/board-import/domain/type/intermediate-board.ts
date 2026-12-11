@@ -143,8 +143,6 @@ export interface IntermediateCard extends IntermediateVisibility {
 	passwordProtected?: boolean;
 	coordinates?: IntermediateCoordinates;
 	position?: IntermediatePosition;
-	// The model holds no content and no author of a comment or reaction. A reaction is also a rating or a vote.
-	hasCommentsOrReactions?: boolean;
 	elements: IntermediateElement[];
 }
 

@@ -1383,27 +1383,6 @@ describe(BoardImportPlannerService.name, () => {
 			});
 		});
 
-		describe('when cards have comments or reactions', () => {
-			it('should write one note for the board', () => {
-				const board = intermediateBoardFactory.build({
-					sections: [
-						{
-							title: 'Section',
-							cards: [
-								{ title: 'First', hasCommentsOrReactions: true, elements: [] },
-								{ title: 'Second', elements: [] },
-							],
-						},
-						{ title: 'Other section', cards: [{ title: 'Third', hasCommentsOrReactions: true, elements: [] }] },
-					],
-				});
-
-				const result = service.plan(board);
-
-				expect(result.notes).toEqual([{ type: BoardImportNoteType.COMMENTS_AND_REACTIONS_LEFT_OUT }]);
-			});
-		});
-
 		describe('when a card has a light colour of low opacity on a section of another colour', () => {
 			const setup = () => {
 				const board = intermediateBoardFactory.build({

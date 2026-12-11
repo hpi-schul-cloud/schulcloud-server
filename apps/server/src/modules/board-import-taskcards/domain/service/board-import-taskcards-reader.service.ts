@@ -21,12 +21,12 @@ import { isJsonObject, type JsonObject } from './taskcards-json';
 
 const VISITOR_QUERY = 'mutation { createVisitor { id noActive } }';
 // The query asks only for the fields that the mapping reads, because an error in most fields fails the read. It asks
-// for the positions of all board types, because the type is not known before. For the comments, it asks only for
-// the id: their text contains names of other persons.
+// for the positions of all board types, because the type is not known before. The comments are left out also,
+// because they contain names of other persons.
 const BOARD_QUERY =
 	'query ($id: String!) { board(id: $id) { id name description type ' +
 	'lists { id name position color } ' +
-	'cards { id title description link videoConference color enableContract mode reaction_count comments { id } ' +
+	'cards { id title description link videoConference color enableContract mode ' +
 	'attachments { id filename length mimetype downloadLink } ' +
 	'kanbanPosition { listId position } worldMapPosition { lat lng } ' +
 	'timeLinePosition { position } storyPosition { position } ' +

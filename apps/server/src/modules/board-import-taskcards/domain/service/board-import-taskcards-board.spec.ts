@@ -335,45 +335,6 @@ describe('mapTaskcardsBoard', () => {
 		});
 	});
 
-	describe('when cards have comments and reactions', () => {
-		const setup = () => {
-			const kanbanPosition = { listId: 'list', position: 0 };
-			const board = {
-				type: 0,
-				lists: [{ id: 'list', name: 'List', position: 0 }],
-				cards: [
-					{
-						title: 'Comments',
-						comments: [{ id: 'comment-1' }, { id: 'comment-2' }],
-						reaction_count: 0,
-						kanbanPosition,
-					},
-					{ title: 'Reactions', comments: [], reaction_count: 3, kanbanPosition },
-					{ title: 'Reactions as text', reaction_count: '2', kanbanPosition },
-					{ title: 'Nothing', comments: null, reaction_count: null, kanbanPosition },
-					{ title: 'Values of a wrong type', comments: 'comment', reaction_count: 'many', kanbanPosition },
-				],
-			};
-			const expectedCards = [
-				{ title: 'Comments', hasCommentsOrReactions: true, elements: [] },
-				{ title: 'Reactions', hasCommentsOrReactions: true, elements: [] },
-				{ title: 'Reactions as text', hasCommentsOrReactions: true, elements: [] },
-				{ title: 'Nothing', elements: [] },
-				{ title: 'Values of a wrong type', elements: [] },
-			];
-
-			return { board, expectedCards };
-		};
-
-		it('should mark only the cards that have them', () => {
-			const { board, expectedCards } = setup();
-
-			const result = mapTaskcardsBoard(board, source);
-
-			expect(result.sections[0].cards).toEqual(expectedCards);
-		});
-	});
-
 	describe('when the board has values of a wrong type', () => {
 		const setup = () => {
 			const board = {
