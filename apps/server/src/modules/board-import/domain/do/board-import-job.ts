@@ -30,6 +30,8 @@ export interface BoardImportJobProps extends AuthorizableObject {
 
 	startedAt?: Date;
 
+	endedAt?: Date;
+
 	boardId?: EntityId;
 
 	failureReason?: BoardImportJobLogReason;
@@ -75,6 +77,10 @@ export class BoardImportJob extends DomainObject<BoardImportJobProps> {
 
 	get startedAt(): Date | undefined {
 		return this.props.startedAt;
+	}
+
+	get endedAt(): Date | undefined {
+		return this.props.endedAt;
 	}
 
 	get boardId(): EntityId | undefined {
