@@ -18,9 +18,8 @@ export enum BoardImportNoteType {
 	QR_CODE_SIMPLIFIED = 'qr-code-simplified',
 	// One note for a card. The text of the card had an image, a video, an audio or an embedded page.
 	TEXT_MEDIA_LEFT_OUT = 'text-media-left-out',
-	COMMENTS_LEFT_OUT = 'comments-left-out',
-	// One note for the reactions, ratings and votes of the cards.
-	REACTIONS_LEFT_OUT = 'reactions-left-out',
+	// One note for a board. A reaction is also a rating or a vote.
+	COMMENTS_AND_REACTIONS_LEFT_OUT = 'comments-and-reactions-left-out',
 	MAP_VIEW_LEFT_OUT = 'map-view-left-out',
 	FREE_ARRANGEMENT_LEFT_OUT = 'free-arrangement-left-out',
 	// One note for the connections between cards and for the annotations of the board.

@@ -355,9 +355,9 @@ describe('mapTaskcardsBoard', () => {
 				],
 			};
 			const expectedCards = [
-				{ title: 'Comments', hasComments: true, elements: [] },
-				{ title: 'Reactions', hasReactions: true, elements: [] },
-				{ title: 'Reactions as text', hasReactions: true, elements: [] },
+				{ title: 'Comments', hasCommentsOrReactions: true, elements: [] },
+				{ title: 'Reactions', hasCommentsOrReactions: true, elements: [] },
+				{ title: 'Reactions as text', hasCommentsOrReactions: true, elements: [] },
 				{ title: 'Nothing', elements: [] },
 				{ title: 'Values of a wrong type', elements: [] },
 			];

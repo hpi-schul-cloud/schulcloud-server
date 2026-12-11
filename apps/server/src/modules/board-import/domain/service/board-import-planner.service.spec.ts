@@ -1377,37 +1377,24 @@ describe(BoardImportPlannerService.name, () => {
 			});
 		});
 
-		describe('when cards have comments and reactions', () => {
-			it('should write one note for the comments and one note for the reactions of the board', () => {
+		describe('when cards have comments or reactions', () => {
+			it('should write one note for the board', () => {
 				const board = intermediateBoardFactory.build({
 					sections: [
 						{
 							title: 'Section',
 							cards: [
-								{ title: 'First', hasComments: true, hasReactions: true, elements: [] },
-								{ title: 'Second', hasComments: true, elements: [] },
+								{ title: 'First', hasCommentsOrReactions: true, elements: [] },
+								{ title: 'Second', elements: [] },
 							],
 						},
-						{ title: 'Other section', cards: [{ title: 'Third', hasReactions: true, elements: [] }] },
+						{ title: 'Other section', cards: [{ title: 'Third', hasCommentsOrReactions: true, elements: [] }] },
 					],
 				});
 
 				const result = service.plan(board);
 
-				expect(result.notes).toEqual([
-					{ type: BoardImportNoteType.COMMENTS_LEFT_OUT },
-					{ type: BoardImportNoteType.REACTIONS_LEFT_OUT },
-				]);
-			});
-
-			it('should write only the note for what the board has', () => {
-				const board = intermediateBoardFactory.build({
-					sections: [{ title: 'Section', cards: [{ title: 'Card', hasReactions: true, elements: [] }] }],
-				});
-
-				const result = service.plan(board);
-
-				expect(result.notes).toEqual([{ type: BoardImportNoteType.REACTIONS_LEFT_OUT }]);
+				expect(result.notes).toEqual([{ type: BoardImportNoteType.COMMENTS_AND_REACTIONS_LEFT_OUT }]);
 			});
 		});
 

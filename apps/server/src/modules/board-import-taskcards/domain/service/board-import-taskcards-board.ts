@@ -111,8 +111,8 @@ const mapCard = (card: JsonObject): IntermediateCard => {
 		title: toText(card.title),
 		color: toColor(card.color),
 		collapsed: card.mode === COLLAPSED_MODE ? true : undefined,
-		hasComments: toObjects(card.comments).length > 0 ? true : undefined,
-		hasReactions: isMoreThanZero(card.reaction_count) ? true : undefined,
+		hasCommentsOrReactions:
+			toObjects(card.comments).length > 0 || isMoreThanZero(card.reaction_count) ? true : undefined,
 		elements: mapElements(card),
 	};
 
