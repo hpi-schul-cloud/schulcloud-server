@@ -1,3 +1,5 @@
+{% set board_collaboration_domain = BOARD_COLLABORATION_DOMAIN | default(DOMAIN) %}
+{% set board_collaboration_hosts = [DOMAIN] if board_collaboration_domain == DOMAIN else [DOMAIN, board_collaboration_domain] %}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -17,7 +19,9 @@ metadata:
     nginx.ingress.kubernetes.io/affinity: "cookie"
     nginx.ingress.kubernetes.io/session-cookie-name: BOARD_COLLABORATION_AFFINITY
     nginx.ingress.kubernetes.io/session-cookie-secure: "true"
+{% if board_collaboration_domain == DOMAIN or board_collaboration_domain.endswith('.' ~ DOMAIN) %}
     nginx.ingress.kubernetes.io/session-cookie-domain: {{ DOMAIN }}
+{% endif %}
     nginx.ingress.kubernetes.io/session-cookie-samesite: "Lax"
     nginx.ingress.kubernetes.io/session-cookie-max-age: "3600"
     nginx.ingress.kubernetes.io/session-cookie-change-on-failure: "true"
@@ -29,14 +33,17 @@ spec:
   ingressClassName: {{ INGRESS_CLASS }}
 {% if CLUSTER_ISSUER is defined or (TLS_ENABLED is defined and TLS_ENABLED|bool) %}
   tls:
+{% for host in board_collaboration_hosts %}
   - hosts:
-      - {{ DOMAIN }}
+      - {{ host }}
 {% if CLUSTER_ISSUER is defined %}
-    secretName: {{ DOMAIN }}-tls
+    secretName: {{ host }}-tls
 {% endif %}
+{% endfor %}
 {% endif %}
   rules:
-  - host: {{ DOMAIN }}
+{% for host in board_collaboration_hosts %}
+  - host: {{ host }}
     http:
       paths:
       - path: /board-collaboration
@@ -46,3 +53,4 @@ spec:
             port:
               number: 4450
         pathType: Prefix
+{% endfor %}
