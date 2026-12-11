@@ -34,6 +34,8 @@ export interface BoardImportJobProps extends AuthorizableObject {
 
 	failureReason?: BoardImportJobLogReason;
 
+	isHidden?: boolean;
+
 	plan?: BoardPlan;
 
 	checkpoints: BoardImportCheckpoint[];
@@ -81,6 +83,10 @@ export class BoardImportJob extends DomainObject<BoardImportJobProps> {
 
 	get failureReason(): BoardImportJobLogReason | undefined {
 		return this.props.failureReason;
+	}
+
+	get isHidden(): boolean {
+		return this.props.isHidden ?? false;
 	}
 
 	get plan(): BoardPlan | undefined {

@@ -307,4 +307,22 @@ describe(BoardImportJobService.name, () => {
 			});
 		});
 	});
+
+	describe('hide', () => {
+		describe('when the repo resolves', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build();
+
+				return { job };
+			};
+
+			it('should hide the job in the repo', async () => {
+				const { job } = setup();
+
+				await service.hide(job.id);
+
+				expect(repo.hide).toHaveBeenCalledWith(job.id);
+			});
+		});
+	});
 });

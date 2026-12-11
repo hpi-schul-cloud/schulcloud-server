@@ -67,13 +67,22 @@ export class BoardImportJobMikroOrmRepo
 	): Promise<Page<BoardImportJob>> {
 		const [entities, total] = await this.em.findAndCount(
 			BoardImportJobEntity,
-			{ userId: new ObjectId(userId), targetType: target.type, targetId: new ObjectId(target.id) },
+			{
+				userId: new ObjectId(userId),
+				targetType: target.type,
+				targetId: new ObjectId(target.id),
+				isHidden: { $ne: true },
+			},
 			{ orderBy: { createdAt: QueryOrder.DESC }, offset: pagination.skip, limit: pagination.limit, refresh: true }
 		);
 		const domainObjects = entities.map((entity) => this.mapEntityToDO(entity));
 		const page = new Page(domainObjects, total);
 
 		return page;
+	}
+
+	public async hide(id: EntityId): Promise<void> {
+		await this.em.nativeUpdate(BoardImportJobEntity, { id }, { isHidden: true, updatedAt: new Date() });
 	}
 
 	public async countOpenByUser(userId: EntityId, createdAfter: Date): Promise<number> {

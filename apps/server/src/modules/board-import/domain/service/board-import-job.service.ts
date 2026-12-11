@@ -85,4 +85,8 @@ export class BoardImportJobService {
 
 		return jobs;
 	}
+
+	public async hide(id: EntityId): Promise<void> {
+		await this.boardImportJobRepo.hide(id);
+	}
 }

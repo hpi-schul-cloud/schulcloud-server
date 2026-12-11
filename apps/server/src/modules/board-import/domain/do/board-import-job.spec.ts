@@ -288,4 +288,34 @@ describe(BoardImportJob.name, () => {
 			});
 		});
 	});
+
+	describe('isHidden', () => {
+		describe('when the job has no hidden mark', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build();
+
+				return { job };
+			};
+
+			it('should return false', () => {
+				const { job } = setup();
+
+				expect(job.isHidden).toEqual(false);
+			});
+		});
+
+		describe('when the job has the hidden mark', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build({ isHidden: true });
+
+				return { job };
+			};
+
+			it('should return true', () => {
+				const { job } = setup();
+
+				expect(job.isHidden).toEqual(true);
+			});
+		});
+	});
 });

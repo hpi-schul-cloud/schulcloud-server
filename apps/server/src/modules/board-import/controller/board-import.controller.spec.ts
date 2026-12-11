@@ -270,4 +270,23 @@ describe(BoardImportController.name, () => {
 			});
 		});
 	});
+
+	describe('hideJob', () => {
+		describe('when the use case resolves', () => {
+			const setup = () => {
+				const currentUser = currentUserFactory.build();
+				const job = boardImportJobFactory.build({ userId: currentUser.userId });
+
+				return { currentUser, job };
+			};
+
+			it('should hide the job for the current user', async () => {
+				const { currentUser, job } = setup();
+
+				await controller.hideJob({ jobId: job.id }, currentUser);
+
+				expect(boardImportUc.hideJob).toHaveBeenCalledWith(currentUser.userId, job.id);
+			});
+		});
+	});
 });

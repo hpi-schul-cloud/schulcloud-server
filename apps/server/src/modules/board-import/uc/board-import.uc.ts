@@ -1,5 +1,5 @@
 import { RuntimeConfigService } from '@infra/runtime-config';
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { FeatureDisabledLoggableException } from '@shared/common/loggable-exception';
 import { type Page } from '@shared/domain/domainobject';
 import { type Pagination } from '@shared/domain/interface';
@@ -9,6 +9,7 @@ import {
 	type BoardImportInput,
 	type BoardImportJob,
 	BoardImportJobService,
+	BoardImportJobStatus,
 	type BoardImportSource,
 	BoardImportSourceDisabledLoggableException,
 	BoardImportSourceService,
@@ -60,6 +61,17 @@ export class BoardImportUc {
 		const jobs = await this.boardImportJobService.findByUserAndTarget(userId, target, pagination);
 
 		return jobs;
+	}
+
+	public async hideJob(userId: EntityId, jobId: EntityId): Promise<void> {
+		const job = await this.getJob(userId, jobId);
+
+		// The tile of a job without an end status is the only place that shows its progress.
+		if (job.status !== BoardImportJobStatus.FAILED) {
+			throw new ConflictException('Only a failed job can be hidden.');
+		}
+
+		await this.boardImportJobService.hide(job.id);
 	}
 
 	private async resolveEnabledSource(input: BoardImportInput): Promise<BoardImportSource> {

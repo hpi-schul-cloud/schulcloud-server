@@ -766,6 +766,66 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				expect(page.total).toEqual(3);
 			});
 		});
+
+		describe('when the user has a hidden job for the target', () => {
+			const setup = async () => {
+				const userId = new ObjectId();
+				const targetId = new ObjectId();
+				const shownJob = boardImportJobEntityFactory.build({ userId, targetId });
+				const hiddenJob = boardImportJobEntityFactory.build({
+					userId,
+					targetId,
+					status: BoardImportJobStatus.FAILED,
+					isHidden: true,
+				});
+				await em.persist([shownJob, hiddenJob]).flush();
+				em.clear();
+
+				const target = { type: shownJob.targetType, id: targetId.toHexString() };
+
+				return { userId: userId.toHexString(), target, shownJob };
+			};
+
+			it('should leave out the hidden job and not count it', async () => {
+				const { userId, target, shownJob } = await setup();
+
+				const page = await repo.findByUserAndTarget(userId, target, {});
+
+				expect(page.data.map((job) => job.id)).toEqual([shownJob.id]);
+				expect(page.total).toEqual(1);
+			});
+		});
+	});
+
+	describe('hide', () => {
+		describe('when the job exists', () => {
+			const setup = async () => {
+				const entity = boardImportJobEntityFactory.build({ status: BoardImportJobStatus.FAILED });
+				const otherEntity = boardImportJobEntityFactory.build({ status: BoardImportJobStatus.FAILED });
+				await em.persist([entity, otherEntity]).flush();
+				em.clear();
+
+				return { entity, otherEntity };
+			};
+
+			it('should mark the job as hidden', async () => {
+				const { entity } = await setup();
+
+				await repo.hide(entity.id);
+
+				const job = await repo.findById(entity.id);
+				expect(job?.isHidden).toEqual(true);
+			});
+
+			it('should not change another job', async () => {
+				const { entity, otherEntity } = await setup();
+
+				await repo.hide(entity.id);
+
+				const otherJob = await repo.findById(otherEntity.id);
+				expect(otherJob?.isHidden).toEqual(false);
+			});
+		});
 	});
 
 	describe('countOpenByUser', () => {
