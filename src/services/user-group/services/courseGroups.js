@@ -11,7 +11,11 @@ const {
 } = require('../../../utils');
 const { removeLessonsByCourseGroupId } = require('./removeDependentLessons');
 
-const { restrictToUsersCourses, denyIfNotInCourse } = require('../hooks/courseGroups');
+const {
+	restrictToUsersCourses,
+	denyIfNotInCourse,
+	restrictToCourseGroupMembersOrTeachers,
+} = require('../hooks/courseGroups');
 
 class CourseGroups {
 	constructor(options) {
@@ -42,7 +46,8 @@ class CourseGroups {
 
 	async remove(id, params) {
 		await removeLessonsByCourseGroupId(id);
-		return this.app.service('courseGroupModel').remove(id, prepareInternalParams(params));
+		const courseGroup = await this.app.service('courseGroupModel').remove(id, prepareInternalParams(params));
+		return courseGroup;
 	}
 
 	setup(app) {
@@ -72,13 +77,20 @@ const courseGroupHooks = {
 			]),
 		],
 		update: [
-			iff(isProvider('external'), [hasPermission('COURSEGROUP_EDIT'), restrictToCurrentSchool, restrictToUsersCourses]),
+			iff(isProvider('external'), [
+				hasPermission('COURSEGROUP_EDIT'),
+				restrictToCurrentSchool,
+				restrictToUsersCourses,
+				restrictToCourseGroupMembersOrTeachers,
+				permitGroupOperation,
+			]),
 		],
 		patch: [
 			iff(isProvider('external'), [
 				hasPermission('COURSEGROUP_EDIT'),
 				restrictToCurrentSchool,
 				restrictToUsersCourses,
+				restrictToCourseGroupMembersOrTeachers,
 				permitGroupOperation,
 			]),
 		],
@@ -87,6 +99,7 @@ const courseGroupHooks = {
 				hasPermission('COURSEGROUP_CREATE'),
 				restrictToCurrentSchool,
 				restrictToUsersCourses,
+				restrictToCourseGroupMembersOrTeachers,
 				permitGroupOperation,
 			]),
 		],
