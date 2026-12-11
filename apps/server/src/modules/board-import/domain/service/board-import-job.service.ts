@@ -1,5 +1,7 @@
 import { ObjectId } from '@mikro-orm/mongodb';
 import { Inject, Injectable } from '@nestjs/common';
+import { type Page } from '@shared/domain/domainobject';
+import { type Pagination } from '@shared/domain/interface';
 import { type EntityId } from '@shared/domain/types';
 import { BoardImportJobProducer } from '../../amqp';
 import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../../board-import.config';
@@ -41,6 +43,7 @@ export class BoardImportJobService {
 			target,
 			expiresAt,
 			attempts: 0,
+			createdAt: new Date(),
 			checkpoints: [],
 		});
 
@@ -71,5 +74,15 @@ export class BoardImportJobService {
 		const job = await this.boardImportJobRepo.findById(id);
 
 		return job;
+	}
+
+	public async findByUserAndTarget(
+		userId: EntityId,
+		target: BoardImportTarget,
+		pagination: Pagination
+	): Promise<Page<BoardImportJob>> {
+		const jobs = await this.boardImportJobRepo.findByUserAndTarget(userId, target, pagination);
+
+		return jobs;
 	}
 }

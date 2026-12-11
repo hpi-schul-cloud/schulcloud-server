@@ -40,6 +40,7 @@ describe(BoardImportJob.name, () => {
 					target: job.target,
 					expiresAt: job.expiresAt,
 					attempts: job.attempts,
+					createdAt: job.createdAt,
 					startedAt: job.startedAt,
 					failureReason: job.failureReason,
 					plan: job.plan,

@@ -28,7 +28,7 @@ export interface BoardImportJobProps extends AuthorizableObject {
 
 	attempts: number;
 
-	createdAt?: Date;
+	createdAt: Date;
 
 	startedAt?: Date;
 
@@ -72,7 +72,7 @@ export class BoardImportJob extends DomainObject<BoardImportJobProps> {
 		return this.props.attempts;
 	}
 
-	get createdAt(): Date | undefined {
+	get createdAt(): Date {
 		return this.props.createdAt;
 	}
 

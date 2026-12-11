@@ -1,5 +1,9 @@
-import { type EntityData, type EntityName } from '@mikro-orm/core';
-import { ObjectId } from '@mikro-orm/mongodb';
+import { Logger } from '@infra/logger';
+import { type EntityData, type EntityName, QueryOrder } from '@mikro-orm/core';
+import { EntityManager, ObjectId } from '@mikro-orm/mongodb';
+import { Injectable } from '@nestjs/common';
+import { Page } from '@shared/domain/domainobject';
+import { type Pagination } from '@shared/domain/interface';
 import { type EntityId } from '@shared/domain/types';
 import { BaseDomainObjectRepo } from '@shared/repo/base-domain-object.repo';
 import {
@@ -10,6 +14,7 @@ import {
 	type BoardImportJobRepo,
 	type BoardImportNote,
 	type BoardImportOpenCard,
+	type BoardImportTarget,
 	type BoardPlan,
 	BoardImportJobStatus,
 	BoardImportJobUnreadableError,
@@ -30,10 +35,18 @@ interface JobCountGroup {
 	count: number;
 }
 
+@Injectable()
 export class BoardImportJobMikroOrmRepo
 	extends BaseDomainObjectRepo<BoardImportJob, BoardImportJobEntity>
 	implements BoardImportJobRepo
 {
+	constructor(
+		em: EntityManager,
+		private readonly logger: Logger
+	) {
+		super(em);
+	}
+
 	protected get entityName(): EntityName<BoardImportJobEntity> {
 		return BoardImportJobEntity;
 	}
@@ -55,6 +68,22 @@ export class BoardImportJobMikroOrmRepo
 		const domainObject = this.mapEntityToDO(entity);
 
 		return domainObject;
+	}
+
+	public async findByUserAndTarget(
+		userId: EntityId,
+		target: BoardImportTarget,
+		pagination: Pagination
+	): Promise<Page<BoardImportJob>> {
+		const [entities, total] = await this.em.findAndCount(
+			BoardImportJobEntity,
+			{ userId: new ObjectId(userId), targetType: target.type, targetId: new ObjectId(target.id) },
+			{ orderBy: { createdAt: QueryOrder.DESC }, offset: pagination.skip, limit: pagination.limit, refresh: true }
+		);
+		const domainObjects = entities.flatMap((entity) => this.mapReadableEntityToDO(entity));
+		const page = new Page(domainObjects, total);
+
+		return page;
 	}
 
 	public async countOpenByUser(userId: EntityId, createdAfter: Date): Promise<number> {
@@ -243,6 +272,21 @@ export class BoardImportJobMikroOrmRepo
 		const isClosed = updatedCount > 0;
 
 		return isClosed;
+	}
+
+	private mapReadableEntityToDO(entity: BoardImportJobEntity): BoardImportJob[] {
+		try {
+			const domainObject = BoardImportJobMapper.mapEntityToDO(entity);
+
+			return [domainObject];
+		} catch {
+			this.logger.warning('Board import job skipped', {
+				jobId: entity.id,
+				reason: BoardImportJobLogReason.JOB_UNREADABLE,
+			});
+
+			return [];
+		}
 	}
 
 	private mapEntityToDO(entity: BoardImportJobEntity): BoardImportJob {

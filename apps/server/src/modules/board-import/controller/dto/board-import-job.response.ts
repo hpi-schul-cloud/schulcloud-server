@@ -10,6 +10,22 @@ export class BoardImportJobResponse {
 	@ApiProperty({ enum: BoardImportJobStatus, enumName: 'BoardImportJobStatus' })
 	status: BoardImportJobStatus;
 
+	@ApiProperty({ description: 'The source of the board, for example taskcards.' })
+	sourceType: string;
+
+	@ApiProperty({ description: 'The time when the user started the import.' })
+	createdAt: Date;
+
+	@ApiPropertyOptional({
+		description: 'The title of the board. A job has no title before the import has read the source.',
+	})
+	title?: string;
+
+	@ApiPropertyOptional({
+		description: 'The id of the board that the import fills. A job has no board before the import has created it.',
+	})
+	boardId?: string;
+
 	@ApiPropertyOptional({
 		enum: BoardImportJobLogReason,
 		enumName: 'BoardImportJobFailureReason',
@@ -33,6 +49,10 @@ export class BoardImportJobResponse {
 	constructor(props: BoardImportJobResponse) {
 		this.id = props.id;
 		this.status = props.status;
+		this.sourceType = props.sourceType;
+		this.createdAt = props.createdAt;
+		this.title = props.title;
+		this.boardId = props.boardId;
 		this.failureReason = props.failureReason;
 		this.notes = props.notes;
 		this.progress = props.progress;
