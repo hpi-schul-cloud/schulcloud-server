@@ -18,7 +18,8 @@ export interface BoardImportJobRepo {
 	// Throws BoardImportJobUnreadableError when the stored job does not match the domain object.
 	findById(id: EntityId): Promise<BoardImportJob | null>;
 
-	// Returns one page of the jobs of the user for the target, the newest first.
+	// Returns one page of the jobs of the user for the target, the newest first. Leaves out the jobs that do not match
+	// the domain object, but counts them in the total.
 	findByUserAndTarget(
 		userId: EntityId,
 		target: BoardImportTarget,

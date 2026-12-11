@@ -6,6 +6,7 @@ import { MongoMemoryDatabaseModule } from '@testing/database';
 import { type Channel, type ConsumeMessage } from 'amqplib';
 import { BOARD_IMPORT_EXCHANGE_CONFIG_TOKEN, BoardImportExchangeConfig } from '../board-import-exchange.config';
 import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../board-import.config';
+import { BoardImportJobAttemptFailedError } from '../domain/error';
 import { BoardImportJobProcessService } from '../domain/service/board-import-job-process.service';
 import { BoardImportJobEntity } from '../repo/entity';
 import { boardImportJobFactory } from '../testing';
@@ -199,17 +200,20 @@ describe(BoardImportJobConsumer.name, () => {
 			});
 		});
 
-		describe('when the processing rejects', () => {
+		describe.each([
+			['after a failed attempt', new BoardImportJobAttemptFailedError(2), 2],
+			['before the start of an attempt', new Error('https://example.com/board'), 1],
+		])('when the processing rejects %s', (_, error: Error, attempts: number) => {
 			const setup = () => {
 				jest.useFakeTimers();
 
 				const { id } = boardImportJobFactory.build();
 				const message: BoardImportJobMessage = { jobId: id };
 				const logEntry = ['Board import job goes back to the queue', { jobId: id }] as const;
-				const delayInMs = config.jobRetryDelayInSeconds * 1000;
+				const delayInMs = config.getJobRetryDelayInSeconds(attempts) * 1000;
 				const requeue = new Nack(true);
 
-				processService.process.mockRejectedValueOnce(new Error('https://example.com/board'));
+				processService.process.mockRejectedValueOnce(error);
 
 				return { message, logEntry, delayInMs, requeue };
 			};

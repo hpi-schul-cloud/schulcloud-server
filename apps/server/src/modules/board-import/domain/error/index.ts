@@ -7,3 +7,5 @@ export { BoardImportFileTooLargeLoggableException } from './board-import-file-to
 export { BoardImportLinkInvalidLoggableException } from './board-import-link-invalid.loggable-exception';
 export { BoardImportSourceUnknownLoggableException } from './board-import-source-unknown.loggable-exception';
 export { BoardImportSourceDisabledLoggableException } from './board-import-source-disabled.loggable-exception';
+export { BoardImportSourceTemporaryError } from './board-import-source-temporary.error';
+export { BoardImportJobAttemptFailedError } from './board-import-job-attempt-failed.error';
