@@ -1281,6 +1281,7 @@ describe(BoardImportPlannerService.name, () => {
 								{ title: 'Mail', elements: [toQrCode('mailto:teacher@example.com')] },
 								{ title: 'Text', elements: [toQrCode('Word & <b>')] },
 								{ title: 'Word that looks like a host', elements: [toQrCode('example')] },
+								{ title: 'Address that is not valid', elements: [toQrCode('https://<link>')] },
 								{ title: 'Empty', elements: [toQrCode('  ')] },
 							],
 						},
@@ -1291,12 +1292,17 @@ describe(BoardImportPlannerService.name, () => {
 					{ type: PlannedElementType.LINK, url: 'mailto:teacher@example.com' },
 					{ type: PlannedElementType.TEXT, html: '<p>Word &amp; &lt;b&gt;</p>' },
 					{ type: PlannedElementType.TEXT, html: '<p>example</p>' },
+					{ type: PlannedElementType.TEXT, html: '<p>https://&lt;link&gt;</p>' },
 				];
-				const expectedNotes = ['Address', 'Mail', 'Text', 'Word that looks like a host'].map(
-					(cardTitle): BoardImportNote => {
-						return { type: BoardImportNoteType.QR_CODE_SIMPLIFIED, sectionTitle: 'Section', cardTitle };
-					}
-				);
+				const expectedNotes = [
+					'Address',
+					'Mail',
+					'Text',
+					'Word that looks like a host',
+					'Address that is not valid',
+				].map((cardTitle): BoardImportNote => {
+					return { type: BoardImportNoteType.QR_CODE_SIMPLIFIED, sectionTitle: 'Section', cardTitle };
+				});
 
 				return { board, expectedElements, expectedNotes };
 			};

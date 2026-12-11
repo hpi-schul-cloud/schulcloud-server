@@ -280,9 +280,9 @@ export class BoardImportPlannerService {
 	// so the card gets a note.
 	private planQrCode(sourceContent: string, place: NotePlace, notes: BoardImportNote[]): PlannedElement[] {
 		const content = sourceContent.trim();
-		const elements = QR_CODE_ADDRESS.test(content)
-			? this.planLink(content)
-			: this.planText(`<p>${escape(content)}</p>`, place, notes);
+		// An address that the board does not accept as a link stays as text.
+		const link = QR_CODE_ADDRESS.test(content) ? this.planLink(content) : [];
+		const elements = link.length > 0 ? link : this.planText(`<p>${escape(content)}</p>`, place, notes);
 		if (elements.length > 0) {
 			notes.push({ type: BoardImportNoteType.QR_CODE_SIMPLIFIED, ...place });
 		}
