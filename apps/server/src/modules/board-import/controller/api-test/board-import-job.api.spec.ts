@@ -1195,10 +1195,11 @@ describe('Board Import Controller (API)', () => {
 			return jobIds;
 		};
 
-		const setupJob = async (status: BoardImportJobStatus) => {
+		const setupJob = async (status: BoardImportJobStatus, createdAt = new Date()) => {
 			const { loggedInClient, teacherUser } = await setupLoggedInClient();
 			const entity = boardImportJobEntityFactory.build({ userId: new ObjectId(teacherUser.id), status });
 			await em.persist(entity).flush();
+			await em.getCollection(BoardImportJobEntity).updateOne({ _id: new ObjectId(entity.id) }, { $set: { createdAt } });
 			em.clear();
 
 			return { loggedInClient, entity };
@@ -1276,17 +1277,41 @@ describe('Board Import Controller (API)', () => {
 			});
 		});
 
-		describe('when the job of the user is running', () => {
-			const setup = () => setupJob(BoardImportJobStatus.RUNNING);
+		describe.each([BoardImportJobStatus.RUNNING, BoardImportJobStatus.FINISHED])(
+			'when the job of the user is %s and younger than the maximum age of open jobs',
+			(status) => {
+				const setup = () => setupJob(status);
 
-			it('should return status 409 and keep the job in the list of jobs', async () => {
+				it('should return status 409 and keep the job in the list of jobs', async () => {
+					const { loggedInClient, entity } = await setup();
+
+					const response = await loggedInClient.post(`${entity.id}/hide`);
+
+					expect(response.status).toEqual(409);
+					const jobIds = await findJobIds(loggedInClient, entity);
+					expect(jobIds).toEqual([entity.id]);
+				});
+			}
+		);
+
+		describe('when the job of the user is running and older than the maximum age of open jobs', () => {
+			const setup = () => {
+				const { openJobMaxAgeInHours } = app.get<BoardImportConfig>(BOARD_IMPORT_CONFIG_TOKEN);
+				const createdAt = new Date(Date.now() - (openJobMaxAgeInHours + 1) * 60 * 60 * 1000);
+
+				return setupJob(BoardImportJobStatus.RUNNING, createdAt);
+			};
+
+			it('should return status 204, fail the job and leave it out of the list of jobs', async () => {
 				const { loggedInClient, entity } = await setup();
 
 				const response = await loggedInClient.post(`${entity.id}/hide`);
 
-				expect(response.status).toEqual(409);
+				expect(response.status).toEqual(204);
+				const jobResponse = await loggedInClient.get(entity.id);
+				expect((jobResponse.body as BoardImportJobResponse).status).toEqual(BoardImportJobStatus.FAILED);
 				const jobIds = await findJobIds(loggedInClient, entity);
-				expect(jobIds).toEqual([entity.id]);
+				expect(jobIds).toEqual([]);
 			});
 		});
 

@@ -91,8 +91,15 @@ export class BoardImportJobMikroOrmRepo
 		return page;
 	}
 
-	public async hide(id: EntityId): Promise<void> {
-		await this.em.nativeUpdate(BoardImportJobEntity, { id }, { isHidden: true, updatedAt: new Date() });
+	public async hideIfFailed(id: EntityId): Promise<boolean> {
+		const updatedCount = await this.em.nativeUpdate(
+			BoardImportJobEntity,
+			{ id, status: BoardImportJobStatus.FAILED },
+			{ isHidden: true, updatedAt: new Date() }
+		);
+		const isHidden = updatedCount > 0;
+
+		return isHidden;
 	}
 
 	public async countOpenByUser(userId: EntityId, createdAfter: Date): Promise<number> {

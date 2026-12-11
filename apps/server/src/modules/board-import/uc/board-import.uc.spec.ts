@@ -487,11 +487,12 @@ describe(BoardImportUc.name, () => {
 	});
 
 	describe('hideJob', () => {
-		describe('when the failed job belongs to the user', () => {
+		describe('when the service hides the job of the user', () => {
 			const setup = () => {
 				const job = boardImportJobFactory.build({ status: BoardImportJobStatus.FAILED });
 
 				boardImportJobService.findById.mockResolvedValueOnce(job);
+				boardImportJobService.hideIfFailedOrTooOld.mockResolvedValueOnce(true);
 
 				return { job };
 			};
@@ -501,7 +502,7 @@ describe(BoardImportUc.name, () => {
 
 				await uc.hideJob(job.userId, job.id);
 
-				expect(boardImportJobService.hide).toHaveBeenCalledWith(job.id);
+				expect(boardImportJobService.hideIfFailedOrTooOld).toHaveBeenCalledWith(job);
 			});
 		});
 
@@ -520,7 +521,7 @@ describe(BoardImportUc.name, () => {
 
 				await expect(uc.hideJob(otherUserId, job.id)).rejects.toThrow(NotFoundException);
 
-				expect(boardImportJobService.hide).not.toHaveBeenCalled();
+				expect(boardImportJobService.hideIfFailedOrTooOld).not.toHaveBeenCalled();
 			});
 		});
 
@@ -540,25 +541,21 @@ describe(BoardImportUc.name, () => {
 			});
 		});
 
-		describe.each([BoardImportJobStatus.WAITING, BoardImportJobStatus.RUNNING, BoardImportJobStatus.FINISHED])(
-			'when the job of the user is %s',
-			(status) => {
-				const setup = () => {
-					const job = boardImportJobFactory.build({ status });
+		describe('when the service does not hide the job of the user', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build({ status: BoardImportJobStatus.RUNNING });
 
-					boardImportJobService.findById.mockResolvedValueOnce(job);
+				boardImportJobService.findById.mockResolvedValueOnce(job);
+				boardImportJobService.hideIfFailedOrTooOld.mockResolvedValueOnce(false);
 
-					return { job };
-				};
+				return { job };
+			};
 
-				it('should throw a conflict exception and not hide the job', async () => {
-					const { job } = setup();
+			it('should throw a conflict exception', async () => {
+				const { job } = setup();
 
-					await expect(uc.hideJob(job.userId, job.id)).rejects.toThrow(ConflictException);
-
-					expect(boardImportJobService.hide).not.toHaveBeenCalled();
-				});
-			}
-		);
+				await expect(uc.hideJob(job.userId, job.id)).rejects.toThrow(ConflictException);
+			});
+		});
 	});
 });

@@ -9,7 +9,6 @@ import {
 	type BoardImportInput,
 	type BoardImportJob,
 	BoardImportJobService,
-	BoardImportJobStatus,
 	type BoardImportSource,
 	BoardImportSourceDisabledLoggableException,
 	BoardImportSourceService,
@@ -67,11 +66,10 @@ export class BoardImportUc {
 		const job = await this.getJob(userId, jobId);
 
 		// The tile of a job without an end status is the only place that shows its progress.
-		if (job.status !== BoardImportJobStatus.FAILED) {
-			throw new ConflictException('Only a failed job can be hidden.');
+		const isHidden = await this.boardImportJobService.hideIfFailedOrTooOld(job);
+		if (!isHidden) {
+			throw new ConflictException('Only a failed job or an open job above the maximum age can be hidden.');
 		}
-
-		await this.boardImportJobService.hide(job.id);
 	}
 
 	private async resolveEnabledSource(input: BoardImportInput): Promise<BoardImportSource> {

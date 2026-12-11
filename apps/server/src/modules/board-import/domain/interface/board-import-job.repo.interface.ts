@@ -26,8 +26,9 @@ export interface BoardImportJobRepo {
 		pagination: Pagination
 	): Promise<Page<BoardImportJob>>;
 
-	// Marks the job as hidden. The job stays in the database until it expires.
-	hide(id: EntityId): Promise<void>;
+	// Marks the job as hidden only if it is failed. The job stays in the database until it expires.
+	// Returns false when the job has another status.
+	hideIfFailed(id: EntityId): Promise<boolean>;
 
 	// Counts the jobs of the user that have no end status and were created after the given date.
 	countOpenByUser(userId: EntityId, createdAfter: Date): Promise<number>;

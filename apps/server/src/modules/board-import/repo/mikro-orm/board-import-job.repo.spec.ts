@@ -840,8 +840,8 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 		});
 	});
 
-	describe('hide', () => {
-		describe('when the job exists', () => {
+	describe('hideIfFailed', () => {
+		describe('when the job is failed', () => {
 			const setup = async () => {
 				const entity = boardImportJobEntityFactory.build({ status: BoardImportJobStatus.FAILED });
 				const otherEntity = boardImportJobEntityFactory.build({ status: BoardImportJobStatus.FAILED });
@@ -851,24 +851,48 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				return { entity, otherEntity };
 			};
 
-			it('should mark the job as hidden', async () => {
+			it('should mark the job as hidden and return true', async () => {
 				const { entity } = await setup();
 
-				await repo.hide(entity.id);
+				const result = await repo.hideIfFailed(entity.id);
 
 				const job = await repo.findById(entity.id);
+				expect(result).toEqual(true);
 				expect(job?.isHidden).toEqual(true);
 			});
 
 			it('should not change another job', async () => {
 				const { entity, otherEntity } = await setup();
 
-				await repo.hide(entity.id);
+				await repo.hideIfFailed(entity.id);
 
 				const otherJob = await repo.findById(otherEntity.id);
 				expect(otherJob?.isHidden).toEqual(false);
 			});
 		});
+
+		describe.each([BoardImportJobStatus.WAITING, BoardImportJobStatus.RUNNING, BoardImportJobStatus.FINISHED])(
+			'when the job is %s',
+			(status) => {
+				const setup = async () => {
+					const entity = boardImportJobEntityFactory.build({ status });
+					await em.persist(entity).flush();
+					em.clear();
+
+					return { entity };
+				};
+
+				it('should not hide the job and return false', async () => {
+					const { entity } = await setup();
+
+					const result = await repo.hideIfFailed(entity.id);
+
+					const job = await repo.findById(entity.id);
+					expect(result).toEqual(false);
+					expect(job?.isHidden).toEqual(false);
+				});
+			}
+		);
 	});
 
 	describe('countOpenByUser', () => {
