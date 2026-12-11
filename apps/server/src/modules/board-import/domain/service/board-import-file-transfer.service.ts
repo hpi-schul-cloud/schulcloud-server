@@ -12,7 +12,12 @@ import {
 	BoardImportFileConfig,
 } from '../../board-import.config';
 import { type BoardImportJob } from '../do';
-import { BoardImportJobRejectedError, BoardImportSourceFileTooLargeError } from '../error';
+import {
+	BoardImportJobRejectedError,
+	BoardImportSourceFileTooLargeError,
+	BoardImportSourceTemporaryError,
+} from '../error';
+import { toLoggableErrorCode } from './board-import-error-data';
 import {
 	BoardImportFileTransferFailure,
 	type BoardImportFileTransferResult,
@@ -288,8 +293,7 @@ export class BoardImportFileTransferService {
 				throw streamError;
 			}
 			if (streamError !== null) {
-				// The error of the stream is not passed on, because it can contain the URL of the file.
-				throw new Error('File of the source not loaded');
+				throw this.toStreamError(streamError);
 			}
 			throw error;
 		} finally {
@@ -299,6 +303,18 @@ export class BoardImportFileTransferService {
 		const title = titleReader?.title;
 
 		return title;
+	}
+
+	// The error of the stream is not passed on, because it can contain the URL of the file.
+	private toStreamError(streamError: Error): BoardImportSourceTemporaryError {
+		if (streamError instanceof BoardImportSourceTemporaryError) {
+			return streamError;
+		}
+		const code = toLoggableErrorCode('code' in streamError ? streamError.code : undefined);
+		const detail = code === undefined ? 'file stream failed' : `file stream failed with ${code}`;
+		const temporaryError = new BoardImportSourceTemporaryError(detail);
+
+		return temporaryError;
 	}
 
 	// Gives a stream with the same data. The reader sees each part of the data before the file storage gets it, so

@@ -121,6 +121,35 @@ describe(BoardImportConfig.name, () => {
 			});
 		});
 	});
+
+	describe('getJobRetryDelayInSeconds', () => {
+		const setup = () => {
+			const config = new BoardImportConfig();
+			config.jobRetryDelayInSeconds = 10;
+
+			return { config };
+		};
+
+		it.each([
+			{ attempts: 1, delayInSeconds: 10 },
+			{ attempts: 2, delayInSeconds: 20 },
+			{ attempts: 3, delayInSeconds: 40 },
+		])('should double the delay for each attempt: $attempts gives $delayInSeconds', ({ attempts, delayInSeconds }) => {
+			const { config } = setup();
+
+			const result = config.getJobRetryDelayInSeconds(attempts);
+
+			expect(result).toEqual(delayInSeconds);
+		});
+
+		it('should not give more than 60 seconds', () => {
+			const { config } = setup();
+
+			const result = config.getJobRetryDelayInSeconds(4);
+
+			expect(result).toEqual(60);
+		});
+	});
 });
 
 describe(BoardImportSourceRequestConfig.name, () => {
