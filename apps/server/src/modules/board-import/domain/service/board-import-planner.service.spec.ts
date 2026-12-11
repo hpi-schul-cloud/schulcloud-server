@@ -328,7 +328,7 @@ describe(BoardImportPlannerService.name, () => {
 							title: 'Section',
 							width: IntermediateSectionWidth.DOUBLE,
 							titleHidden: true,
-							cards: [{ title: 'Card', colorFilled: true, collapsed: true, titleHidden: true, elements: [] }],
+							cards: [{ title: 'Card', colorFilled: true, titleHidden: true, elements: [] }],
 						},
 					],
 				});
@@ -1147,12 +1147,239 @@ describe(BoardImportPlannerService.name, () => {
 				expect(cardWithoutColor).not.toHaveProperty('color');
 			});
 
-			it('should write no notes', () => {
+			it('should write one note for the board that formatting is lost', () => {
 				const { board } = setup();
 
 				const result = service.plan(board);
 
+				expect(result.notes).toEqual([{ type: BoardImportNoteType.TEXT_FORMATTING_LOST }]);
+			});
+		});
+
+		describe('when no card gets a colour', () => {
+			it('should write no note', () => {
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{ title: 'Section without cards', color: '#4caf50', cards: [] },
+						{ title: 'Section', cards: [{ title: 'Card that is almost white', color: '#fafafa', elements: [] }] },
+					],
+				});
+
+				const result = service.plan(board);
+
 				expect(result.notes).toEqual([]);
+			});
+		});
+
+		describe('when the source shows content in a way that the board does not have', () => {
+			const setupCard = (card: Partial<IntermediateCard>) => {
+				const board = intermediateBoardFactory.build({
+					sections: [{ title: 'Section', cards: [{ title: 'Card', elements: [], ...card }] }],
+				});
+				const expectedNotes: BoardImportNote[] = [{ type: BoardImportNoteType.TEXT_FORMATTING_LOST }];
+
+				return { board, expectedNotes };
+			};
+
+			it.each<[string, Partial<IntermediateCard>]>([
+				['a collapsed card', { collapsed: true }],
+				[
+					'a text that the source reads aloud',
+					{ elements: [{ type: IntermediateElementType.TEXT, html: '<p>a</p>', readAloud: true }] },
+				],
+				['a tooltip', { elements: [{ type: IntermediateElementType.TEXT, html: '<p><abbr>a (b)</abbr></p>' }] }],
+				[
+					'a link that the source shows as a page',
+					{ elements: [{ type: IntermediateElementType.LINK, url: 'https://example.com', embedded: true }] },
+				],
+			])('should write one note for the board that formatting is lost for %s', (_name, card) => {
+				const { board, expectedNotes } = setupCard(card);
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+
+			it('should write the note once for more of them', () => {
+				const { board, expectedNotes } = setupCard({
+					collapsed: true,
+					color: '#2196f3',
+					elements: [{ type: IntermediateElementType.TEXT, html: '<p><small>a</small></p>', readAloud: true }],
+				});
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+
+			it('should write no note for an embedded link that the board does not get', () => {
+				const { board } = setupCard({
+					elements: [{ type: IntermediateElementType.LINK, url: 'ftp://example.com', embedded: true }],
+				});
+
+				const result = service.plan(board);
+
+				expect(result.notes.map((note) => note.type)).toEqual([BoardImportNoteType.ELEMENT_LEFT_OUT]);
+			});
+		});
+
+		describe('when texts have content that the source hides until a click', () => {
+			const setup = () => {
+				const toText = (html: string): IntermediateElement => {
+					return { type: IntermediateElementType.TEXT, html };
+				};
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{ title: 'First', elements: [toText('<details><p>Solution</p></details>')] },
+								{ title: 'Second', elements: [toText('<p>Click <span hidden>Message</span></p>')] },
+							],
+						},
+					],
+				});
+				const expectedTexts = ['<p>Solution</p>', '<p>Click Message</p>'];
+				const expectedNotes: BoardImportNote[] = [{ type: BoardImportNoteType.HIDDEN_CONTENT_VISIBLE }];
+
+				return { board, expectedTexts, expectedNotes };
+			};
+
+			it('should plan the content as visible text', () => {
+				const { board, expectedTexts } = setup();
+
+				const result = service.plan(board);
+
+				const elements = result.columns[0].cards.flatMap((card) => card.elements);
+				expect(elements).toEqual(
+					expectedTexts.map((html) => {
+						return { type: PlannedElementType.TEXT, html };
+					})
+				);
+			});
+
+			it('should write one note for the board and no note that formatting is lost', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+		});
+
+		describe('when cards have QR codes', () => {
+			const setup = () => {
+				const toQrCode = (content: string): IntermediateElement => {
+					return { type: IntermediateElementType.QR_CODE, content };
+				};
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{ title: 'Address', elements: [toQrCode(' https://example.com/page ')] },
+								{ title: 'Mail', elements: [toQrCode('mailto:teacher@example.com')] },
+								{ title: 'Text', elements: [toQrCode('Word & <b>')] },
+								{ title: 'Word that looks like a host', elements: [toQrCode('example')] },
+								{ title: 'Address that is not valid', elements: [toQrCode('https://<link>')] },
+								{ title: 'Empty', elements: [toQrCode('  ')] },
+							],
+						},
+					],
+				});
+				const expectedElements = [
+					{ type: PlannedElementType.LINK, url: 'https://example.com/page' },
+					{ type: PlannedElementType.LINK, url: 'mailto:teacher@example.com' },
+					{ type: PlannedElementType.TEXT, html: '<p>Word &amp; &lt;b&gt;</p>' },
+					{ type: PlannedElementType.TEXT, html: '<p>example</p>' },
+					{ type: PlannedElementType.TEXT, html: '<p>https://&lt;link&gt;</p>' },
+				];
+				const expectedNotes = [
+					'Address',
+					'Mail',
+					'Text',
+					'Word that looks like a host',
+					'Address that is not valid',
+				].map((cardTitle): BoardImportNote => {
+					return { type: BoardImportNoteType.QR_CODE_SIMPLIFIED, sectionTitle: 'Section', cardTitle };
+				});
+
+				return { board, expectedElements, expectedNotes };
+			};
+
+			it('should plan a link for an address and a text for other content', () => {
+				const { board, expectedElements } = setup();
+
+				const result = service.plan(board);
+
+				const elements = result.columns[0].cards.flatMap((card) => card.elements);
+				expect(elements).toEqual(expectedElements);
+			});
+
+			it('should write a note with the place for each QR code that has content', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
+			});
+		});
+
+		describe('when texts have links to other cards of the source and media', () => {
+			const setup = () => {
+				const toText = (html: string): IntermediateElement => {
+					return { type: IntermediateElementType.TEXT, html };
+				};
+				const reference = toText('<p>See <a href="#box">the box</a></p>');
+				const image = toText('<p>Image <img src="https://example.org/a.png"></p>');
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: 'Section',
+							cards: [
+								{
+									title: 'First',
+									elements: [
+										reference,
+										image,
+										{ type: IntermediateElementType.LINK, url: 'ftp://example.com' },
+										reference,
+										image,
+									],
+								},
+								{ title: 'Second', elements: [toText('<p>Page</p><iframe src="https://example.org"></iframe>')] },
+							],
+						},
+					],
+				});
+				const first = { sectionTitle: 'Section', cardTitle: 'First' };
+				const expectedNotes: BoardImportNote[] = [
+					{ type: BoardImportNoteType.CARD_REFERENCE_SIMPLIFIED, ...first },
+					{ type: BoardImportNoteType.TEXT_MEDIA_LEFT_OUT, ...first },
+					{ type: BoardImportNoteType.ELEMENT_LEFT_OUT, ...first, elementType: IntermediateElementType.LINK },
+					{ type: BoardImportNoteType.TEXT_MEDIA_LEFT_OUT, sectionTitle: 'Section', cardTitle: 'Second' },
+				];
+
+				return { board, expectedNotes };
+			};
+
+			it('should keep the text without the link and without the media', () => {
+				const { board } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.columns[0].cards[0].elements.slice(0, 2)).toEqual([
+					{ type: PlannedElementType.TEXT, html: '<p>See the box</p>' },
+					{ type: PlannedElementType.TEXT, html: '<p>Image </p>' },
+				]);
+			});
+
+			it('should write one note of each type for a card, and no note that formatting is lost', () => {
+				const { board, expectedNotes } = setup();
+
+				const result = service.plan(board);
+
+				expect(result.notes).toEqual(expectedNotes);
 			});
 		});
 

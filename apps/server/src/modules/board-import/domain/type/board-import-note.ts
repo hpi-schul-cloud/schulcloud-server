@@ -8,8 +8,16 @@ export enum BoardImportNoteType {
 	ELEMENT_LEFT_OUT = 'element-left-out',
 	ELEMENT_SIMPLIFIED = 'element-simplified',
 	FILE_REPLACED_BY_LINK = 'file-replaced-by-link',
-	// One note for a board, not one for each text.
+	// One note for a board, not one for each place. It is also the note for a look that the board shows in a
+	// simpler way, for example the colour of a card.
 	TEXT_FORMATTING_LOST = 'text-formatting-lost',
+	// One note for a board. The board shows content to all readers that the source shows only after a click.
+	HIDDEN_CONTENT_VISIBLE = 'hidden-content-visible',
+	// One note for a card. A link to another card of the source stays as text.
+	CARD_REFERENCE_SIMPLIFIED = 'card-reference-simplified',
+	QR_CODE_SIMPLIFIED = 'qr-code-simplified',
+	// One note for a card. The text of the card had an image, a video, an audio or an embedded page.
+	TEXT_MEDIA_LEFT_OUT = 'text-media-left-out',
 	MAP_VIEW_LEFT_OUT = 'map-view-left-out',
 	FREE_ARRANGEMENT_LEFT_OUT = 'free-arrangement-left-out',
 	// One note for the connections between cards and for the annotations of the board.

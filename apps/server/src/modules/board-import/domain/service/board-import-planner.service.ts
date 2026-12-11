@@ -38,6 +38,14 @@ const MAX_LONGITUDE = 180;
 const COORDINATE_DECIMALS = 5;
 
 const H5P_EXTENSION = /\.h5p$/i;
+// Other content of a QR code stays text. An address without a protocol is not told apart from a word.
+const QR_CODE_ADDRESS = /^(https?:\/\/|mailto:)\S+$/i;
+
+// One note for a card, not one for each text of the card.
+const CARD_NOTE_TYPES = new Set([
+	BoardImportNoteType.CARD_REFERENCE_SIMPLIFIED,
+	BoardImportNoteType.TEXT_MEDIA_LEFT_OUT,
+]);
 
 interface NotePlace {
 	sectionTitle: string;
@@ -53,10 +61,10 @@ export class BoardImportPlannerService {
 		if (this.hasText(board.description)) {
 			notes.push({ type: BoardImportNoteType.BOARD_DESCRIPTION_LEFT_OUT });
 		}
-		if (this.hasCardOnMap(board)) {
+		if (this.hasCard(board, (card) => this.isOnMap(card.coordinates))) {
 			notes.push({ type: BoardImportNoteType.MAP_VIEW_LEFT_OUT });
 		}
-		if (this.hasCardWithPosition(board)) {
+		if (this.hasCard(board, (card) => card.position !== undefined)) {
 			notes.push({ type: BoardImportNoteType.FREE_ARRANGEMENT_LEFT_OUT });
 		}
 		if (this.hasItems(board.connections) || this.hasItems(board.annotations)) {
@@ -133,14 +141,20 @@ export class BoardImportPlannerService {
 		if (this.hasAccessRestriction(card) || card.contentHidden === true || card.passwordProtected === true) {
 			notes.push({ type: BoardImportNoteType.ACCESS_RESTRICTION_LEFT_OUT, ...place });
 		}
+		const firstNoteOfElements = notes.length;
 		const elements = [
 			...this.planCoordinates(card.coordinates),
 			...card.elements.flatMap((element) => this.planElement(element, place, notes)),
 		];
+		this.removeRepeatedCardNotes(notes, firstNoteOfElements);
 		const plannedCard: PlannedCard = { title, elements };
 		const color = this.planCardColor(card.color, sectionColor);
 		if (color !== undefined) {
 			plannedCard.color = color;
+		}
+		// A card of the board is always open, and it has only the nearest colour of the colour picker.
+		if (color !== undefined || card.collapsed === true) {
+			this.addBoardNote(notes, BoardImportNoteType.TEXT_FORMATTING_LOST);
 		}
 
 		return plannedCard;
@@ -159,7 +173,15 @@ export class BoardImportPlannerService {
 
 	private planElement(element: IntermediateElement, place: NotePlace, notes: BoardImportNote[]): PlannedElement[] {
 		if (element.type === IntermediateElementType.TEXT) {
-			return this.planText(element.html, notes);
+			if (element.readAloud === true) {
+				this.addBoardNote(notes, BoardImportNoteType.TEXT_FORMATTING_LOST);
+			}
+
+			return this.planText(element.html, place, notes);
+		}
+
+		if (element.type === IntermediateElementType.QR_CODE) {
+			return this.planQrCode(element.content, place, notes);
 		}
 
 		if (element.type === IntermediateElementType.VIDEO_CONFERENCE) {
@@ -221,13 +243,19 @@ export class BoardImportPlannerService {
 			return [...this.planLink(element.url), { type: PlannedElementType.COLLABORATIVE_TEXT_EDITOR }];
 		}
 
-		const link = element.type === IntermediateElementType.LINK ? this.planLink(element.url) : [];
-		if (link.length > 0) {
-			return link;
+		if (element.type === IntermediateElementType.LINK) {
+			const link = this.planLink(element.url);
+			if (link.length > 0) {
+				if (element.embedded === true) {
+					this.addBoardNote(notes, BoardImportNoteType.TEXT_FORMATTING_LOST);
+				}
+
+				return link;
+			}
 		}
 
 		const isNotSupported = element.type === IntermediateElementType.NOT_SUPPORTED;
-		const text = isNotSupported && element.html !== undefined ? this.planText(element.html, notes) : [];
+		const text = isNotSupported && element.html !== undefined ? this.planText(element.html, place, notes) : [];
 		notes.push({
 			type: text.length > 0 ? BoardImportNoteType.ELEMENT_SIMPLIFIED : BoardImportNoteType.ELEMENT_LEFT_OUT,
 			...place,
@@ -241,6 +269,20 @@ export class BoardImportPlannerService {
 	private planLink(sourceUrl: string | undefined): PlannedElement[] {
 		const url = sourceUrl === undefined ? undefined : toSafeLinkUrl(sourceUrl);
 		const elements: PlannedElement[] = url === undefined ? [] : [{ type: PlannedElementType.LINK, url }];
+
+		return elements;
+	}
+
+	// The board cannot draw a QR code. A reader of a projected board can scan a code, but cannot easily copy a link,
+	// so the card gets a note.
+	private planQrCode(sourceContent: string, place: NotePlace, notes: BoardImportNote[]): PlannedElement[] {
+		const content = sourceContent.trim();
+		// An address that the board does not accept as a link stays as text.
+		const link = QR_CODE_ADDRESS.test(content) ? this.planLink(content) : [];
+		const elements = link.length > 0 ? link : this.planText(`<p>${escape(content)}</p>`, place, notes);
+		if (elements.length > 0) {
+			notes.push({ type: BoardImportNoteType.QR_CODE_SIMPLIFIED, ...place });
+		}
 
 		return elements;
 	}
@@ -260,18 +302,10 @@ export class BoardImportPlannerService {
 		return [{ type: PlannedElementType.TEXT, html }];
 	}
 
-	private hasCardOnMap(board: IntermediateBoard): boolean {
-		const hasCardOnMap = board.sections.some((section) => section.cards.some((card) => this.isOnMap(card.coordinates)));
+	private hasCard(board: IntermediateBoard, isMatch: (card: IntermediateCard) => boolean): boolean {
+		const hasCard = board.sections.some((section) => section.cards.some((card) => isMatch(card)));
 
-		return hasCardOnMap;
-	}
-
-	private hasCardWithPosition(board: IntermediateBoard): boolean {
-		const hasCardWithPosition = board.sections.some((section) =>
-			section.cards.some((card) => card.position !== undefined)
-		);
-
-		return hasCardWithPosition;
+		return hasCard;
 	}
 
 	private isOnMap(coordinates: IntermediateCoordinates | undefined): coordinates is IntermediateCoordinates {
@@ -304,14 +338,41 @@ export class BoardImportPlannerService {
 		return isH5pFile;
 	}
 
-	private planText(sourceHtml: string, notes: BoardImportNote[]): PlannedElement[] {
-		const { html, hasLostFormatting } = convertBoardImportText(sourceHtml);
-		if (hasLostFormatting && !notes.some((note) => note.type === BoardImportNoteType.TEXT_FORMATTING_LOST)) {
-			notes.push({ type: BoardImportNoteType.TEXT_FORMATTING_LOST });
+	private planText(sourceHtml: string, place: NotePlace, notes: BoardImportNote[]): PlannedElement[] {
+		const text = convertBoardImportText(sourceHtml);
+		if (text.hasLostFormatting) {
+			this.addBoardNote(notes, BoardImportNoteType.TEXT_FORMATTING_LOST);
 		}
-		const elements: PlannedElement[] = html === '' ? [] : [{ type: PlannedElementType.TEXT, html }];
+		// A teacher must know that the board shows the solutions of the source to all readers.
+		if (text.hasHiddenContent) {
+			this.addBoardNote(notes, BoardImportNoteType.HIDDEN_CONTENT_VISIBLE);
+		}
+		if (text.hasInternalLink) {
+			notes.push({ type: BoardImportNoteType.CARD_REFERENCE_SIMPLIFIED, ...place });
+		}
+		if (text.hasMedia) {
+			notes.push({ type: BoardImportNoteType.TEXT_MEDIA_LEFT_OUT, ...place });
+		}
+		const elements: PlannedElement[] = text.html === '' ? [] : [{ type: PlannedElementType.TEXT, html: text.html }];
 
 		return elements;
+	}
+
+	private addBoardNote(notes: BoardImportNote[], type: BoardImportNoteType): void {
+		if (!notes.some((note) => note.type === type)) {
+			notes.push({ type });
+		}
+	}
+
+	private removeRepeatedCardNotes(notes: BoardImportNote[], firstNoteOfCard: number): void {
+		const typesOfCard = new Set<BoardImportNoteType>();
+		const notesOfCard = notes.splice(firstNoteOfCard).filter((note) => {
+			const isRepeated = CARD_NOTE_TYPES.has(note.type) && typesOfCard.has(note.type);
+			typesOfCard.add(note.type);
+
+			return !isRepeated;
+		});
+		notes.push(...notesOfCard);
 	}
 
 	// The board shows each column and card to all readers. A teacher must check the content that the source did not

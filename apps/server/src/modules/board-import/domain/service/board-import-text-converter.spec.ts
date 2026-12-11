@@ -130,7 +130,7 @@ describe(convertBoardImportText.name, () => {
 		])('should keep %s', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
 
-			expect(result).toEqual({ html: expectedHtml, hasLostFormatting: false });
+			expect(result).toMatchObject({ html: expectedHtml, hasLostFormatting: false });
 		});
 	});
 
@@ -181,7 +181,7 @@ describe(convertBoardImportText.name, () => {
 		])('should convert %s', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
 
-			expect(result).toEqual({ html: expectedHtml, hasLostFormatting: false });
+			expect(result).toMatchObject({ html: expectedHtml, hasLostFormatting: false });
 		});
 
 		it.each([
@@ -193,7 +193,7 @@ describe(convertBoardImportText.name, () => {
 		])('should remove %s and report lost formatting', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
 
-			expect(result).toEqual({ html: expectedHtml, hasLostFormatting: true });
+			expect(result).toMatchObject({ html: expectedHtml, hasLostFormatting: true });
 		});
 	});
 
@@ -209,7 +209,7 @@ describe(convertBoardImportText.name, () => {
 			['a font size as a style', '<span style="font-size:20px">a</span>', '<p>a</p>'],
 			['a font as a shorthand style', '<span style="font: bold 14px Arial">a</span>', '<p>a</p>'],
 			['a quotation', '<p><q>a</q></p>', '<p>a</p>'],
-			['a text that is hidden until a click', '<details><p>a</p></details><p>b</p>', '<p>a</p><p>b</p>'],
+			['an abbreviation', '<p><abbr title="b">a</abbr></p>', '<p>a</p>'],
 			['the start of a numbered list', '<ol start="3"><li>a</li></ol>', '<ol><li>a</li></ol>'],
 			['a reversed numbered list', '<ol reversed><li>a</li></ol>', '<ol><li>a</li></ol>'],
 			[
@@ -243,7 +243,7 @@ describe(convertBoardImportText.name, () => {
 		])('should keep the text of %s and report lost formatting', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
 
-			expect(result).toEqual({ html: expectedHtml, hasLostFormatting: true });
+			expect(result).toMatchObject({ html: expectedHtml, hasLostFormatting: true });
 		});
 
 		it.each([
@@ -253,7 +253,7 @@ describe(convertBoardImportText.name, () => {
 		])('should not report lost formatting for %s', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
 
-			expect(result).toEqual({ html: expectedHtml, hasLostFormatting: false });
+			expect(result).toMatchObject({ html: expectedHtml, hasLostFormatting: false });
 		});
 	});
 
@@ -281,7 +281,7 @@ describe(convertBoardImportText.name, () => {
 		])('should remove %s', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
 
-			expect(result).toEqual({ html: expectedHtml, hasLostFormatting: false });
+			expect(result).toMatchObject({ html: expectedHtml, hasLostFormatting: false });
 		});
 	});
 
@@ -294,7 +294,64 @@ describe(convertBoardImportText.name, () => {
 		])('should remove %s and report lost formatting', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
 
-			expect(result).toEqual({ html: expectedHtml, hasLostFormatting: true });
+			expect(result).toMatchObject({ html: expectedHtml, hasLostFormatting: true });
+		});
+	});
+
+	describe('when the source has text that is hidden until a click', () => {
+		it.each([
+			['a block that opens', '<details><summary>a</summary><p>b</p></details><p>c</p>', '<p>a</p><p>b</p><p>c</p>'],
+			['a hidden element in a line', '<p>a <span hidden>b</span> c</p>', '<p>a b c</p>'],
+		])(
+			'should keep the text of %s and report hidden content, but no lost formatting',
+			(_name, sourceHtml, expectedHtml) => {
+				const result = convertBoardImportText(sourceHtml);
+
+				expect(result).toMatchObject({ html: expectedHtml, hasHiddenContent: true, hasLostFormatting: false });
+			}
+		);
+	});
+
+	describe('when the source has a link to a place in the source board', () => {
+		it('should keep the text and report the link, but no lost formatting', () => {
+			const result = convertBoardImportText('<p>See <a href="#box">the box</a></p>');
+
+			expect(result).toMatchObject({
+				html: '<p>See the box</p>',
+				hasInternalLink: true,
+				hasLostFormatting: false,
+			});
+		});
+	});
+
+	describe('when the source has media in the text', () => {
+		it.each([
+			['an image', '<p>a<img src="https://example.org/a.png"></p>'],
+			['a picture', '<p>a</p><picture><source srcset="https://example.org/a.webp"></picture>'],
+			['an embedded page', '<p>a</p><iframe src="https://example.org"></iframe>'],
+			[
+				'an embedded object',
+				'<p>a</p><object data="https://example.org/a.swf"></object><embed src="https://example.org">',
+			],
+			['a video', '<p>a</p><video src="https://example.org/a.mp4">b</video>'],
+			['an audio', '<p>a</p><audio src="https://example.org/a.mp3"></audio>'],
+		])('should remove %s and report media', (_name, sourceHtml) => {
+			const result = convertBoardImportText(sourceHtml);
+
+			expect(result).toMatchObject({ html: '<p>a</p>', hasMedia: true });
+		});
+	});
+
+	describe('when the source has only text with formats of the text element', () => {
+		it('should report nothing', () => {
+			const result = convertBoardImportText('<p>a <a href="https://example.org">b</a></p>');
+
+			expect(result).toMatchObject({
+				hasLostFormatting: false,
+				hasHiddenContent: false,
+				hasInternalLink: false,
+				hasMedia: false,
+			});
 		});
 	});
 
@@ -309,7 +366,7 @@ describe(convertBoardImportText.name, () => {
 		])('should keep %s', (_name, sourceHtml, expectedHtml) => {
 			const result = convertBoardImportText(sourceHtml);
 
-			expect(result).toEqual({ html: expectedHtml, hasLostFormatting: false });
+			expect(result).toMatchObject({ html: expectedHtml, hasLostFormatting: false });
 		});
 	});
 

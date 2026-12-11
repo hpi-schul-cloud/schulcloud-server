@@ -7,6 +7,7 @@ export enum IntermediateElementType {
 	LOCATION = 'location',
 	VIDEO_CONFERENCE = 'video-conference',
 	COLLABORATIVE_TEXT = 'collaborative-text',
+	QR_CODE = 'qr-code',
 	NOT_SUPPORTED = 'not-supported',
 }
 
@@ -14,11 +15,15 @@ interface IntermediateTextElement {
 	type: IntermediateElementType.TEXT;
 	// HTML as the source gives it. It is not sanitized.
 	html: string;
+	// The source has a button that reads the text aloud.
+	readAloud?: boolean;
 }
 
 interface IntermediateLinkElement {
 	type: IntermediateElementType.LINK;
 	url: string;
+	// The source shows the page of the address in the card.
+	embedded?: boolean;
 }
 
 // The model holds no file content. The URL points to the file in the source.
@@ -52,6 +57,12 @@ interface IntermediateCollaborativeTextElement {
 	textUrl?: string;
 }
 
+// A code that the source draws for an address or for another text.
+interface IntermediateQrCodeElement {
+	type: IntermediateElementType.QR_CODE;
+	content: string;
+}
+
 // Content of the source that the model has no type for. The source decides the value of kind.
 interface IntermediateNotSupportedElement {
 	type: IntermediateElementType.NOT_SUPPORTED;
@@ -67,6 +78,7 @@ export type IntermediateElement =
 	| IntermediateLocationElement
 	| IntermediateVideoConferenceElement
 	| IntermediateCollaborativeTextElement
+	| IntermediateQrCodeElement
 	| IntermediateNotSupportedElement;
 
 // A missing value means that the source does not have the property or does not use it.

@@ -475,6 +475,7 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 			['the pinboard', 0, ['timeLinePosition']],
 			['the chalkboard', 2, ['chalkBoardPosition', 'connections', 0, 'toId']],
 			['the chalkboard', 2, ['kanbanPosition', 'listId']],
+			['the pinboard', 0, ['mode']],
 		])(
 			'when the board query gives %s and an error of a card field that the mapping does not need',
 			(_, type, pathInCard) => {

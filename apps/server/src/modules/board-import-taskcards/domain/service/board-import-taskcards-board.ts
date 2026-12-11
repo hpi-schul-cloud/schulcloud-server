@@ -24,6 +24,9 @@ const CHALKBOARD_POSITION_FIELD = 'chalkBoardPosition';
 const WORLD_MAP_POSITION_FIELD = 'worldMapPosition';
 const BLOG_POSITION_FIELD = 'storyPosition';
 const CONNECTIONS_FIELD = 'connections';
+const COLLAPSED_MODE = 2;
+// A card is complete without this field. An error in it loses no more than an import note.
+const MODE_FIELD = 'mode';
 const HALF_TURN = 180;
 const MAX_LATITUDE = 90;
 const TURN = 360;
@@ -103,6 +106,7 @@ const mapCard = (card: JsonObject): IntermediateCard => {
 	const mappedCard: IntermediateCard = {
 		title: toText(card.title),
 		color: toColor(card.color),
+		collapsed: card.mode === COLLAPSED_MODE ? true : undefined,
 		elements: mapElements(card),
 	};
 
@@ -346,13 +350,13 @@ const BOARD_TYPES = new Map<unknown, { positionField: string; mapStructure: (boa
 const POSITION_FIELDS = new Set<unknown>([...BOARD_TYPES.values()].map(({ positionField }) => positionField));
 
 // The path starts after the index of the card. The mapping does not read the position fields of the other board
-// types, and an error in a connection loses no more than that connection.
+// types, an error in a connection loses no more than that connection, and the fields for notes are optional.
 export const isTaskcardsCardFieldNotNeeded = (board: JsonObject, pathInCard: unknown[]): boolean => {
 	const [field, subField] = pathInCard;
 	const positionField = BOARD_TYPES.get(board.type)?.positionField;
 	const isPositionFieldOfOtherType = POSITION_FIELDS.has(field) && field !== positionField;
 	const isConnection = field === CHALKBOARD_POSITION_FIELD && subField === CONNECTIONS_FIELD;
-	const isFieldNotNeeded = isPositionFieldOfOtherType || isConnection;
+	const isFieldNotNeeded = isPositionFieldOfOtherType || isConnection || field === MODE_FIELD;
 
 	return isFieldNotNeeded;
 };

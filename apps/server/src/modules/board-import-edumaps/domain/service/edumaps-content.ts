@@ -4,6 +4,7 @@ import {
 	convertEdumapsMarkupToBlocks,
 	EDUMAPS_CODE_FENCE,
 	findEdumapsLineAfter,
+	hasEdumapsReadAloud,
 	isEdumapsEditorNote,
 } from './edumaps-markup';
 
@@ -326,13 +327,9 @@ class BoxContent {
 		return '';
 	}
 
-	// A QR code of an address and a countdown have no text. They come after the block of text that contains them, so a
-	// spoiler, a table or a format around them stays whole. A line with only widgets belongs to the line before it.
-	// The content of another QR code stays in the text.
-	private mapTextLine(sourceLine: string): void {
-		const line = sourceLine.replace(QR_CODE_IN_LINE, (qrCode: string, content: string) =>
-			toUrl(content.trim()) === undefined ? content : qrCode
-		);
+	// A QR code and a countdown are no text. They come after the block of text that contains them, so a spoiler, a
+	// table or a format around them stays whole. A line with only widgets belongs to the line before it.
+	private mapTextLine(line: string): void {
 		const widgets = line.match(WIDGET_IN_LINE) ?? [];
 		// A space stays only between two words, so a format mark next to a widget still touches its text.
 		const text = line.replace(WIDGETS_IN_LINE, (match: string, offset: number) => {
@@ -348,11 +345,14 @@ class BoxContent {
 		const hasText = widgets.length === 0 || text.trim() !== '';
 		const textLine = hasText ? this.textLines.length : Math.max(this.textLines.length - 1, 0);
 		for (const widget of widgets) {
-			const address = toUrl(QR_CODE_WIDGET.exec(widget)?.[1].trim() ?? '');
+			const qrCodeContent = QR_CODE_WIDGET.exec(widget)?.[1].trim();
+			if (qrCodeContent === '') {
+				continue;
+			}
 			const element: IntermediateElement =
-				address === undefined
+				qrCodeContent === undefined
 					? toNotSupported(EdumapsNotSupportedKind.COUNTDOWN)
-					: { type: IntermediateElementType.LINK, url: address.href };
+					: { type: IntermediateElementType.QR_CODE, content: qrCodeContent };
 			this.widgetsOfText.push({ textLine, element });
 		}
 		if (hasText) {
@@ -368,6 +368,7 @@ class BoxContent {
 	// Lines of text that follow each other are one text element. A block with widgets ends the text element.
 	private endText(): void {
 		const blocks = convertEdumapsMarkupToBlocks(this.textLines);
+		const isReadAloud = hasEdumapsReadAloud(this.textLines);
 		let html = '';
 		let widgetIndex = 0;
 		// A widget on a line before the first block, for example after a blank line, belongs to no block.
@@ -386,28 +387,32 @@ class BoxContent {
 				widgetIndex += 1;
 			}
 			if (widgetIndex > widgetsOfBlockStart) {
-				this.addText(html);
+				this.addText(html, isReadAloud);
 				html = '';
 				this.elements.push(
 					...this.widgetsOfText.slice(widgetsOfBlockStart, widgetIndex).map((widget) => widget.element)
 				);
 			}
 		});
-		this.addText(html);
+		this.addText(html, isReadAloud);
 		this.elements.push(...this.widgetsOfText.slice(widgetIndex).map((widget) => widget.element));
 		this.textLines = [];
 		this.widgetsOfText = [];
 	}
 
-	private addText(html: string): void {
+	private addText(html: string, isReadAloud: boolean): void {
 		if (html !== '') {
-			this.elements.push({ type: IntermediateElementType.TEXT, html });
+			this.elements.push({
+				type: IntermediateElementType.TEXT,
+				html,
+				...(isReadAloud && { readAloud: true }),
+			});
 		}
 	}
 }
 
-// Maps the content of a box to elements, in the order of the source. The link of a QR code or a countdown comes after
-// the text block that contains it. The function does not throw.
+// Maps the content of a box to elements, in the order of the source. A QR code or a countdown comes after the text
+// block that contains it. The function does not throw.
 export const mapEdumapsContent = (content: string): IntermediateElement[] => {
 	const elements = new BoxContent(content.split(LINE_BREAK)).map();
 

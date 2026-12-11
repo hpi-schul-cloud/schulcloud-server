@@ -219,6 +219,48 @@ describe('mapPadletBoard', () => {
 		});
 	});
 
+	describe('when the Padlet is a canvas', () => {
+		const setup = () => {
+			const wallOfCanvas = { ...wallWithoutSections, viz: 'free' };
+			const posts = [
+				buildPost({ subject: 'With a place', top: 120, left: -40, sort_index: 3 }),
+				buildPost({ subject: 'With a place in an object', position: { top: 10, left: 20 }, sort_index: 2 }),
+				buildPost({
+					subject: 'Without a place',
+					top: null,
+					left: null,
+					position: { top: null, left: null },
+					sort_index: 1,
+				}),
+			];
+			const data = buildData(wallOfCanvas, [], posts);
+			const dataOfWall = buildData(wallWithoutSections, [], posts);
+			const expectedPositions = [
+				{ top: 120, left: -40 },
+				{ top: 10, left: 20 },
+				{ top: 0, left: 0 },
+			];
+
+			return { data, dataOfWall, expectedPositions };
+		};
+
+		it('should give each card a free position', () => {
+			const { data, expectedPositions } = setup();
+
+			const result = mapPadletBoard(data, source, isFileOfSource);
+
+			expect(result.sections[0].cards.map((card) => card.position)).toEqual(expectedPositions);
+		});
+
+		it('should give no position to the same posts in another view', () => {
+			const { dataOfWall } = setup();
+
+			const result = mapPadletBoard(dataOfWall, source, isFileOfSource);
+
+			expect(result.sections[0].cards.map((card) => card.position)).toEqual([undefined, undefined, undefined]);
+		});
+	});
+
 	describe('when a map groups its posts by section', () => {
 		const setup = () => {
 			const data = buildData(

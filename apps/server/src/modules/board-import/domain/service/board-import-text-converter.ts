@@ -9,6 +9,12 @@ export interface ConvertedText {
 	// Empty when the source has no text, table or horizontal line.
 	html: string;
 	hasLostFormatting: boolean;
+	// The source shows a part of the text only after a click.
+	hasHiddenContent: boolean;
+	// A link to a place in the source board, which stays as text.
+	hasInternalLink: boolean;
+	// An image, a video, an audio or an embedded page, which the text of a board cannot have.
+	hasMedia: boolean;
 }
 
 type SourceParent = ReturnType<CheerioAPI['root']>[number];
@@ -17,23 +23,18 @@ type SourceElement = Extract<SourceNode, { attribs: unknown }>;
 
 const PARAGRAPH = 'p';
 const HEADINGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
+const MEDIA_ELEMENTS = ['audio', 'embed', 'iframe', 'img', 'object', 'picture', 'video'];
 const IGNORED_ELEMENTS = [
-	'audio',
+	...MEDIA_ELEMENTS,
 	'canvas',
-	'embed',
 	'head',
-	'iframe',
-	'img',
 	'noscript',
-	'object',
 	'option',
-	'picture',
 	'script',
 	'style',
 	'template',
 	'textarea',
 	'title',
-	'video',
 ];
 // Blocks without a format of their own. Each one becomes a paragraph.
 const PLAIN_BLOCKS = [
@@ -68,8 +69,8 @@ const TABLE_SECTIONS = ['thead', 'tbody', 'tfoot'];
 const INLINE_CONTAINERS = [...HEADINGS, ...PLAIN_BLOCKS, 'p'];
 // Blocks that can be in a heading of the source, but not in a heading of the editor.
 const BLOCKS_WITHOUT_HEADING = new Set([...LISTS, 'blockquote', 'table']);
-// A text in details is hidden in the source until a click, and it is always visible on the board.
-const LOST_ELEMENTS = new Set(['big', 'center', 'code', 'details', 'kbd', 'pre', 'q', 'samp', 'small', 'tt']);
+const LOST_ELEMENTS = new Set(['abbr', 'big', 'center', 'code', 'kbd', 'pre', 'q', 'samp', 'small', 'tt']);
+const INTERNAL_LINK = /^\s*#/;
 const LOST_ALIGNMENTS = new Set(['center', 'end', 'justify', 'right']);
 const LOST_STYLES = ['font', 'font-family', 'font-size'];
 const VENDOR_PREFIX = /^-(webkit|moz)-/;
@@ -210,6 +211,12 @@ const isFormatLost = ({ name, attribs }: SourceElement, style: Style): boolean =
 class TextPreparation {
 	public hasLostFormatting = false;
 
+	public hasHiddenContent = false;
+
+	public hasInternalLink = false;
+
+	public hasMedia = false;
+
 	constructor(private readonly document: CheerioAPI) {}
 
 	public prepare(): void {
@@ -232,6 +239,7 @@ class TextPreparation {
 	}
 
 	private removeContentWithoutText(): void {
+		this.hasMedia = this.document(MEDIA_ELEMENTS.join(',')).length > 0;
 		this.document(IGNORED_ELEMENTS.join(',')).remove();
 		for (const figure of this.findElements('figure')) {
 			this.document(figure).replaceWith(this.document(figure).contents());
@@ -339,8 +347,12 @@ class TextPreparation {
 		];
 		// A style can switch off the format of its own tag, as in the HTML that Google Docs copies.
 		const isTagFormatOff = formats.some(({ format, isOn }) => isOn === false && format.sourceTags.includes(name));
-		const isLinkLost = name === 'a' && linkUrl === undefined && (attribs.href ?? '').trim() !== '';
+		const isInternalLink = name === 'a' && INTERNAL_LINK.test(attribs.href ?? '');
+		const isLinkLost = name === 'a' && linkUrl === undefined && !isInternalLink && (attribs.href ?? '').trim() !== '';
 		this.hasLostFormatting ||= isLinkLost || isFormatLost(element, style);
+		// A reader of the source sees this text only after a click. The board always shows it.
+		this.hasHiddenContent ||= name === 'details' || attribs.hidden !== undefined;
+		this.hasInternalLink ||= isInternalLink;
 
 		selection.removeAttr('style');
 		if (element.children.length > 0) {
@@ -521,6 +533,9 @@ export const convertBoardImportText = (sourceHtml: string): ConvertedText => {
 	const convertedText: ConvertedText = {
 		html: hasVisibleContent(document) ? html : '',
 		hasLostFormatting: preparation.hasLostFormatting || Object.keys(headingTags).length > 2,
+		hasHiddenContent: preparation.hasHiddenContent,
+		hasInternalLink: preparation.hasInternalLink,
+		hasMedia: preparation.hasMedia,
 	};
 
 	return convertedText;
