@@ -76,7 +76,6 @@ const ignorePathsList = [
 	/|(.*\/link($|\/$))/,
 	/|(.*\/link\/[0-9a-f]{24}($|\/$))/,
 	/|(.*\/registrationlink($|\/$))/,
-	/|(.*\/expertinvitelink($|\/$))/,
 	/|(.*\/link\/api($|\/$))/,
 	/|(.*\/me\/api($|\/$))/,
 	/|(.*\/passwordRecovery($|\/$))/,
