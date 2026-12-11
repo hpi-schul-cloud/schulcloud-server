@@ -98,12 +98,13 @@ describe(convertEdumapsMarkup.name, () => {
 		});
 	});
 
-	describe('when a line has markup that only keeps its text', () => {
+	describe('when a line has markup that a board does not have', () => {
 		it.each([
-			['[Text]{My tooltip}', 'Text (My tooltip)'],
-			['&&msg:Popup!&&', 'Popup!'],
+			['[Text]{My tooltip}', '<abbr>Text (My tooltip)</abbr>'],
+			['a &&msg:Popup!&& b', 'a <span hidden>Popup!</span> b'],
 			['<audio-de>Read aloud</audio>', 'Read aloud'],
-			['{To the box}{!#anchor}', 'To the box'],
+			['{To the box}{!#anchor}', '<a href="#anchor">To the box</a>'],
+			['{To the box}{!#"><b>}', '<a href="#&quot;&gt;&lt;b&gt;">To the box</a>'],
 			['#topic of the box', '#topic of the box'],
 		])('should convert %j', (line, expectedText) => {
 			const result = convertEdumapsMarkup([line]);
@@ -174,7 +175,7 @@ describe(convertEdumapsMarkup.name, () => {
 				'<a href="https://example.com/&quot;onmouseover=&quot;alert(1)">link</a>',
 			],
 			['{x}{#F00;background:url(//example.com)}', '{x}{#F00;background:url(//example.com)}'],
-			['[<b>]{<i>}', '&lt;b&gt; (&lt;i&gt;)'],
+			['[<b>]{<i>}', '<abbr>&lt;b&gt; (&lt;i&gt;)</abbr>'],
 			['a 0 b', 'a 0 b'],
 		])('should mask %j', (line, expectedText) => {
 			const result = convertEdumapsMarkup([line]);

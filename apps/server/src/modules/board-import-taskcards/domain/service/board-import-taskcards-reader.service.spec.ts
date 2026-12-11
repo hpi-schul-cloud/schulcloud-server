@@ -147,14 +147,23 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 				});
 			});
 
-			it('should ask for the board id first and not for the comments', async () => {
+			it('should ask for the board id first', async () => {
 				const { job, signal } = setup();
 
 				await service.readBoard(job, signal);
 
 				const { body } = httpClient.request.mock.calls[2][0];
 				expect(body).toMatch(/board\(id: \$id\) \{ id /);
-				expect(body).not.toContain('comments');
+			});
+
+			it('should ask only for the ids of the comments and for the count of the reactions', async () => {
+				const { job, signal } = setup();
+
+				await service.readBoard(job, signal);
+
+				const { body } = httpClient.request.mock.calls[2][0];
+				expect(body).toContain('reaction_count comments { id } ');
+				expect(body).not.toMatch(/text|creator|reaction_own|reaction_result/);
 			});
 
 			it('should not ask for fields that the mapping does not read', async () => {
@@ -475,6 +484,10 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 			['the pinboard', 0, ['timeLinePosition']],
 			['the chalkboard', 2, ['chalkBoardPosition', 'connections', 0, 'toId']],
 			['the chalkboard', 2, ['kanbanPosition', 'listId']],
+			['the pinboard', 0, ['comments']],
+			['the pinboard', 0, ['comments', 0, 'id']],
+			['the pinboard', 0, ['reaction_count']],
+			['the pinboard', 0, ['mode']],
 		])(
 			'when the board query gives %s and an error of a card field that the mapping does not need',
 			(_, type, pathInCard) => {

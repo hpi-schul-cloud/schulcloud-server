@@ -24,6 +24,9 @@ const CHALKBOARD_POSITION_FIELD = 'chalkBoardPosition';
 const WORLD_MAP_POSITION_FIELD = 'worldMapPosition';
 const BLOG_POSITION_FIELD = 'storyPosition';
 const CONNECTIONS_FIELD = 'connections';
+const COLLAPSED_MODE = 2;
+// A card is complete without these fields. An error in one of them loses no more than an import note.
+const FIELDS_FOR_NOTES = new Set<unknown>(['mode', 'comments', 'reaction_count']);
 const HALF_TURN = 180;
 const MAX_LATITUDE = 90;
 const TURN = 360;
@@ -99,10 +102,17 @@ const mapElements = (card: JsonObject): IntermediateElement[] => {
 	return elements;
 };
 
+// The source gives a count as a number or as text.
+const isMoreThanZero = (value: unknown): boolean =>
+	(typeof value === 'number' || typeof value === 'string') && Number(value) > 0;
+
 const mapCard = (card: JsonObject): IntermediateCard => {
 	const mappedCard: IntermediateCard = {
 		title: toText(card.title),
 		color: toColor(card.color),
+		collapsed: card.mode === COLLAPSED_MODE ? true : undefined,
+		hasComments: toObjects(card.comments).length > 0 ? true : undefined,
+		hasReactions: isMoreThanZero(card.reaction_count) ? true : undefined,
 		elements: mapElements(card),
 	};
 
@@ -346,13 +356,13 @@ const BOARD_TYPES = new Map<unknown, { positionField: string; mapStructure: (boa
 const POSITION_FIELDS = new Set<unknown>([...BOARD_TYPES.values()].map(({ positionField }) => positionField));
 
 // The path starts after the index of the card. The mapping does not read the position fields of the other board
-// types, and an error in a connection loses no more than that connection.
+// types, an error in a connection loses no more than that connection, and the fields for notes are optional.
 export const isTaskcardsCardFieldNotNeeded = (board: JsonObject, pathInCard: unknown[]): boolean => {
 	const [field, subField] = pathInCard;
 	const positionField = BOARD_TYPES.get(board.type)?.positionField;
 	const isPositionFieldOfOtherType = POSITION_FIELDS.has(field) && field !== positionField;
 	const isConnection = field === CHALKBOARD_POSITION_FIELD && subField === CONNECTIONS_FIELD;
-	const isFieldNotNeeded = isPositionFieldOfOtherType || isConnection;
+	const isFieldNotNeeded = isPositionFieldOfOtherType || isConnection || FIELDS_FOR_NOTES.has(field);
 
 	return isFieldNotNeeded;
 };

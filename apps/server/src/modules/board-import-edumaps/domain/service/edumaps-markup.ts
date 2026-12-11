@@ -41,6 +41,9 @@ const ARROW = / --&gt; /g;
 const MARK = '\uE000';
 const MARKED_PLACE = /\uE000(\d+)\uE000/g;
 
+// True when a line has text that Edumaps reads aloud. The check does not leave out the lines of a code block.
+export const hasEdumapsReadAloud = (lines: string[]): boolean => lines.some((line) => line.search(READ_ALOUD) !== -1);
+
 export const isEdumapsEditorNote = (line: string): boolean => line.trim().startsWith(EDITOR_NOTE);
 
 // When a search for an end line fails, each later search for it fails also. Thus content with many start lines
@@ -99,7 +102,13 @@ class InlineMarkup {
 		text = text.replace(INLINE_CODE, (_match, code: string) => this.keep(`<code>${escape(code)}</code>`));
 		// The formula keeps marks that the board editor reads (toTex). Its content is not markup.
 		text = text.replace(FORMULA, (formula) => this.keep(`<span class="math-tex">${escape(toTex(formula))}</span>`));
-		text = text.replace(READ_ALOUD, '$1').replace(POPUP, '$1').replace(TOOLTIP, '$1 ($2)');
+		text = text.replace(READ_ALOUD, '$1');
+		// A reader sees the message only after a click.
+		text = text.replace(POPUP, (_match, message: string) => this.wrap(message, [['<span hidden>', '</span>']]));
+		// The text of the tooltip stays in brackets, so that no reader loses it.
+		text = text.replace(TOOLTIP, (_match, label: string, tooltip: string) =>
+			this.wrap(`${label} (${tooltip})`, [['<abbr>', '</abbr>']])
+		);
 		for (let pass = 0; pass < BRACE_PASSES; pass += 1) {
 			text = text.replace(BRACE_PAIR, (match, content: string, argument: string) =>
 				this.convertBracePair(match, content, argument)
@@ -154,7 +163,9 @@ class InlineMarkup {
 		}
 		// The target of the reference is a box of the source board.
 		if (ANCHOR.test(trimmedArgument)) {
-			return content;
+			const reference = this.wrap(content, [[`<a href="${escape(trimmedArgument.slice(1))}">`, '</a>']]);
+
+			return reference;
 		}
 
 		const tags: string[][] = [];

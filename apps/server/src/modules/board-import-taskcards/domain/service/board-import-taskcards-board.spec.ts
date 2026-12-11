@@ -89,6 +89,7 @@ describe('mapTaskcardsBoard', () => {
 						{
 							title: 'Collapsed ugly card',
 							color: '#dd3c3c',
+							collapsed: true,
 							elements: [
 								text('Picture + colors changed'),
 								file('img1.jpg', 'image/jpeg', 133462, '1b0bf8d0-3cad-4957-b031-dcf8d7d01594'),
@@ -331,6 +332,45 @@ describe('mapTaskcardsBoard', () => {
 			const result = mapTaskcardsBoard(board, source);
 
 			expect(result.sections).toEqual(expectedSections);
+		});
+	});
+
+	describe('when cards have comments and reactions', () => {
+		const setup = () => {
+			const kanbanPosition = { listId: 'list', position: 0 };
+			const board = {
+				type: 0,
+				lists: [{ id: 'list', name: 'List', position: 0 }],
+				cards: [
+					{
+						title: 'Comments',
+						comments: [{ id: 'comment-1' }, { id: 'comment-2' }],
+						reaction_count: 0,
+						kanbanPosition,
+					},
+					{ title: 'Reactions', comments: [], reaction_count: 3, kanbanPosition },
+					{ title: 'Reactions as text', reaction_count: '2', kanbanPosition },
+					{ title: 'Nothing', comments: null, reaction_count: null, kanbanPosition },
+					{ title: 'Values of a wrong type', comments: 'comment', reaction_count: 'many', kanbanPosition },
+				],
+			};
+			const expectedCards = [
+				{ title: 'Comments', hasComments: true, elements: [] },
+				{ title: 'Reactions', hasReactions: true, elements: [] },
+				{ title: 'Reactions as text', hasReactions: true, elements: [] },
+				{ title: 'Nothing', elements: [] },
+				{ title: 'Values of a wrong type', elements: [] },
+			];
+
+			return { board, expectedCards };
+		};
+
+		it('should mark only the cards that have them', () => {
+			const { board, expectedCards } = setup();
+
+			const result = mapTaskcardsBoard(board, source);
+
+			expect(result.sections[0].cards).toEqual(expectedCards);
 		});
 	});
 
