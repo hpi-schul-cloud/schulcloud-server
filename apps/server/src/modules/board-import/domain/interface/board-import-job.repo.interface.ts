@@ -1,3 +1,5 @@
+import { type Page } from '@shared/domain/domainobject';
+import { type Pagination } from '@shared/domain/interface';
 import { type EntityId } from '@shared/domain/types';
 import { type BoardImportJob } from '../do';
 import {
@@ -6,6 +8,7 @@ import {
 	type BoardImportJobStatus,
 	type BoardImportNote,
 	type BoardImportOpenCard,
+	type BoardImportTarget,
 	type BoardPlan,
 } from '../type';
 
@@ -14,6 +17,14 @@ export interface BoardImportJobRepo {
 
 	// Throws BoardImportJobUnreadableError when the stored job does not match the domain object.
 	findById(id: EntityId): Promise<BoardImportJob | null>;
+
+	// Returns one page of the jobs of the user for the target, the newest first. Leaves out the jobs that do not match
+	// the domain object, but counts them in the total.
+	findByUserAndTarget(
+		userId: EntityId,
+		target: BoardImportTarget,
+		pagination: Pagination
+	): Promise<Page<BoardImportJob>>;
 
 	// Counts the jobs of the user that have no end status and were created after the given date.
 	countOpenByUser(userId: EntityId, createdAfter: Date): Promise<number>;

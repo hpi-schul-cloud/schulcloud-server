@@ -1,6 +1,6 @@
 import { CurrentUser, ICurrentUser, JwtAuthentication } from '@infra/auth-guard';
 import { ErrorResponse } from '@infra/error';
-import { BadRequestException, Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import {
 	ApiBadRequestResponse,
 	ApiCreatedResponse,
@@ -16,7 +16,13 @@ import {
 import { ApiValidationError } from '@shared/common/error';
 import { type BoardImportInput } from '../domain';
 import { BoardImportUc } from '../uc';
-import { BoardImportJobResponse, BoardImportJobUrlParams, CreateBoardImportJobBodyParams } from './dto';
+import {
+	BoardImportJobListQueryParams,
+	BoardImportJobListResponse,
+	BoardImportJobResponse,
+	BoardImportJobUrlParams,
+	CreateBoardImportJobBodyParams,
+} from './dto';
 import { BoardImportJobResponseMapper } from './mapper';
 
 @JwtAuthentication()
@@ -54,6 +60,25 @@ export class BoardImportController {
 		const input = this.getInput(bodyParams);
 		const job = await this.boardImportUc.startImport(currentUser.userId, input, target);
 		const response = BoardImportJobResponseMapper.mapToResponse(job);
+
+		return response;
+	}
+
+	@Get()
+	@ApiOperation({
+		summary: 'Get the import jobs that the current user started for a room or course, the newest first.',
+	})
+	@ApiOkResponse({ type: BoardImportJobListResponse })
+	@ApiBadRequestResponse({ type: ApiValidationError })
+	@ApiUnauthorizedResponse({ description: 'Request is unauthorized.' })
+	public async getJobs(
+		@Query() queryParams: BoardImportJobListQueryParams,
+		@CurrentUser() currentUser: ICurrentUser
+	): Promise<BoardImportJobListResponse> {
+		const target = { type: queryParams.targetType, id: queryParams.targetId };
+		const pagination = { skip: queryParams.skip, limit: queryParams.limit };
+		const jobs = await this.boardImportUc.getJobs(currentUser.userId, target, pagination);
+		const response = BoardImportJobResponseMapper.mapToListResponse(jobs, pagination);
 
 		return response;
 	}
