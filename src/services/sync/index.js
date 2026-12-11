@@ -38,7 +38,8 @@ module.exports = function setup(app) {
 					if (args) {
 						instances.push(new StrategySyncer(app, {}, logger, ...args));
 					} else {
-						throw new Error(`Invalid params for ${StrategySyncer.name}: "${JSON.stringify(params)}"`);
+						// Without the params: they hold the request headers, the access token and the account.
+						throw new Error(`Invalid params for ${StrategySyncer.name}`);
 					}
 				}
 			});
