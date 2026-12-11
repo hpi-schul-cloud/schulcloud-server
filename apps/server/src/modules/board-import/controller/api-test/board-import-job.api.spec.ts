@@ -77,6 +77,9 @@ const getExpectedJob = (entity: BoardImportJobEntity): Record<string, string> =>
 		status: entity.status,
 		sourceType: entity.sourceType,
 		createdAt: entity.createdAt.toISOString(),
+		expiresAt: entity.expiresAt.toISOString(),
+		...(entity.endedAt && { endedAt: entity.endedAt.toISOString() }),
+		...(entity.link && { sourceLink: entity.link }),
 		...(entity.plan && { title: entity.plan.title }),
 	};
 
@@ -220,6 +223,8 @@ describe('Board Import Controller (API)', () => {
 					status,
 					sourceType: source.type,
 					createdAt: expect.any(String),
+					expiresAt: expect.any(String),
+					sourceLink: source.link,
 					notes: [],
 				});
 			});
@@ -461,6 +466,7 @@ describe('Board Import Controller (API)', () => {
 					status,
 					sourceType,
 					createdAt: expect.any(String),
+					expiresAt: expect.any(String),
 					notes: [],
 				});
 			});
@@ -900,6 +906,40 @@ describe('Board Import Controller (API)', () => {
 					total: 2,
 					skip: 1,
 					limit: 1,
+				});
+			});
+		});
+
+		describe('when the user has a finished job for the target', () => {
+			const setup = async () => {
+				const { loggedInClient, teacherUser } = await setupLoggedInClient();
+				const boardId = new ObjectId();
+				const finishedJob = boardImportJobEntityFactory.build({
+					userId: new ObjectId(teacherUser.id),
+					status: BoardImportJobStatus.FINISHED,
+					endedAt: new Date(),
+					plan: boardPlanFactory.build(),
+					boardId,
+				});
+				await em.persist(finishedJob).flush();
+				em.clear();
+				const query = { targetType: finishedJob.targetType, targetId: finishedJob.targetId.toHexString() };
+				const progress = { total: 0, imported: 0 };
+
+				return { loggedInClient, query, finishedJob, boardId, progress };
+			};
+
+			it('should return the job with the end time, the expiry time and the link of the source', async () => {
+				const { loggedInClient, query, finishedJob, boardId, progress } = await setup();
+
+				const response = await loggedInClient.get().query(query);
+
+				expect(response.status).toEqual(200);
+				expect(response.body).toEqual({
+					data: [{ ...getExpectedJob(finishedJob), boardId: boardId.toHexString(), notes: [], progress }],
+					total: 1,
+					skip: 0,
+					limit: 10,
 				});
 			});
 		});

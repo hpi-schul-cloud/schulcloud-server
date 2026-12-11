@@ -157,10 +157,11 @@ export class BoardImportJobMikroOrmRepo
 	}
 
 	public async failIfWaiting(id: EntityId): Promise<boolean> {
+		const now = new Date();
 		const updatedCount = await this.em.nativeUpdate(
 			BoardImportJobEntity,
 			{ id, status: BoardImportJobStatus.WAITING },
-			{ status: BoardImportJobStatus.FAILED, updatedAt: new Date() }
+			{ status: BoardImportJobStatus.FAILED, endedAt: now, updatedAt: now }
 		);
 		const isFailed = updatedCount > 0;
 
@@ -168,10 +169,11 @@ export class BoardImportJobMikroOrmRepo
 	}
 
 	public async failIfOpen(id: EntityId): Promise<boolean> {
+		const now = new Date();
 		const updatedCount = await this.em.nativeUpdate(
 			BoardImportJobEntity,
 			{ id, status: { $in: OPEN_STATUSES } },
-			{ status: BoardImportJobStatus.FAILED, updatedAt: new Date() }
+			{ status: BoardImportJobStatus.FAILED, endedAt: now, updatedAt: now }
 		);
 		const isFailed = updatedCount > 0;
 
@@ -280,10 +282,11 @@ export class BoardImportJobMikroOrmRepo
 		attempts: number,
 		endState: Pick<EntityData<BoardImportJobEntity>, 'status' | 'failureReason'>
 	): Promise<boolean> {
+		const now = new Date();
 		const updatedCount = await this.em.nativeUpdate(
 			BoardImportJobEntity,
 			{ id, status: BoardImportJobStatus.RUNNING, attempts },
-			{ ...endState, updatedAt: new Date() }
+			{ ...endState, endedAt: now, updatedAt: now }
 		);
 		const isClosed = updatedCount > 0;
 
