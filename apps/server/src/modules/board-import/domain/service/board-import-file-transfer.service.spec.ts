@@ -21,7 +21,11 @@ import {
 	BoardImportFileConfig,
 } from '../../board-import.config';
 import { boardImportJobFactory } from '../../testing';
-import { BoardImportJobRejectedError, BoardImportSourceFileTooLargeError } from '../error';
+import {
+	BoardImportJobRejectedError,
+	BoardImportSourceFileTooLargeError,
+	BoardImportSourceTemporaryError,
+} from '../error';
 import {
 	BoardImportFileTransferFailure,
 	BoardImportJobLogReason,
@@ -254,13 +258,62 @@ describe(BoardImportFileTransferService.name, () => {
 				return result;
 			};
 
-			it('should reject with an error that does not contain the address of the file', async () => {
+			it('should reject with a temporary error that does not contain the address of the file', async () => {
 				const { session, elementId, file, job } = setup();
 
 				const result = service.transfer(job, elementId, file, session);
 
-				await expect(result).rejects.toThrow('File of the source not loaded');
+				await expect(result).rejects.toThrow(BoardImportSourceTemporaryError);
+				await expect(result).rejects.toHaveProperty('detail', 'file stream failed');
 				await expect(result).rejects.not.toThrow(file.url);
+			});
+		});
+
+		describe('when the stream of the source fails with a code of Node.js during the upload', () => {
+			const setup = () => {
+				const result = setupTransfer();
+				const code = 'ECONNRESET';
+				const streamError = Object.assign(new Error(`request to ${result.file.url} failed`), { code });
+				httpClient.requestFile.mockResolvedValueOnce(result.data);
+				filesStorageClient.uploadStream.mockImplementationOnce(() => {
+					result.data.destroy(streamError);
+
+					return Promise.reject(new Error('canceled'));
+				});
+
+				return { ...result, code };
+			};
+
+			it('should reject with a temporary error that contains the code', async () => {
+				const { session, elementId, file, job, code } = setup();
+
+				const result = service.transfer(job, elementId, file, session);
+
+				await expect(result).rejects.toHaveProperty('detail', `file stream failed with ${code}`);
+				await expect(result).rejects.not.toThrow(file.url);
+			});
+		});
+
+		describe('when the stream of the source fails with a temporary error during the upload', () => {
+			const setup = () => {
+				const result = setupTransfer();
+				const streamError = new BoardImportSourceTemporaryError('no data within the request timeout');
+				httpClient.requestFile.mockResolvedValueOnce(result.data);
+				filesStorageClient.uploadStream.mockImplementationOnce(() => {
+					result.data.destroy(streamError);
+
+					return Promise.reject(new Error('canceled'));
+				});
+
+				return { ...result, streamError };
+			};
+
+			it('should reject with the error of the stream', async () => {
+				const { session, elementId, file, job, streamError } = setup();
+
+				const result = service.transfer(job, elementId, file, session);
+
+				await expect(result).rejects.toBe(streamError);
 			});
 		});
 
@@ -627,7 +680,7 @@ describe(BoardImportFileTransferService.name, () => {
 
 				const result = service.transfer(job, elementId, file, session);
 
-				await expect(result).rejects.toThrow('File of the source not loaded');
+				await expect(result).rejects.toThrow(BoardImportSourceTemporaryError);
 				await expect(result).rejects.not.toThrow(file.url);
 			});
 		});

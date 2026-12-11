@@ -6,6 +6,7 @@ import { type Channel, type ConsumeMessage } from 'amqplib';
 import { isMongoId } from 'class-validator';
 import { BOARD_IMPORT_EXCHANGE_CONFIG_TOKEN, BoardImportExchangeConfig } from '../board-import-exchange.config';
 import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../board-import.config';
+import { BoardImportJobAttemptFailedError } from '../domain/error';
 import { BoardImportJobProcessService } from '../domain/service/board-import-job-process.service';
 import { type BoardImportJobMessage } from './board-import-job.message';
 import { BoardImportEvents } from './board-import.exchange';
@@ -49,11 +50,13 @@ export class BoardImportJobConsumer implements OnModuleInit {
 
 		try {
 			await RequestContext.create(this.orm.em, () => this.boardImportJobProcessService.process(jobId));
-		} catch {
+		} catch (error) {
 			// The error can contain contents or links of the source. It is not logged, and it is not thrown,
 			// because the RabbitMQ library logs each error that a handler throws.
 			this.logger.warning('Board import job goes back to the queue', { jobId });
-			await this.waitForRetryDelay();
+			// An error before the start of an attempt has no number of attempts. It gets the first delay.
+			const attempts = error instanceof BoardImportJobAttemptFailedError ? error.attempts : 1;
+			await this.waitForRetryDelay(attempts);
 			const requeue = new Nack(true);
 
 			return requeue;
@@ -71,8 +74,8 @@ export class BoardImportJobConsumer implements OnModuleInit {
 	}
 
 	// The delay keeps a job that fails at once from going around between broker and worker without a pause.
-	private async waitForRetryDelay(): Promise<void> {
-		const delayInMs = this.config.jobRetryDelayInSeconds * MILLISECONDS_PER_SECOND;
+	private async waitForRetryDelay(attempts: number): Promise<void> {
+		const delayInMs = this.config.getJobRetryDelayInSeconds(attempts) * MILLISECONDS_PER_SECOND;
 
 		await new Promise((resolve) => {
 			setTimeout(resolve, delayInMs);

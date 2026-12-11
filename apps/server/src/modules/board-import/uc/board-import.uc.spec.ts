@@ -1,5 +1,6 @@
 import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { NotFoundException } from '@nestjs/common';
+import { Page } from '@shared/domain/domainobject';
 import { FeatureDisabledLoggableException } from '@shared/common/loggable-exception';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN, BoardImportPublicApiConfig } from '../board-import.config';
@@ -456,6 +457,30 @@ describe(BoardImportUc.name, () => {
 				const { job } = setup();
 
 				await expect(uc.getJob(job.userId, job.id)).rejects.toThrow(NotFoundException);
+			});
+		});
+	});
+
+	describe('getJobs', () => {
+		describe('when the user has jobs for the target', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build();
+
+				const pagination = { skip: 1, limit: 2 };
+				const page = new Page([job], 5);
+
+				boardImportJobService.findByUserAndTarget.mockResolvedValueOnce(page);
+
+				return { job, pagination, page };
+			};
+
+			it('should return the page of jobs of the user for the target', async () => {
+				const { job, pagination, page } = setup();
+
+				const result = await uc.getJobs(job.userId, job.target, pagination);
+
+				expect(boardImportJobService.findByUserAndTarget).toHaveBeenCalledWith(job.userId, job.target, pagination);
+				expect(result).toEqual(page);
 			});
 		});
 	});

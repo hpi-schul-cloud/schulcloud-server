@@ -118,7 +118,7 @@ export class BoardImportJobMetricsService implements OnModuleInit {
 
 	// Only the first start of a job ends its wait. A later attempt starts after a failed one, not after the creation.
 	public countStartedAttempt(job: BoardImportJob): void {
-		if (job.attempts !== 1 || !job.startedAt || !job.createdAt) {
+		if (job.attempts !== 1 || !job.startedAt) {
 			return;
 		}
 		// The API sets the creation date and the worker sets the start, so a clock difference between them can make the
