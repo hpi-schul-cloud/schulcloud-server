@@ -1,5 +1,6 @@
 import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { Test, type TestingModule } from '@nestjs/testing';
+import { Page } from '@shared/domain/domainobject';
 import { BoardImportJobProducer } from '../../amqp';
 import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../../board-import.config';
 import { BoardImportJobMetricsService } from '../../metrics';
@@ -116,11 +117,11 @@ describe(BoardImportJobService.name, () => {
 
 				repo.save.mockImplementationOnce((job: BoardImportJob) => Promise.resolve(job));
 
-				return { userId, source, target, status, expiresAt, attempts };
+				return { userId, source, target, status, expiresAt, attempts, now };
 			};
 
 			it('should save a waiting job that expires after the retention time', async () => {
-				const { userId, source, target, status, expiresAt, attempts } = setup();
+				const { userId, source, target, status, expiresAt, attempts, now } = setup();
 
 				const job = await service.create(userId, source, target);
 
@@ -133,6 +134,7 @@ describe(BoardImportJobService.name, () => {
 					status,
 					expiresAt,
 					attempts,
+					createdAt: now,
 					checkpoints: [],
 				});
 			});
@@ -278,6 +280,30 @@ describe(BoardImportJobService.name, () => {
 
 				expect(repo.findById).toHaveBeenCalledWith(job.id);
 				expect(result).toBe(job);
+			});
+		});
+	});
+
+	describe('findByUserAndTarget', () => {
+		describe('when the repo returns jobs', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build();
+
+				const pagination = { skip: 1, limit: 2 };
+				const page = new Page([job], 5);
+
+				repo.findByUserAndTarget.mockResolvedValueOnce(page);
+
+				return { job, pagination, page };
+			};
+
+			it('should return the page of jobs', async () => {
+				const { job, pagination, page } = setup();
+
+				const result = await service.findByUserAndTarget(job.userId, job.target, pagination);
+
+				expect(repo.findByUserAndTarget).toHaveBeenCalledWith(job.userId, job.target, pagination);
+				expect(result).toEqual(page);
 			});
 		});
 	});

@@ -1,3 +1,5 @@
+import { createMock, type DeepMocked } from '@golevelup/ts-jest';
+import { Logger } from '@infra/logger';
 import { EntityManager, ObjectId } from '@mikro-orm/mongodb';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { cleanupCollections } from '@testing/cleanup-collections';
@@ -11,6 +13,7 @@ import {
 	type BoardImportNote,
 	BoardImportNoteType,
 	type BoardImportOpenCard,
+	BoardImportTargetType,
 	IntermediateElementType,
 	PlannedElementType,
 } from '../../domain';
@@ -35,15 +38,17 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 	let module: TestingModule;
 	let em: EntityManager;
 	let repo: BoardImportJobMikroOrmRepo;
+	let logger: DeepMocked<Logger>;
 
 	beforeAll(async () => {
 		module = await Test.createTestingModule({
 			imports: [MongoMemoryDatabaseModule.forRoot({ entities: [BoardImportJobEntity] })],
-			providers: [BoardImportJobMikroOrmRepo],
+			providers: [BoardImportJobMikroOrmRepo, { provide: Logger, useValue: createMock<Logger>() }],
 		}).compile();
 
 		em = module.get(EntityManager);
 		repo = module.get(BoardImportJobMikroOrmRepo);
+		logger = module.get(Logger);
 	});
 
 	afterAll(async () => {
@@ -52,6 +57,7 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 
 	afterEach(async () => {
 		await cleanupCollections(em);
+		jest.resetAllMocks();
 	});
 
 	describe('save', () => {
@@ -716,6 +722,91 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
 				expect(result).toEqual(false);
 				expect(entity.status).toEqual(status);
+			});
+		});
+	});
+
+	describe('findByUserAndTarget', () => {
+		describe('when the user has jobs for the target and other jobs exist', () => {
+			const setup = async () => {
+				const userId = new ObjectId();
+				const targetId = new ObjectId();
+				const targetType = BoardImportTargetType.COURSE;
+				const [oldJob, middleJob, newJob] = boardImportJobEntityFactory.buildList(3, { userId, targetId, targetType });
+				const jobOfOtherUser = boardImportJobEntityFactory.build({ targetId, targetType });
+				const jobOfOtherTarget = boardImportJobEntityFactory.build({ userId, targetType });
+				const jobOfOtherTargetType = boardImportJobEntityFactory.build({
+					userId,
+					targetId,
+					targetType: BoardImportTargetType.ROOM,
+				});
+				await em.persist([oldJob, middleJob, newJob, jobOfOtherUser, jobOfOtherTarget, jobOfOtherTargetType]).flush();
+				const collection = em.getCollection(BoardImportJobEntity);
+				const now = Date.now();
+				await collection.updateOne({ _id: new ObjectId(oldJob.id) }, { $set: { createdAt: new Date(now - 2000) } });
+				await collection.updateOne({ _id: new ObjectId(middleJob.id) }, { $set: { createdAt: new Date(now - 1000) } });
+				await collection.updateOne({ _id: new ObjectId(newJob.id) }, { $set: { createdAt: new Date(now) } });
+				em.clear();
+
+				const target = { type: targetType, id: targetId.toHexString() };
+
+				return { userId: userId.toHexString(), target, oldJob, middleJob, newJob };
+			};
+
+			it('should return only the jobs of the user for the target, the newest first', async () => {
+				const { userId, target, oldJob, middleJob, newJob } = await setup();
+
+				const page = await repo.findByUserAndTarget(userId, target, {});
+
+				expect(page.data.map((job) => job.id)).toEqual([newJob.id, middleJob.id, oldJob.id]);
+				expect(page.total).toEqual(3);
+			});
+
+			it('should return the requested page and the total number of jobs', async () => {
+				const { userId, target, middleJob } = await setup();
+
+				const page = await repo.findByUserAndTarget(userId, target, { skip: 1, limit: 1 });
+
+				expect(page.data.map((job) => job.id)).toEqual([middleJob.id]);
+				expect(page.total).toEqual(3);
+			});
+		});
+
+		describe('when a job of the user for the target is unreadable', () => {
+			const setup = async () => {
+				const userId = new ObjectId();
+				const targetId = new ObjectId();
+				const targetType = BoardImportTargetType.ROOM;
+				const [readableJob, unreadableJob] = boardImportJobEntityFactory.buildList(2, { userId, targetId, targetType });
+				await em.persist([readableJob, unreadableJob]).flush();
+				await em
+					.getCollection('board-import-jobs')
+					.updateOne({ _id: new ObjectId(unreadableJob.id) }, { $set: { checkpoints: [{}] } });
+				em.clear();
+
+				const target = { type: targetType, id: targetId.toHexString() };
+
+				return { userId: userId.toHexString(), target, readableJob, unreadableJob };
+			};
+
+			it('should leave out the unreadable job and count it in the total', async () => {
+				const { userId, target, readableJob } = await setup();
+
+				const page = await repo.findByUserAndTarget(userId, target, {});
+
+				expect(page.data.map((job) => job.id)).toEqual([readableJob.id]);
+				expect(page.total).toEqual(2);
+			});
+
+			it('should log the unreadable job', async () => {
+				const { userId, target, unreadableJob } = await setup();
+
+				await repo.findByUserAndTarget(userId, target, {});
+
+				expect(logger.warning).toHaveBeenCalledWith('Board import job skipped', {
+					jobId: unreadableJob.id,
+					reason: BoardImportJobLogReason.JOB_UNREADABLE,
+				});
 			});
 		});
 	});

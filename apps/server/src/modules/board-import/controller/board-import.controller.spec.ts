@@ -1,8 +1,10 @@
 import { createMock, type DeepMocked } from '@golevelup/ts-jest';
+import { ObjectId } from '@mikro-orm/mongodb';
 import { BadRequestException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
+import { Page } from '@shared/domain/domainobject';
 import { currentUserFactory } from '@testing/factory/currentuser.factory';
-import { boardImportJobFactory } from '../testing';
+import { boardImportJobFactory, boardPlanFactory } from '../testing';
 import { BoardImportUc } from '../uc';
 import { BoardImportController } from './board-import.controller';
 
@@ -57,12 +59,18 @@ describe(BoardImportController.name, () => {
 				expect(boardImportUc.startImport).toHaveBeenCalledWith(currentUser.userId, { link }, job.target);
 			});
 
-			it('should return the id and the status of the job', async () => {
+			it('should return the job', async () => {
 				const { currentUser, bodyParams, job } = setup();
 
 				const response = await controller.startImport(bodyParams, currentUser);
 
-				expect(response).toEqual({ id: job.id, status: job.status, notes: [] });
+				expect(response).toEqual({
+					id: job.id,
+					status: job.status,
+					sourceType: job.source.type,
+					createdAt: job.createdAt,
+					notes: [],
+				});
 			});
 		});
 
@@ -89,12 +97,18 @@ describe(BoardImportController.name, () => {
 				expect(boardImportUc.startImport).toHaveBeenCalledWith(currentUser.userId, { sourceType, content }, job.target);
 			});
 
-			it('should return the id and the status of the job', async () => {
+			it('should return the job', async () => {
 				const { currentUser, bodyParams, job } = setup();
 
 				const response = await controller.startImport(bodyParams, currentUser);
 
-				expect(response).toEqual({ id: job.id, status: job.status, notes: [] });
+				expect(response).toEqual({
+					id: job.id,
+					status: job.status,
+					sourceType: job.source.type,
+					createdAt: job.createdAt,
+					notes: [],
+				});
 			});
 		});
 
@@ -200,12 +214,59 @@ describe(BoardImportController.name, () => {
 				expect(boardImportUc.getJob).toHaveBeenCalledWith(currentUser.userId, job.id);
 			});
 
-			it('should return the id and the status of the job', async () => {
+			it('should return the job', async () => {
 				const { currentUser, job } = setup();
 
 				const response = await controller.getJob({ jobId: job.id }, currentUser);
 
-				expect(response).toEqual({ id: job.id, status: job.status, notes: [] });
+				expect(response).toEqual({
+					id: job.id,
+					status: job.status,
+					sourceType: job.source.type,
+					createdAt: job.createdAt,
+					notes: [],
+				});
+			});
+		});
+	});
+
+	describe('getJobs', () => {
+		describe('when the use case returns jobs', () => {
+			const setup = () => {
+				const currentUser = currentUserFactory.build();
+				const boardId = new ObjectId().toHexString();
+				const plan = boardPlanFactory.build();
+				const job = boardImportJobFactory.build({ userId: currentUser.userId, plan, boardId });
+				const pagination = { skip: 1, limit: 2 };
+				const queryParams = { targetType: job.target.type, targetId: job.target.id, ...pagination };
+				const total = 5;
+				boardImportUc.getJobs.mockResolvedValueOnce(new Page([job], total));
+
+				return { currentUser, job, queryParams, pagination, total, plan, boardId };
+			};
+
+			it('should get the jobs of the current user for the target', async () => {
+				const { currentUser, job, queryParams, pagination } = setup();
+
+				await controller.getJobs(queryParams, currentUser);
+
+				expect(boardImportUc.getJobs).toHaveBeenCalledWith(currentUser.userId, job.target, pagination);
+			});
+
+			it('should return the jobs with the title of the plan and the board', async () => {
+				const { currentUser, job, queryParams, plan, boardId } = setup();
+
+				const response = await controller.getJobs(queryParams, currentUser);
+
+				expect(response.data).toEqual([expect.objectContaining({ id: job.id, title: plan.title, boardId })]);
+			});
+
+			it('should return the total number of jobs and the pagination', async () => {
+				const { currentUser, queryParams, pagination, total } = setup();
+
+				const response = await controller.getJobs(queryParams, currentUser);
+
+				expect(response).toEqual(expect.objectContaining({ total, ...pagination }));
 			});
 		});
 	});

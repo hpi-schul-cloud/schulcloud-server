@@ -233,27 +233,6 @@ describe(BoardImportJobMetricsService.name, () => {
 			});
 		});
 
-		describe('when the job has no creation date', () => {
-			const setup = () => {
-				const job = boardImportJobFactory.build({
-					status: BoardImportJobStatus.RUNNING,
-					attempts: 1,
-					startedAt: new Date('2026-01-01T00:10:00.000Z'),
-				});
-
-				return { job };
-			};
-
-			it('should record no wait', async () => {
-				const { job } = setup();
-
-				service.countStartedAttempt(job);
-
-				const waits = await getWaitSums();
-				expect(waits).toEqual([]);
-			});
-		});
-
 		describe('when the start date is before the creation date', () => {
 			const setup = () => {
 				const startedAt = new Date('2026-01-01T00:10:00.000Z');

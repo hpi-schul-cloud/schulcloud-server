@@ -8,7 +8,11 @@ import { Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { RequestFilteringHttpsAgent } from 'request-filtering-agent';
 import { BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN, BoardImportSourceRequestConfig } from '../../board-import.config';
-import { BoardImportJobRejectedError, BoardImportSourceFileTooLargeError } from '../error';
+import {
+	BoardImportJobRejectedError,
+	BoardImportSourceFileTooLargeError,
+	BoardImportSourceTemporaryError,
+} from '../error';
 import { BoardImportJobLogReason } from '../type';
 import {
 	type BoardImportSourceFilePageRequest,
@@ -176,8 +180,8 @@ describe(BoardImportSourceHttpClientService.name, () => {
 
 				const error = await service.request(request).catch((e: unknown) => e);
 
-				expect(error).toBeInstanceOf(Error);
-				expect(error).not.toBeInstanceOf(BoardImportJobRejectedError);
+				expect(error).toBeInstanceOf(BoardImportSourceTemporaryError);
+				expect(error).toMatchObject({ detail: 'temporary status after all retries', status });
 			});
 		});
 
@@ -443,6 +447,28 @@ describe(BoardImportSourceHttpClientService.name, () => {
 			});
 		});
 
+		describe.each([
+			['no code', undefined],
+			['a code that is not a constant', 'failed for https://www.source.example'],
+		])('when the request fails with %s', (_, code?: string) => {
+			const setup = () => {
+				const { request } = setupRequest();
+				mockLinkChecks(true);
+				axiosInstance.request.mockRejectedValueOnce(new AxiosError('failed', code));
+
+				return { request };
+			};
+
+			it('should throw an error without the code', async () => {
+				const { request } = setup();
+
+				const error = await service.request(request).catch((e: unknown) => e);
+
+				expect(error).toBeInstanceOf(BoardImportSourceTemporaryError);
+				expect(error).toHaveProperty('detail', 'request failed');
+			});
+		});
+
 		describe('when the request fails with a network error or a timeout', () => {
 			const setup = (code: string) => {
 				const { request } = setupRequest();
@@ -461,8 +487,8 @@ describe(BoardImportSourceHttpClientService.name, () => {
 
 					const error = await service.request(request).catch((e: unknown) => e);
 
-					expect(error).toBeInstanceOf(Error);
-					expect(error).not.toBeInstanceOf(BoardImportJobRejectedError);
+					expect(error).toBeInstanceOf(BoardImportSourceTemporaryError);
+					expect(error).toHaveProperty('detail', `request failed with ${code}`);
 					expect(error).not.toBeInstanceOf(AxiosError);
 					expect(error).toEqual(expect.objectContaining({ message: expect.not.stringContaining('source.example') }));
 					expect(error).not.toHaveProperty('cause');
