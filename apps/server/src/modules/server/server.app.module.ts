@@ -66,6 +66,7 @@ import {
 import { UserLoginMigrationApiModule } from '@modules/user-login-migration/user-login-migration-api.module';
 import { UsersAdminApiModule } from '@modules/user/legacy/users-admin-api.module';
 import { UserApiModule } from '@modules/user/user-api.module';
+import { UserRegistrationEmailApiModule } from '@modules/user/user-registration-email-api.module';
 import { VIDEO_CONFERENCE_PUBLIC_API_CONFIG, VideoConferencePublicApiConfig } from '@modules/video-conference';
 import { VideoConferenceApiModule } from '@modules/video-conference/video-conference-api.module';
 import { type MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
@@ -123,6 +124,7 @@ const serverModules = [
 	LessonApiModule,
 	NewsModule,
 	UserApiModule,
+	UserRegistrationEmailApiModule,
 	UsersAdminApiModule,
 	SchulconnexClientModule.register(SCHULCONNEX_CLIENT_CONFIG_TOKEN, SchulconnexClientConfig),
 	ImportUserModule,

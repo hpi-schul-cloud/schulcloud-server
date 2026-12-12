@@ -3,7 +3,14 @@ import { type EntityId } from '@shared/domain/types/entity-id';
 import { type School, type SchoolProps } from '../do/school';
 import { type SchoolQuery } from '../query';
 
+export interface SchoolUserCreationRules {
+	externallyManaged: boolean;
+	permissionOverrides: Record<string, { STUDENT_CREATE?: boolean | null; TEACHER_CREATE?: boolean | null }>;
+}
+
 export interface SchoolRepo {
+	getUserCreationRules(schoolId: EntityId): Promise<SchoolUserCreationRules | null>;
+
 	getSchools(query: SchoolQuery, options?: IFindOptions<SchoolProps>): Promise<School[]>;
 
 	getSchoolList(

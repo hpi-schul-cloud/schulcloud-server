@@ -7,7 +7,7 @@ const moment = require('moment');
 const { Forbidden, BadRequest } = require('../../../errors');
 const { hasSchoolPermission, blockDisposableEmail, restrictToCurrentSchool, transformToDataTransferObject } = require('../../../hooks');
 const { equal: equalIds } = require('../../../helper/compare').ObjectId;
-const { sendRegistrationLink, protectImmutableAttributes } = require('../hooks/userService');
+const { protectImmutableAttributes, rejectLegacySendRegistration } = require('../hooks/userService');
 
 const constants = require('../../../utils/constants');
 
@@ -193,13 +193,17 @@ class AdminUsers {
 const adminHookGenerator = (kind) => ({
 	before: {
 		all: [authenticate('jwt')],
-		create: [restrictToCurrentSchool, hasSchoolPermission(`${kind}_CREATE`), blockDisposableEmail('email')],
+		create: [
+			restrictToCurrentSchool,
+			hasSchoolPermission(`${kind}_CREATE`),
+			rejectLegacySendRegistration,
+			blockDisposableEmail('email'),
+		],
 		update: [restrictToCurrentSchool,hasSchoolPermission(`${kind}_EDIT`), protectImmutableAttributes, blockDisposableEmail('email')],
 		patch: [restrictToCurrentSchool, hasSchoolPermission(`${kind}_EDIT`), protectImmutableAttributes, blockDisposableEmail('email')],
 	},
 	after: {
 		all: [transformToDataTransferObject],
-		create: [sendRegistrationLink],
 	},
 });
 

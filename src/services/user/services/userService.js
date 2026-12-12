@@ -34,7 +34,7 @@ const {
 	enforceRoleHierarchyOnCreate,
 	filterResult,
 	generateRegistrationLink,
-	sendRegistrationLink,
+	rejectLegacySendRegistration,
 	includeOnlySchoolRoles,
 } = require('../hooks/userService');
 
@@ -111,6 +111,7 @@ const userHooks = {
 		get: [authenticate('jwt'), iff(isProvider('external'), getRestrictPopulatesHook(populateWhitelist))],
 		create: [
 			checkJwt(),
+			rejectLegacySendRegistration,
 			iff(isProvider('external'), preventPopulate),
 			iff(isProvider('external'), pinIsVerified),
 			iff(isProvider('external'), restrictToCurrentSchool),
@@ -120,7 +121,6 @@ const userHooks = {
 			checkUniqueAccount,
 			blockDisposableEmail('email'),
 			generateRegistrationLink,
-			sendRegistrationLink,
 			resolveToIds('/roles', 'data.roles', 'name'),
 		],
 		update: [

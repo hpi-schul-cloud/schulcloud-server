@@ -16,3 +16,4 @@ export {
 } from './mail.interface';
 export { MailModule } from './mail.module';
 export { MailService } from './mail.service';
+export { NoDeliverableRecipientsException } from './no-deliverable-recipients.exception';

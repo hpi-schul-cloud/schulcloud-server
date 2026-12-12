@@ -6,7 +6,7 @@ import { EntityId } from '@shared/domain/types/entity-id';
 import { School, SchoolProps, SchoolYear, SystemForLdapLogin } from '../do';
 import { SchoolForLdapLogin, SchoolForLdapLoginProps } from '../do/school-for-ldap-login';
 import { SchoolFactory } from '../factory';
-import { SCHOOL_REPO, SchoolRepo, SchoolUpdateBody } from '../interface';
+import { SCHOOL_REPO, SchoolRepo, SchoolUpdateBody, type SchoolUserCreationRules } from '../interface';
 import {
 	SchoolHasNoSystemLoggableException,
 	SystemCanNotBeDeletedLoggableException,
@@ -20,6 +20,10 @@ export class SchoolService {
 		@Inject(SCHOOL_REPO) private readonly schoolRepo: SchoolRepo,
 		private readonly systemService: SystemService
 	) {}
+
+	public getUserCreationRules(schoolId: EntityId): Promise<SchoolUserCreationRules | null> {
+		return this.schoolRepo.getUserCreationRules(schoolId);
+	}
 
 	public async getSchoolById(schoolId: EntityId): Promise<School> {
 		const school = await this.schoolRepo.getSchoolById(schoolId);
