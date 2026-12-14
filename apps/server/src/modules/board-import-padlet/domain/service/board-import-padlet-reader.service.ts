@@ -46,7 +46,11 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 	// error when a new attempt can help.
 	public async readBoard(job: BoardImportJob, signal: AbortSignal): Promise<IntermediateBoard> {
 		const posts: JsonObject[] = [];
-		const { wall, sections } = await this.readParts(job.source, signal, (page) => posts.push(...page));
+		const { wall, sections } = await this.readParts(job.source, signal, (page): void => {
+			for (const post of page) {
+				posts.push(post);
+			}
+		});
 		// The files of a Padlet are on its file hosts. An address on another host is a link that the user added.
 		const isFileOfSource = (url: string): boolean => this.boardImportSourceService.isFileLinkOfSource(url, this.type);
 		const intermediateBoard = mapPadletBoard({ wall, sections, posts }, job.source, isFileOfSource);
@@ -57,7 +61,7 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 	// Rejects like readBoard. The numbers need the count of the posts, but not the content of a post.
 	public async readSummary(source: BoardImportSource, signal: AbortSignal): Promise<BoardImportSourceSummary> {
 		let cardCount = 0;
-		const { wall, sections } = await this.readParts(source, signal, (page) => {
+		const { wall, sections } = await this.readParts(source, signal, (page): void => {
 			cardCount += page.length;
 		});
 		const summary: BoardImportSourceSummary = {
