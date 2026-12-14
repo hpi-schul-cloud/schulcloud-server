@@ -34,6 +34,7 @@ export {
 	IntermediatePosition,
 	IntermediateSection,
 	IntermediateSectionWidth,
+	INTERMEDIATE_CARD_REFERENCE_ATTRIBUTE,
 	isVisibleCssColor,
 } from './domain';
 export {

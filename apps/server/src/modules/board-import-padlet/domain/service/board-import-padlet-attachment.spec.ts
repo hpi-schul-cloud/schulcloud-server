@@ -173,6 +173,30 @@ describe('mapPadletAttachment', () => {
 		});
 	});
 
+	describe('when Padlet shows the page at the address in the post', () => {
+		const setup = () => {
+			const url = 'https://video.example/watch?v=1';
+			const post = {
+				attachment: url,
+				attachment_link: {
+					content_type: 'text/html',
+					embed_code: '<iframe src="https://video.example/embed/1"></iframe>',
+				},
+			};
+			const expectedElement = { type: IntermediateElementType.LINK, url, embedded: true };
+
+			return { post, expectedElement };
+		};
+
+		it('should map an embedded link', () => {
+			const { post, expectedElement } = setup();
+
+			const result = mapPadletAttachment(post, isFileOfSource);
+
+			expect(result).toEqual(expectedElement);
+		});
+	});
+
 	describe('when the content at the address is not a page and not an image', () => {
 		const setup = () => {
 			const caption = 'The caption';

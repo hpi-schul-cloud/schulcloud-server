@@ -13,6 +13,9 @@ describe(mapEdumapsContent.name, () => {
 	const link = (url: string): IntermediateElement => {
 		return { type: IntermediateElementType.LINK, url };
 	};
+	const qrCode = (content: string): IntermediateElement => {
+		return { type: IntermediateElementType.QR_CODE, content };
+	};
 	const file = (name: string, url?: string, caption?: string): IntermediateElement => {
 		return {
 			type: IntermediateElementType.FILE,
@@ -293,20 +296,16 @@ describe(mapEdumapsContent.name, () => {
 			expect(result).toEqual([text('<p>Before</p>'), notSupported(expectedKind), text('<p>After</p>')]);
 		});
 
-		it('should give a link for a QR code of an address', () => {
+		it('should give a QR code with its content', () => {
 			const result = mapEdumapsContent('Before\n\n{qrcode: https://example.com/a?b=1 }\n\nAfter');
 
-			expect(result).toEqual([text('<p>Before</p>'), link('https://example.com/a?b=1'), text('<p>After</p>')]);
+			expect(result).toEqual([text('<p>Before</p>'), qrCode('https://example.com/a?b=1'), text('<p>After</p>')]);
 		});
 
-		it.each([
-			['Scan {qrcode:My **secret** text} now', '<p>Scan My <strong>secret</strong> text now</p>'],
-			['{qrcode:ftp://example.com}', '<p>ftp://example.com</p>'],
-			['{qrcode:<b>}', '<p>&lt;b&gt;</p>'],
-		])('should keep the content of a QR code that is not an address as text: %s', (content, expectedHtml) => {
-			const result = mapEdumapsContent(content);
+		it('should give a QR code of other content after its text, and no QR code without content', () => {
+			const result = mapEdumapsContent('Scan {qrcode:My **secret** text} now {qrcode: }');
 
-			expect(result).toEqual([text(expectedHtml)]);
+			expect(result).toEqual([text('<p>Scan now</p>'), qrCode('My **secret** text')]);
 		});
 
 		it('should put the QR codes and countdowns of a line after the text, in the order of the source', () => {
@@ -316,7 +315,7 @@ describe(mapEdumapsContent.name, () => {
 
 			expect(result).toEqual([
 				text('<p>QR: and here</p>'),
-				link('https://example.com/'),
+				qrCode('https://example.com'),
 				notSupported(EdumapsNotSupportedKind.COUNTDOWN),
 			]);
 		});
@@ -328,7 +327,7 @@ describe(mapEdumapsContent.name, () => {
 
 			expect(result).toEqual([
 				text('<details><p>Hidden the answer is 42<br>more</p></details>'),
-				link('https://example.com/'),
+				qrCode('https://example.com'),
 			]);
 		});
 
@@ -337,7 +336,7 @@ describe(mapEdumapsContent.name, () => {
 
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([text('<p><strong>Scan now</strong></p>'), link('https://example.com/')]);
+			expect(result).toEqual([text('<p><strong>Scan now</strong></p>'), qrCode('https://example.com')]);
 		});
 
 		it('should keep italic text around a QR code', () => {
@@ -345,7 +344,7 @@ describe(mapEdumapsContent.name, () => {
 
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([text('<p><em>Scan</em></p>'), link('https://example.com/')]);
+			expect(result).toEqual([text('<p><em>Scan</em></p>'), qrCode('https://example.com')]);
 		});
 
 		it('should not add a space where the QR code touches a word', () => {
@@ -353,7 +352,7 @@ describe(mapEdumapsContent.name, () => {
 
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([text('<p>Scan.</p>'), link('https://example.com/')]);
+			expect(result).toEqual([text('<p>Scan.</p>'), qrCode('https://example.com')]);
 		});
 
 		it.each(['Scan {qrcode:https://example.com}now', 'Scan{qrcode:https://example.com} now'])(
@@ -361,7 +360,7 @@ describe(mapEdumapsContent.name, () => {
 			(content) => {
 				const result = mapEdumapsContent(content);
 
-				expect(result).toEqual([text('<p>Scan now</p>'), link('https://example.com/')]);
+				expect(result).toEqual([text('<p>Scan now</p>'), qrCode('https://example.com')]);
 			}
 		);
 
@@ -370,7 +369,7 @@ describe(mapEdumapsContent.name, () => {
 
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([link('https://example.com/'), text('<p>Text</p>')]);
+			expect(result).toEqual([qrCode('https://example.com'), text('<p>Text</p>')]);
 		});
 
 		it('should put a QR code after a link before the text after a blank line', () => {
@@ -378,7 +377,7 @@ describe(mapEdumapsContent.name, () => {
 
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([link('https://example.com/'), link('https://example.org/'), text('<p>Text</p>')]);
+			expect(result).toEqual([link('https://example.com/'), qrCode('https://example.org'), text('<p>Text</p>')]);
 		});
 
 		it('should give each of the widgets that follow each other', () => {
@@ -388,9 +387,9 @@ describe(mapEdumapsContent.name, () => {
 
 			expect(result).toEqual([
 				text('<p>A B</p>'),
-				link('https://example.com/'),
+				qrCode('https://example.com'),
 				notSupported(EdumapsNotSupportedKind.COUNTDOWN),
-				link('https://example.org/'),
+				qrCode('https://example.org'),
 			]);
 		});
 
@@ -399,7 +398,7 @@ describe(mapEdumapsContent.name, () => {
 
 			const result = mapEdumapsContent(content);
 
-			expect(result).toEqual([text('<p>Scan</p>'), link('https://example.com/'), text('<h1>Next</h1><p>More</p>')]);
+			expect(result).toEqual([text('<p>Scan</p>'), qrCode('https://example.com'), text('<h1>Next</h1><p>More</p>')]);
 		});
 
 		it('should put a QR code in a list after the list', () => {
@@ -409,7 +408,7 @@ describe(mapEdumapsContent.name, () => {
 
 			expect(result).toEqual([
 				text('<ul><li>A</li><li>B</li></ul>'),
-				link('https://example.com/'),
+				qrCode('https://example.com'),
 				text('<pre><code>code</code></pre>'),
 			]);
 		});
@@ -421,7 +420,7 @@ describe(mapEdumapsContent.name, () => {
 
 			expect(result).toEqual([
 				text('<blockquote><p>A</p><p>B</p></blockquote>'),
-				link('https://example.com/'),
+				qrCode('https://example.com'),
 				text('<p>After</p>'),
 			]);
 		});
@@ -451,6 +450,20 @@ describe(mapEdumapsContent.name, () => {
 			const result = mapEdumapsContent(content);
 
 			expect(result).toEqual([text('<p>&lt;poll&gt;<br>Option A<br>&lt;poll&gt;<br>Option B</p>')]);
+		});
+	});
+
+	describe('when the content has text that Edumaps reads aloud', () => {
+		it('should mark only the text elements of that text', () => {
+			const content = 'Listen: <audio-en>Hello</audio>\n\nhttps://example.com\n\nNot read';
+
+			const result = mapEdumapsContent(content);
+
+			expect(result).toEqual([
+				{ type: IntermediateElementType.TEXT, html: '<p>Listen: Hello</p>', readAloud: true },
+				link('https://example.com/'),
+				text('<p>Not read</p>'),
+			]);
 		});
 	});
 

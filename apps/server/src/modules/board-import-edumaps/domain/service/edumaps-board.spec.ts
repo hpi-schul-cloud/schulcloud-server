@@ -72,10 +72,10 @@ describe('mapEdumapsExport', () => {
 								elements: text(
 									'<p><strong>Die </strong>3 <span style="color:#B12C21">stärksten</span> Ideen <em>markieren</em> ' +
 										'<u>😋</u> <a href="https://fwu.de">a link</a>.</p>' +
-										'<p>Tooltip (Mein Tooltip)</p>' +
+										'<p><abbr>Tooltip (Mein Tooltip)</abbr></p>' +
 										'<details><p>This is a Spoiler!</p></details>' +
 										'<p>Equation: <span class="math-tex">\\( a^x \\)</span></p>' +
-										'<p>Popup!</p>' +
+										'<p><span hidden>Popup!</span></p>' +
 										'<hr>' +
 										'<table><thead><tr><th>Head 1</th><th>Head 2</th><th>Head 3</th></tr></thead>' +
 										'<tbody><tr><td>A1</td><td>A2</td><td>A3</td></tr><tr><td>B1</td><td>B2</td><td>B3</td></tr></tbody></table>' +
@@ -88,7 +88,7 @@ describe('mapEdumapsExport', () => {
 								title: 'Testbox',
 								elements: [
 									...text('<p>QR:</p>'),
-									{ type: IntermediateElementType.LINK, url: 'https://fwu.de/' },
+									{ type: IntermediateElementType.QR_CODE, content: 'https://fwu.de' },
 									...text('<p>Uploading a video:</p>'),
 									file(
 										'Screencast_From_2026-11-30_16-09-31.mp4',
