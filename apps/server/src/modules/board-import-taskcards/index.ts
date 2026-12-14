@@ -6,5 +6,4 @@
  *********************************************************** */
 
 export { BOARD_IMPORT_TASKCARDS_SOURCE_TYPE } from './board-import-taskcards.constants';
-export { BoardImportTaskcardsReaderModule } from './board-import-taskcards-reader.module';
 export { BoardImportTaskcardsModule } from './board-import-taskcards.module';

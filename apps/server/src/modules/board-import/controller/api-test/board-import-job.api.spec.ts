@@ -147,8 +147,14 @@ describe('Board Import Controller (API)', () => {
 	};
 
 	describe('when the app is created', () => {
-		it('should not contain the registry of the readers', () => {
-			expect(() => app.get(BoardImportSourceReaderRegistryService, { strict: false })).toThrow();
+		it.each([
+			['TaskCards', BOARD_IMPORT_TASKCARDS_SOURCE_TYPE],
+			['Edumaps', BOARD_IMPORT_EDUMAPS_SOURCE_TYPE],
+			['Padlet', BOARD_IMPORT_PADLET_SOURCE_TYPE],
+		])('should contain the reader of %s', (_name, sourceType) => {
+			const reader = app.get(BoardImportSourceReaderRegistryService).findByType(sourceType);
+
+			expect(reader).toBeDefined();
 		});
 	});
 
