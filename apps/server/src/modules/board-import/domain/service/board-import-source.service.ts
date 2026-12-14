@@ -62,6 +62,20 @@ export class BoardImportSourceService {
 		return isFileLinkOfSource;
 	}
 
+	// The link of a source that accepts only an export file. The import reads no board from such a link.
+	public findFileSourceOfLink(link: string): string | undefined {
+		const parsedLink = this.parseLink(link);
+		if (!parsedLink) {
+			return undefined;
+		}
+
+		const definition = this.boardImportSourceRegistryService
+			.getAll()
+			.find((source) => source.importFile?.linkHosts.some((entry) => this.isHostInEntry(parsedLink.host, entry)));
+
+		return definition?.type;
+	}
+
 	private isLinkToHosts(link: string, hosts: readonly string[]): boolean {
 		const parsedLink = this.parseLink(link);
 		const isLinkToHosts = parsedLink !== undefined && hosts.some((entry) => this.isHostInEntry(parsedLink.host, entry));

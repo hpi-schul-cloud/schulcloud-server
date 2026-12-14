@@ -1,0 +1,37 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { type EntityId } from '@shared/domain/types';
+import { BOARD_IMPORT_SOURCE_CHECK_CONFIG_TOKEN, BoardImportSourceCheckConfig } from '../../board-import.config';
+import { BoardImportSourceCheckLimitReachedLoggableException } from '../error';
+
+const MILLISECONDS_PER_SECOND = 1000;
+
+// The counters are in the memory of one process. Each replica of the API counts on its own.
+@Injectable()
+export class BoardImportSourceCheckLimitService {
+	private readonly windows = new Map<EntityId, { windowStart: number; count: number }>();
+
+	constructor(@Inject(BOARD_IMPORT_SOURCE_CHECK_CONFIG_TOKEN) private readonly config: BoardImportSourceCheckConfig) {}
+
+	public checkLimit(userId: EntityId): void {
+		const now = Date.now();
+		this.removeEndedWindows(now);
+
+		const window = this.windows.get(userId) ?? { windowStart: now, count: 0 };
+		if (window.count >= this.config.maxChecksPerUser) {
+			throw new BoardImportSourceCheckLimitReachedLoggableException(userId);
+		}
+
+		window.count += 1;
+		this.windows.set(userId, window);
+	}
+
+	private removeEndedWindows(now: number): void {
+		const windowInMilliseconds = this.config.limitWindowInSeconds * MILLISECONDS_PER_SECOND;
+
+		for (const [userId, window] of this.windows) {
+			if (now - window.windowStart >= windowInMilliseconds) {
+				this.windows.delete(userId);
+			}
+		}
+	}
+}

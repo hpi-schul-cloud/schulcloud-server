@@ -36,7 +36,11 @@ describe(BoardImportSourceService.name, () => {
 		fileHosts: [],
 		switchKey: 'OVERLAPPING_SOURCE_ENABLED',
 	};
-	const importFile = { maxSizeInBytes: 8, check: jest.fn<void, [string]>() };
+	const importFile = {
+		maxSizeInBytes: 8,
+		linkHosts: ['files.example', '*.files.example'],
+		check: jest.fn<void, [string]>(),
+	};
 	const fileDefinition: BoardImportSourceDefinition = {
 		type: 'file-source',
 		boardHosts: [],
@@ -387,6 +391,41 @@ describe(BoardImportSourceService.name, () => {
 				const result = service.isFileLinkOfSource('https://files.storage.example/attachments/1', 'removed-source');
 
 				expect(result).toBe(false);
+			});
+		});
+	});
+
+	describe('findFileSourceOfLink', () => {
+		describe('when the link points to a link host of a source with an import file', () => {
+			it.each(['https://files.example/x', 'https://www.files.example/x'])(
+				'should return the type of the source for "%s"',
+				(link: string) => {
+					const result = service.findFileSourceOfLink(link);
+
+					expect(result).toEqual(fileDefinition.type);
+				}
+			);
+		});
+
+		describe('when the link points to a board host of another source', () => {
+			it('should return undefined', () => {
+				const result = service.findFileSourceOfLink('https://source.example/board/1');
+
+				expect(result).toBeUndefined();
+			});
+		});
+
+		describe('when the link breaks the rules for a link', () => {
+			it.each([
+				'http://files.example/x',
+				'https://user:secret@files.example/x',
+				'https://files.example:8443/x',
+				'https://10.0.0.1/x',
+				'not a link',
+			])('should return undefined for "%s"', (link: string) => {
+				const result = service.findFileSourceOfLink(link);
+
+				expect(result).toBeUndefined();
 			});
 		});
 	});

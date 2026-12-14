@@ -20,6 +20,7 @@ export const BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN = 'BOARD_IMPORT_PUBLIC_API_CON
 export const BOARD_IMPORT_SERVER_API_CONFIG_TOKEN = 'BOARD_IMPORT_SERVER_API_CONFIG_TOKEN';
 export const BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN = 'BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN';
 export const BOARD_IMPORT_FILE_CONFIG_TOKEN = 'BOARD_IMPORT_FILE_CONFIG_TOKEN';
+export const BOARD_IMPORT_SOURCE_CHECK_CONFIG_TOKEN = 'BOARD_IMPORT_SOURCE_CHECK_CONFIG_TOKEN';
 
 @Configuration()
 export class BoardImportPublicApiConfig {
@@ -229,4 +230,27 @@ export class BoardImportFileConfig {
 	@IsPositive()
 	@Max(MAX_TIMER_DELAY_IN_MINUTES)
 	public maxTransferDurationInMinutes = 10;
+}
+
+// The check of a source before the start of an import. The limit counts the checks of one user in a fixed window.
+@Configuration()
+export class BoardImportSourceCheckConfig {
+	@ConfigProperty('BOARD_IMPORT_SOURCE_CHECK_TIMEOUT_IN_SECONDS')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	@Max(MAX_TIMER_DELAY_IN_SECONDS)
+	public timeoutInSeconds = 20;
+
+	@ConfigProperty('BOARD_IMPORT_SOURCE_CHECK_MAX_CHECKS_PER_USER')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	public maxChecksPerUser = 20;
+
+	@ConfigProperty('BOARD_IMPORT_SOURCE_CHECK_LIMIT_WINDOW_IN_SECONDS')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	public limitWindowInSeconds = 60;
 }

@@ -5,6 +5,7 @@ export {
 	BoardImportJobRejectedError,
 	BoardImportJobUnreadableError,
 	BoardImportLinkInvalidLoggableException,
+	BoardImportSourceCheckLimitReachedLoggableException,
 	BoardImportSourceDisabledLoggableException,
 	BoardImportSourceTemporaryError,
 	BoardImportSourceUnknownLoggableException,
@@ -19,6 +20,8 @@ export {
 } from './interface';
 export {
 	BoardImportJobService,
+	BoardImportSourceCheckLimitService,
+	BoardImportSourceCheckService,
 	BoardImportSourceRegistryService,
 	BoardImportSourceService,
 	isVisibleCssColor,
@@ -34,6 +37,8 @@ export {
 	BoardImportNoteType,
 	BoardImportOpenCard,
 	BoardImportSource,
+	BoardImportSourceCheckResult,
+	BoardImportSourceCheckStatus,
 	BoardImportSourceSummary,
 	BoardImportTarget,
 	BoardImportTargetType,

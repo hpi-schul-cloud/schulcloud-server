@@ -16,7 +16,7 @@ export class BoardImportSourceRegistryService {
 			throw new Error(`The import source "${definition.type}" is registered already`);
 		}
 		// The check is here, so that no source can register a host list that is not checked.
-		const hosts = [...definition.boardHosts, ...definition.fileHosts];
+		const hosts = [...definition.boardHosts, ...definition.fileHosts, ...(definition.importFile?.linkHosts ?? [])];
 		const invalidHost = hosts.find((entry) => !this.isHostEntry(entry));
 		if (invalidHost !== undefined) {
 			throw new Error(`The import source "${definition.type}" has the host "${invalidHost}", which is not valid`);
@@ -56,6 +56,7 @@ export class BoardImportSourceRegistryService {
 
 		const copy: BoardImportFileDefinition = Object.freeze({
 			maxSizeInBytes: importFile.maxSizeInBytes,
+			linkHosts: Object.freeze([...importFile.linkHosts]),
 			check: importFile.check.bind(importFile),
 		});
 
