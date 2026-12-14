@@ -36,10 +36,15 @@ export class BoardImportSourceCheckMetricsService implements OnModuleInit {
 	}
 
 	public countCheck(sourceType: string, status: BoardImportSourceCheckStatus, durationInMilliseconds: number): void {
-		BoardImportSourceCheckMetricsService.checksCounter.inc({ import_source: sourceType, status });
+		this.countStatus(sourceType, status);
 		BoardImportSourceCheckMetricsService.checkDurationHistogram.observe(
 			{ import_source: sourceType },
 			durationInMilliseconds / MILLISECONDS_PER_SECOND
 		);
+	}
+
+	// For an answer without a read of the source, which has no duration.
+	public countStatus(sourceType: string, status: BoardImportSourceCheckStatus): void {
+		BoardImportSourceCheckMetricsService.checksCounter.inc({ import_source: sourceType, status });
 	}
 }

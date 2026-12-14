@@ -5,7 +5,6 @@ import {
 	BoardImportSourceCheckLimitService,
 	type BoardImportSourceCheckResult,
 	BoardImportSourceCheckService,
-	BoardImportSourceCheckStatus,
 	BoardImportSourceService,
 } from '../domain';
 import { BoardImportSourceResolver } from './board-import-source-resolver';
@@ -22,21 +21,35 @@ export class BoardImportSourceCheckUc {
 	public async checkSource(userId: EntityId, input: BoardImportInput): Promise<BoardImportSourceCheckResult> {
 		this.boardImportSourceResolver.checkFeatureEnabled();
 
-		if ('link' in input) {
-			const fileSourceType = this.boardImportSourceService.findFileSourceOfLink(input.link);
-			if (fileSourceType !== undefined) {
-				const fileRequired: BoardImportSourceCheckResult = {
-					sourceType: fileSourceType,
-					status: BoardImportSourceCheckStatus.FILE_REQUIRED,
-				};
+		const result = 'link' in input ? await this.checkLink(userId, input) : await this.checkFile(userId, input);
 
-				return fileRequired;
-			}
+		return result;
+	}
+
+	// A rejected link and a link to a file source do not count against the limit.
+	private async checkLink(userId: EntityId, input: { link: string }): Promise<BoardImportSourceCheckResult> {
+		const fileSourceType = this.boardImportSourceService.findFileSourceOfLink(input.link);
+		if (fileSourceType !== undefined) {
+			await this.boardImportSourceResolver.checkSourceEnabled(fileSourceType);
+			const fileRequired = this.boardImportSourceCheckService.fileRequired(fileSourceType);
+
+			return fileRequired;
 		}
 
 		const source = await this.boardImportSourceResolver.resolveEnabledSource(input);
-		// A rejected input and a link to a file source do not count against the limit.
 		this.boardImportSourceCheckLimitService.checkLimit(userId);
+		const result = await this.boardImportSourceCheckService.check(source);
+
+		return result;
+	}
+
+	// A file counts before the parse, so that a user at the limit cannot make the API parse more files.
+	private async checkFile(
+		userId: EntityId,
+		input: { sourceType: string; content: string }
+	): Promise<BoardImportSourceCheckResult> {
+		this.boardImportSourceCheckLimitService.checkLimit(userId);
+		const source = await this.boardImportSourceResolver.resolveEnabledSource(input);
 		const result = await this.boardImportSourceCheckService.check(source);
 
 		return result;

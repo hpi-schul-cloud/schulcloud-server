@@ -23,7 +23,7 @@ export class BoardImportSourceService {
 			throw new BoardImportSourceUnknownLoggableException();
 		}
 
-		// A request of the worker can go to another host of the source. isLinkOfSource checks each of these requests.
+		// A request to the source can go to another host of the source. The checked client checks each of these hosts.
 		const source: BoardImportSource = { type: sourceType, link: parsedLink.normalizedLink };
 
 		return source;
@@ -46,7 +46,7 @@ export class BoardImportSourceService {
 		return source;
 	}
 
-	// Applies the same rules as resolveSource, for a URL that the worker gets from a source, for example a redirect.
+	// Applies the same rules as resolveSource, for a URL that a reader gets from a source, for example a redirect.
 	public isLinkOfSource(link: string, sourceType: string): boolean {
 		const isLinkOfSource = this.findBoardHostEntry(link, sourceType) !== undefined;
 

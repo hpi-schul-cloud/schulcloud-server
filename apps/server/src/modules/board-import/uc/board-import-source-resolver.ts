@@ -38,7 +38,7 @@ export class BoardImportSourceResolver {
 		return source;
 	}
 
-	private async checkSourceEnabled(sourceType: string): Promise<void> {
+	public async checkSourceEnabled(sourceType: string): Promise<void> {
 		const switchKey = this.boardImportSourceService.getSwitchKey(sourceType);
 		const isSourceEnabled = await this.runtimeConfigService.getBoolean(switchKey);
 		if (!isSourceEnabled) {

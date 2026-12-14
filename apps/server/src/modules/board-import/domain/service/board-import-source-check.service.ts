@@ -37,6 +37,14 @@ export class BoardImportSourceCheckService {
 		}
 	}
 
+	public fileRequired(sourceType: string): BoardImportSourceCheckResult {
+		const status = BoardImportSourceCheckStatus.FILE_REQUIRED;
+		this.metrics.countStatus(sourceType, status);
+		const result = { sourceType, status };
+
+		return result;
+	}
+
 	private async read(source: BoardImportSource): Promise<BoardImportSourceCheckResult> {
 		const reader = this.boardImportSourceReaderRegistryService.findByType(source.type);
 		if (!reader) {

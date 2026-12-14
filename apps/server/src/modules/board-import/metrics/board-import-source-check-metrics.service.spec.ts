@@ -76,4 +76,23 @@ describe(BoardImportSourceCheckMetricsService.name, () => {
 			expect(sum?.value).toEqual(1.5);
 		});
 	});
+
+	describe('countStatus', () => {
+		it('should count the status with the source', async () => {
+			service.countStatus('first-source', BoardImportSourceCheckStatus.FILE_REQUIRED);
+
+			const checks = await getChecks();
+			expect(checks).toEqual([
+				{ labels: { import_source: 'first-source', status: BoardImportSourceCheckStatus.FILE_REQUIRED }, value: 1 },
+			]);
+		});
+
+		it('should observe no duration', async () => {
+			service.countStatus('first-source', BoardImportSourceCheckStatus.FILE_REQUIRED);
+
+			const { values } = await BoardImportSourceCheckMetricsService.checkDurationHistogram.get();
+			const count = values.find((entry) => entry.metricName === 'sc_board_import_source_check_duration_seconds_count');
+			expect(count).toBeUndefined();
+		});
+	});
 });

@@ -9,6 +9,7 @@ import {
 	type BoardImportSourceCheckResult,
 	BoardImportSourceCheckService,
 	BoardImportSourceCheckStatus,
+	BoardImportSourceDisabledLoggableException,
 	BoardImportSourceService,
 } from '../domain';
 import { BoardImportSourceCheckUc } from './board-import-source-check.uc';
@@ -73,20 +74,39 @@ describe(BoardImportSourceCheckUc.name, () => {
 		describe('when the link is the link of a source that accepts only a file', () => {
 			const setup = () => {
 				const sourceType = 'edumaps';
+				const expected: BoardImportSourceCheckResult = {
+					sourceType,
+					status: BoardImportSourceCheckStatus.FILE_REQUIRED,
+				};
 				sourceService.findFileSourceOfLink.mockReturnValueOnce(sourceType);
+				checkService.fileRequired.mockReturnValueOnce(expected);
 
-				return { userId: new ObjectId().toHexString(), input: { link: 'https://www.edumaps.de/m/a' }, sourceType };
+				return {
+					userId: new ObjectId().toHexString(),
+					input: { link: 'https://www.edumaps.de/m/a' },
+					sourceType,
+					expected,
+				};
 			};
 
-			it('should return the status FILE_REQUIRED', async () => {
+			it('should check the switch of the file source', async () => {
 				const { userId, input, sourceType } = setup();
+
+				await uc.checkSource(userId, input);
+
+				expect(resolver.checkSourceEnabled).toHaveBeenCalledWith(sourceType);
+			});
+
+			it('should return the counted status FILE_REQUIRED', async () => {
+				const { userId, input, sourceType, expected } = setup();
 
 				const result = await uc.checkSource(userId, input);
 
-				expect(result).toEqual({ sourceType, status: BoardImportSourceCheckStatus.FILE_REQUIRED });
+				expect(checkService.fileRequired).toHaveBeenCalledWith(sourceType);
+				expect(result).toEqual(expected);
 			});
 
-			it('should not resolve the source, count the check or read the source', async () => {
+			it('should not resolve the source, count the check against the limit or read the source', async () => {
 				const { userId, input } = setup();
 
 				await uc.checkSource(userId, input);
@@ -94,6 +114,26 @@ describe(BoardImportSourceCheckUc.name, () => {
 				expect(resolver.resolveEnabledSource).not.toHaveBeenCalled();
 				expect(limitService.checkLimit).not.toHaveBeenCalled();
 				expect(checkService.check).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the link is the link of a file source that is switched off', () => {
+			const setup = () => {
+				const sourceType = 'edumaps';
+				const error = new BoardImportSourceDisabledLoggableException(sourceType);
+				sourceService.findFileSourceOfLink.mockReturnValueOnce(sourceType);
+				resolver.checkSourceEnabled.mockRejectedValueOnce(error);
+
+				return { userId: new ObjectId().toHexString(), input: { link: 'https://www.edumaps.de/m/a' }, error };
+			};
+
+			it('should throw the error without the status FILE_REQUIRED', async () => {
+				const { userId, input, error } = setup();
+
+				await expect(uc.checkSource(userId, input)).rejects.toThrow(error);
+
+				expect(checkService.fileRequired).not.toHaveBeenCalled();
+				expect(limitService.checkLimit).not.toHaveBeenCalled();
 			});
 		});
 
@@ -219,6 +259,49 @@ describe(BoardImportSourceCheckUc.name, () => {
 				await uc.checkSource(userId, input);
 
 				expect(limitService.checkLimit).toHaveBeenCalledWith(userId);
+			});
+
+			it('should check the feature, then count, resolve and read in this order', async () => {
+				const userId = new ObjectId().toHexString();
+				const input = { sourceType: 'edumaps', content: '{}' };
+				const order: string[] = [];
+				resolver.checkFeatureEnabled.mockImplementationOnce(() => order.push('feature'));
+				limitService.checkLimit.mockImplementationOnce(() => order.push('limit'));
+				resolver.resolveEnabledSource.mockImplementationOnce(() => {
+					order.push('resolve');
+
+					return Promise.resolve({ type: 'edumaps', content: '{}' });
+				});
+				checkService.check.mockImplementationOnce(() => {
+					order.push('check');
+
+					return Promise.resolve({ sourceType: 'edumaps', status: BoardImportSourceCheckStatus.READABLE });
+				});
+
+				await uc.checkSource(userId, input);
+
+				expect(order).toEqual(['feature', 'limit', 'resolve', 'check']);
+			});
+		});
+
+		describe('when the user reached the limit and the input is a file', () => {
+			const setup = () => {
+				const userId = new ObjectId().toHexString();
+				const error = new BoardImportSourceCheckLimitReachedLoggableException(userId);
+				limitService.checkLimit.mockImplementationOnce(() => {
+					throw error;
+				});
+
+				return { userId, input: { sourceType: 'edumaps', content: '{}' }, error };
+			};
+
+			it('should throw the error and not resolve or read the file', async () => {
+				const { userId, input, error } = setup();
+
+				await expect(uc.checkSource(userId, input)).rejects.toThrow(error);
+
+				expect(resolver.resolveEnabledSource).not.toHaveBeenCalled();
+				expect(checkService.check).not.toHaveBeenCalled();
 			});
 		});
 	});

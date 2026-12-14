@@ -362,4 +362,29 @@ describe(BoardImportSourceCheckService.name, () => {
 			});
 		});
 	});
+
+	describe('fileRequired', () => {
+		const setupFileRequired = () => {
+			const sourceType = 'file-source';
+
+			return { sourceType };
+		};
+
+		it('should return the status FILE_REQUIRED for the source', () => {
+			const { sourceType } = setupFileRequired();
+
+			const result = service.fileRequired(sourceType);
+
+			expect(result).toEqual({ sourceType, status: BoardImportSourceCheckStatus.FILE_REQUIRED });
+		});
+
+		it('should count the status without a duration', () => {
+			const { sourceType } = setupFileRequired();
+
+			service.fileRequired(sourceType);
+
+			expect(metrics.countStatus).toHaveBeenCalledWith(sourceType, BoardImportSourceCheckStatus.FILE_REQUIRED);
+			expect(metrics.countCheck).not.toHaveBeenCalled();
+		});
+	});
 });

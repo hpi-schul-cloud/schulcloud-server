@@ -266,6 +266,24 @@ describe('Board Import Source Check Controller (API)', () => {
 		});
 	});
 
+	describe('when the link is a link of Edumaps and Edumaps is switched off', () => {
+		const setup = async () => {
+			const { loggedInClient } = await setupLoggedInClient();
+			await setSourceSwitch(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE, false);
+
+			return { loggedInClient };
+		};
+
+		it('should return status 403 with the type of the error', async () => {
+			const { loggedInClient } = await setup();
+
+			const response = await loggedInClient.post('', { link: 'https://www.edumaps.de/m/abc' });
+
+			expect(response.status).toEqual(403);
+			expect(response.body).toEqual(expect.objectContaining({ type: 'BOARD_IMPORT_SOURCE_DISABLED' }));
+		});
+	});
+
 	describe('when the content is the export file of Edumaps', () => {
 		const setup = async () => {
 			const { loggedInClient } = await setupLoggedInClient();
@@ -470,6 +488,29 @@ describe('Board Import Source Check Controller (API)', () => {
 		};
 
 		it('should return status 429 with the type of the error', async () => {
+			const { loggedInClient, body } = await setup();
+
+			const response = await loggedInClient.post('', body);
+
+			expect(response.status).toEqual(429);
+			expect(response.body).toEqual(expect.objectContaining({ type: 'BOARD_IMPORT_SOURCE_CHECK_LIMIT_REACHED' }));
+		});
+	});
+
+	describe('when the user reached the limit and the content is no JSON', () => {
+		const setup = async () => {
+			const { loggedInClient } = await setupLoggedInClient();
+			checkConfig.maxChecksPerUser = 1;
+			await loggedInClient.post('', {
+				sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
+				content: readEdumapsFixture('export-pinboard.json'),
+			});
+			const body = { sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE, content: 'no JSON' };
+
+			return { loggedInClient, body };
+		};
+
+		it('should return status 429 without a parse of the content', async () => {
 			const { loggedInClient, body } = await setup();
 
 			const response = await loggedInClient.post('', body);
