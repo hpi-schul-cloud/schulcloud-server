@@ -83,6 +83,16 @@ describe(UserRegistrationEmailUc.name, () => {
 		expect(mail.send).not.toHaveBeenCalled();
 	});
 
+	it('returns an empty result without looking up accounts when no users are supplied', async () => {
+		const { accounts, repo, mail, uc } = setup();
+
+		await expect(uc.send([])).resolves.toEqual({ queued: 0, blocked: 0 });
+
+		expect(accounts.findMultipleByUserId).not.toHaveBeenCalled();
+		expect(repo.getOrSetRegistrationHash).not.toHaveBeenCalled();
+		expect(mail.send).not.toHaveBeenCalled();
+	});
+
 	it('rejects recipients without an email address', async () => {
 		const { repo, mail, uc, recipient } = setup();
 		const missingEmail = createMock<User>({
