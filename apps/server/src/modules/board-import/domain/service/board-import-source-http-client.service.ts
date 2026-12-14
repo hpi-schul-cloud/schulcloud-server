@@ -96,6 +96,9 @@ export class BoardImportSourceHttpClientService {
 	// milliseconds. All subdomains of a wildcard entry share one time. See ADR 0024.
 	private readonly nextRequestTimes = new Map<string, number>();
 
+	// The end of the queue of the requests of this process that wait for each host entry.
+	private readonly hostQueueEnds = new Map<string, Promise<void>>();
+
 	constructor(
 		private readonly httpService: HttpService,
 		private readonly boardImportSourceService: BoardImportSourceService,
@@ -271,15 +274,57 @@ export class BoardImportSourceHttpClientService {
 		}
 	}
 
-	// Takes the next free time of the host entry and waits for it. The interval after it is the interval of the host.
+	// Waits for the turn of the request in the queue of the host entry, then for the next free time of the entry.
+	// A request takes a time only when it is sent. A request that aborts leaves the queue and takes no time, so that
+	// the requests behind it are not delayed. The interval after the request is the interval of the host.
 	private async waitForHost(hostEntry: string, host: string, signal: AbortSignal): Promise<void> {
-		const now = Date.now();
-		const requestTime = Math.max(now, this.nextRequestTimes.get(hostEntry) ?? 0);
-		this.nextRequestTimes.set(hostEntry, requestTime + this.config.getMinIntervalInMilliseconds(host));
+		const previous = this.hostQueueEnds.get(hostEntry) ?? Promise.resolve();
+		let leaveQueue = (): void => undefined;
+		const ownTurn = new Promise<void>((resolve) => {
+			leaveQueue = resolve;
+		});
+		const queueEnd = previous.then(() => ownTurn);
+		this.hostQueueEnds.set(hostEntry, queueEnd);
+		void queueEnd.finally(() => {
+			if (this.hostQueueEnds.get(hostEntry) === queueEnd) {
+				this.hostQueueEnds.delete(hostEntry);
+			}
+		});
 
-		if (requestTime > now) {
-			await this.wait(requestTime - now, signal);
+		try {
+			await this.waitForTurn(previous, signal);
+			// A temporary error of another request can move the next free time during the wait.
+			let delayInMs = this.getHostDelayInMs(hostEntry);
+			while (delayInMs > 0) {
+				await this.wait(delayInMs, signal);
+				delayInMs = this.getHostDelayInMs(hostEntry);
+			}
+			this.nextRequestTimes.set(hostEntry, Date.now() + this.config.getMinIntervalInMilliseconds(host));
+		} finally {
+			leaveQueue();
 		}
+	}
+
+	private getHostDelayInMs(hostEntry: string): number {
+		const delayInMs = (this.nextRequestTimes.get(hostEntry) ?? 0) - Date.now();
+
+		return delayInMs;
+	}
+
+	private async waitForTurn(previous: Promise<void>, signal: AbortSignal): Promise<void> {
+		signal.throwIfAborted();
+		let stop = (): void => undefined;
+		const aborted = new Promise<void>((resolve) => {
+			stop = resolve;
+			signal.addEventListener('abort', stop);
+		});
+
+		try {
+			await Promise.race([previous, aborted]);
+		} finally {
+			signal.removeEventListener('abort', stop);
+		}
+		signal.throwIfAborted();
 	}
 
 	// The wait time after a temporary error applies to the requests of this process to the host entry that do not wait

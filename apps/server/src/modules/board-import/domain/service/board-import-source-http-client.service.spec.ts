@@ -577,6 +577,45 @@ describe(BoardImportSourceHttpClientService.name, () => {
 			});
 		});
 
+		describe('when a waiting request aborts', () => {
+			const setup = () => {
+				jest.useFakeTimers();
+				const minIntervalInMilliseconds = 500;
+				config.minIntervalInMilliseconds = minIntervalInMilliseconds;
+				const url = 'https://abort-in-queue.source.example/graphql';
+				const { request: firstRequest } = setupRequest({ url });
+				const abortController = new AbortController();
+				const { request: abortedRequest } = setupRequest({ url, signal: abortController.signal });
+				const { request: lastRequest } = setupRequest({ url });
+				sourceService.findBoardHostEntry.mockReturnValue('abort-in-queue.source.example');
+				mockResponse(200);
+				mockResponse(200);
+
+				const reason = new Error('check aborted');
+
+				return { firstRequest, abortedRequest, lastRequest, abortController, reason, minIntervalInMilliseconds };
+			};
+
+			it('should send the request behind it at the free time that the aborted request did not take', async () => {
+				const { firstRequest, abortedRequest, lastRequest, abortController, reason, minIntervalInMilliseconds } =
+					setup();
+
+				await service.request(firstRequest);
+				const abortedResult = service.request(abortedRequest).catch((e: unknown) => e);
+				const lastResult = service.request(lastRequest);
+				await jest.advanceTimersByTimeAsync(1);
+				abortController.abort(reason);
+				await jest.advanceTimersByTimeAsync(minIntervalInMilliseconds - 2);
+				const callsBeforeInterval = axiosInstance.request.mock.calls.length;
+				await jest.advanceTimersByTimeAsync(1);
+				await lastResult;
+
+				expect(await abortedResult).toBe(reason);
+				expect(callsBeforeInterval).toEqual(1);
+				expect(axiosInstance.request).toHaveBeenCalledTimes(2);
+			});
+		});
+
 		describe('when requests go to new subdomains of one host entry', () => {
 			const setup = () => {
 				const requests = ['one', 'two', 'three'].map(
