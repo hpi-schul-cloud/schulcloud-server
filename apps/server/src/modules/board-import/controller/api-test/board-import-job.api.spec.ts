@@ -1182,6 +1182,191 @@ describe('Board Import Controller (API)', () => {
 			});
 		});
 	});
+
+	describe('[POST] board-import/jobs/:jobId/hide', () => {
+		type LoggedInClient = Awaited<ReturnType<typeof setupLoggedInClient>>['loggedInClient'];
+
+		const findJobIds = async (loggedInClient: LoggedInClient, entity: BoardImportJobEntity): Promise<string[]> => {
+			const query = { targetType: entity.targetType, targetId: entity.targetId.toHexString() };
+			const response = await loggedInClient.get().query(query);
+			const jobs = response.body as { data: BoardImportJobResponse[] };
+			const jobIds = jobs.data.map((job) => job.id);
+
+			return jobIds;
+		};
+
+		const setupJob = async (status: BoardImportJobStatus, createdAt = new Date(), startedAt?: Date) => {
+			const { loggedInClient, teacherUser } = await setupLoggedInClient();
+			const entity = boardImportJobEntityFactory.build({ userId: new ObjectId(teacherUser.id), status, startedAt });
+			await em.persist(entity).flush();
+			await em.getCollection(BoardImportJobEntity).updateOne({ _id: new ObjectId(entity.id) }, { $set: { createdAt } });
+			em.clear();
+
+			return { loggedInClient, entity };
+		};
+
+		describe('when the user is not authenticated', () => {
+			const setup = () => {
+				const { id } = boardImportJobFactory.build();
+
+				return { id };
+			};
+
+			it('should return status 401', async () => {
+				const { id } = setup();
+
+				const response = await new TestApiClientBuilder(app, baseRouteName).build().post(`${id}/hide`);
+
+				expect(response.status).toEqual(401);
+			});
+		});
+
+		describe('when the user started the failed job', () => {
+			const setup = () => setupJob(BoardImportJobStatus.FAILED);
+
+			it('should return status 204', async () => {
+				const { loggedInClient, entity } = await setup();
+
+				const response = await loggedInClient.post(`${entity.id}/hide`);
+
+				expect(response.status).toEqual(204);
+			});
+
+			it('should leave the job out of the list of jobs', async () => {
+				const { loggedInClient, entity } = await setup();
+
+				await loggedInClient.post(`${entity.id}/hide`);
+
+				const jobIds = await findJobIds(loggedInClient, entity);
+				expect(jobIds).toEqual([]);
+			});
+
+			it('should keep the job in the database', async () => {
+				const { loggedInClient, entity } = await setup();
+
+				await loggedInClient.post(`${entity.id}/hide`);
+
+				const response = await loggedInClient.get(entity.id);
+				expect(response.status).toEqual(200);
+			});
+		});
+
+		describe('when another user started the failed job', () => {
+			const setup = async () => {
+				const { loggedInClient: clientOfOwner, entity } = await setupJob(BoardImportJobStatus.FAILED);
+				const { loggedInClient } = await setupLoggedInClient();
+
+				return { loggedInClient, clientOfOwner, entity };
+			};
+
+			it('should return status 404', async () => {
+				const { loggedInClient, entity } = await setup();
+
+				const response = await loggedInClient.post(`${entity.id}/hide`);
+
+				expect(response.status).toEqual(404);
+			});
+
+			it('should keep the job in the list of jobs of its user', async () => {
+				const { loggedInClient, clientOfOwner, entity } = await setup();
+
+				await loggedInClient.post(`${entity.id}/hide`);
+
+				const jobIds = await findJobIds(clientOfOwner, entity);
+				expect(jobIds).toEqual([entity.id]);
+			});
+		});
+
+		const getOverdueDates = (): { createdAt: Date; startedAt: Date } => {
+			const { openJobMaxAgeInHours, jobMaxDurationInMinutes } = app.get<BoardImportConfig>(BOARD_IMPORT_CONFIG_TOKEN);
+			const createdAt = new Date(Date.now() - (openJobMaxAgeInHours + 1) * 60 * 60 * 1000);
+			const startedAt = new Date(Date.now() - (jobMaxDurationInMinutes + 1) * 60 * 1000);
+
+			return { createdAt, startedAt };
+		};
+
+		describe.each([
+			['waiting and not overdue', BoardImportJobStatus.WAITING, (): [Date?, Date?] => []],
+			['finished', BoardImportJobStatus.FINISHED, (): [Date?, Date?] => [getOverdueDates().createdAt]],
+			[
+				'running, created above the maximum age of open jobs, but started below its maximum duration',
+				BoardImportJobStatus.RUNNING,
+				(): [Date?, Date?] => [getOverdueDates().createdAt, new Date()],
+			],
+		])('when the job of the user is %s', (_, status, getDates) => {
+			const setup = () => setupJob(status, ...getDates());
+
+			it('should return status 409 and keep the job in the list of jobs', async () => {
+				const { loggedInClient, entity } = await setup();
+
+				const response = await loggedInClient.post(`${entity.id}/hide`);
+
+				expect(response.status).toEqual(409);
+				const jobIds = await findJobIds(loggedInClient, entity);
+				expect(jobIds).toEqual([entity.id]);
+			});
+		});
+
+		describe.each([
+			[
+				'waiting, not started and created above the maximum age of open jobs',
+				BoardImportJobStatus.WAITING,
+				(): [Date?, Date?] => [getOverdueDates().createdAt],
+			],
+			[
+				'running and started above its maximum duration',
+				BoardImportJobStatus.RUNNING,
+				(): [Date?, Date?] => [undefined, getOverdueDates().startedAt],
+			],
+		])('when the job of the user is %s', (_, status, getDates) => {
+			const setup = () => setupJob(status, ...getDates());
+
+			it('should return status 204, fail the job and leave it out of the list of jobs', async () => {
+				const { loggedInClient, entity } = await setup();
+
+				const response = await loggedInClient.post(`${entity.id}/hide`);
+
+				expect(response.status).toEqual(204);
+				const jobResponse = await loggedInClient.get(entity.id);
+				expect((jobResponse.body as BoardImportJobResponse).status).toEqual(BoardImportJobStatus.FAILED);
+				const jobIds = await findJobIds(loggedInClient, entity);
+				expect(jobIds).toEqual([]);
+			});
+		});
+
+		describe('when the job does not exist', () => {
+			const setup = async () => {
+				const { loggedInClient } = await setupLoggedInClient();
+				const { id } = boardImportJobFactory.build();
+
+				return { loggedInClient, id };
+			};
+
+			it('should return status 404', async () => {
+				const { loggedInClient, id } = await setup();
+
+				const response = await loggedInClient.post(`${id}/hide`);
+
+				expect(response.status).toEqual(404);
+			});
+		});
+
+		describe('when the job id is not a valid id', () => {
+			const setup = async () => {
+				const { loggedInClient } = await setupLoggedInClient();
+
+				return { loggedInClient };
+			};
+
+			it('should return status 400', async () => {
+				const { loggedInClient } = await setup();
+
+				const response = await loggedInClient.post('not-an-id/hide');
+
+				expect(response.status).toEqual(400);
+			});
+		});
+	});
 });
 
 const publishJob = async (amqpConnection: AmqpConnection, jobId: string): Promise<void> => {
