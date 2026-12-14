@@ -58,6 +58,10 @@ export class BoardImportSourceCheckController {
 		// The response closes before its end when the client stops the request. The check then frees its place.
 		const requestClosed = new AbortController();
 		httpResponse.once('close', () => requestClosed.abort());
+		// The client can close the request during the guards, before this listener exists.
+		if (httpResponse.closed) {
+			requestClosed.abort();
+		}
 		const result = await this.boardImportSourceCheckUc.checkSource(currentUser.userId, input, requestClosed.signal);
 		const response = BoardImportSourceCheckResponseMapper.mapToResponse(result);
 
