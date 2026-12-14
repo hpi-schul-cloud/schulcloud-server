@@ -3,7 +3,7 @@ import { type MailService, NoDeliverableRecipientsException } from '@infra/mail'
 import { type Account, type AccountService } from '@modules/account';
 import { RoleName } from '@modules/role';
 import { type Role } from '@modules/role/repo';
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Permission } from '@shared/domain/interface';
 import { type User, type UserMikroOrmRepo } from '../repo';
 import { type SchoolUserAdministrationConfig } from './school-user-administration.config';
@@ -69,6 +69,76 @@ describe(UserRegistrationEmailUc.name, () => {
 		expect(repo.markRegistrationMailSent).not.toHaveBeenCalled();
 	});
 
+	it('does not send for an empty recipient list', async () => {
+		const { accounts, repo, mail, uc } = setup();
+		const actor = createMock<User>({
+			school: { id: 'school' },
+			getRoles: () => [createMock<Role>({ resolvePermissions: () => [Permission.STUDENT_LIST] })],
+		});
+
+		await expect(uc.sendForSchool(actor, [])).resolves.toEqual({ queued: 0, blocked: 0 });
+
+		expect(accounts.findMultipleByUserId).not.toHaveBeenCalled();
+		expect(repo.getOrSetRegistrationHash).not.toHaveBeenCalled();
+		expect(mail.send).not.toHaveBeenCalled();
+	});
+
+	it('rejects recipients without an email address', async () => {
+		const { repo, mail, uc, recipient } = setup();
+		const missingEmail = createMock<User>({
+			id: recipient.id,
+			school: recipient.school,
+			getRoles: () => recipient.getRoles(),
+			email: undefined,
+		});
+
+		await expect(uc.send([missingEmail])).rejects.toThrow(BadRequestException);
+
+		expect(repo.getOrSetRegistrationHash).not.toHaveBeenCalled();
+		expect(mail.send).not.toHaveBeenCalled();
+	});
+
+	it('rejects recipients without a role', async () => {
+		const { repo, mail, uc, recipient } = setup();
+		const noRole = createMock<User>({
+			id: recipient.id,
+			email: recipient.email,
+			school: recipient.school,
+			getRoles: () => [],
+		});
+
+		await expect(uc.send([noRole])).rejects.toThrow(BadRequestException);
+
+		expect(repo.getOrSetRegistrationHash).not.toHaveBeenCalled();
+		expect(mail.send).not.toHaveBeenCalled();
+	});
+
+	it('rejects when the registration hash cannot be stored', async () => {
+		const { repo, mail, uc, recipient } = setup();
+		repo.getOrSetRegistrationHash.mockResolvedValue(null);
+
+		await expect(uc.send([recipient])).rejects.toThrow('The registration recipient changed');
+
+		expect(mail.send).not.toHaveBeenCalled();
+		expect(repo.markRegistrationMailSent).not.toHaveBeenCalled();
+	});
+
+	it('does not mark a previously sent invitation again', async () => {
+		const { repo, mail, uc, recipient } = setup();
+		const alreadyInvited = createMock<User>({
+			id: recipient.id,
+			email: recipient.email,
+			school: recipient.school,
+			getRoles: () => recipient.getRoles(),
+			preferences: { registrationMailSend: true },
+		});
+
+		await uc.send([alreadyInvited]);
+
+		expect(mail.send).toHaveBeenCalledTimes(1);
+		expect(repo.markRegistrationMailSent).not.toHaveBeenCalled();
+	});
+
 	it('keeps the send preference unchanged if delivery fails', async () => {
 		const { repo, mail, uc, recipient } = setup();
 		mail.send.mockRejectedValue(new Error('Mail service unavailable'));
@@ -128,6 +198,45 @@ describe(UserRegistrationEmailUc.name, () => {
 			await uc.sendForSchool(actorWith(permission), [recipient.id]);
 
 			expect(mail.send).toHaveBeenCalledTimes(1);
+		});
+
+		it('rejects callers without either list permission before loading recipients', async () => {
+			const { repo, mail, uc } = setup();
+			const actor = actorWith();
+
+			await expect(uc.sendForSchool(actor, ['recipient'])).rejects.toThrow(ForbiddenException);
+
+			expect(repo.findByIds).not.toHaveBeenCalled();
+			expect(mail.send).not.toHaveBeenCalled();
+		});
+
+		it('rejects an empty selection when caller lacks list permissions', async () => {
+			const { repo, mail, uc } = setup();
+
+			await expect(uc.sendForSchool(actorWith(), [])).rejects.toThrow(ForbiddenException);
+
+			expect(repo.findByIds).not.toHaveBeenCalled();
+			expect(mail.send).not.toHaveBeenCalled();
+		});
+
+		it('rejects a recipient id that does not resolve to a school user', async () => {
+			const { repo, mail, uc } = setup();
+			repo.findByIds.mockResolvedValue([]);
+
+			await expect(uc.sendForSchool(actorWith(Permission.STUDENT_LIST), ['missing'])).rejects.toThrow(
+				ForbiddenException
+			);
+
+			expect(mail.send).not.toHaveBeenCalled();
+		});
+
+		it('normalizes and deduplicates selected ids before looking them up', async () => {
+			const { repo, uc, recipient } = setup();
+			repo.findByIds.mockResolvedValue([recipient]);
+
+			await uc.sendForSchool(actorWith(Permission.STUDENT_LIST), ['RECIPIENT', 'recipient']);
+
+			expect(repo.findByIds).toHaveBeenCalledWith(['recipient'], true);
 		});
 
 		it('rejects the whole mixed batch when the caller cannot list teachers', async () => {
