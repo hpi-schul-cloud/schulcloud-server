@@ -11,6 +11,9 @@ export enum IntermediateElementType {
 	NOT_SUPPORTED = 'not-supported',
 }
 
+// A source puts this attribute on an <a> in the HTML of a text when the link goes to another card of the source.
+export const INTERMEDIATE_CARD_REFERENCE_ATTRIBUTE = 'data-card-reference';
+
 interface IntermediateTextElement {
 	type: IntermediateElementType.TEXT;
 	// HTML as the source gives it. It is not sanitized.

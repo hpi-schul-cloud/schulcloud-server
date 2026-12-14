@@ -1,3 +1,4 @@
+import { INTERMEDIATE_CARD_REFERENCE_ATTRIBUTE } from '@modules/board-import';
 import { escape } from 'lodash';
 
 export const EDUMAPS_CODE_FENCE = '```';
@@ -163,7 +164,9 @@ class InlineMarkup {
 		}
 		// The target of the reference is a box of the source board.
 		if (ANCHOR.test(trimmedArgument)) {
-			const reference = this.wrap(content, [[`<a href="${escape(trimmedArgument.slice(1))}">`, '</a>']]);
+			const reference = this.wrap(content, [
+				[`<a href="${escape(trimmedArgument.slice(1))}" ${INTERMEDIATE_CARD_REFERENCE_ATTRIBUTE}>`, '</a>'],
+			]);
 
 			return reference;
 		}

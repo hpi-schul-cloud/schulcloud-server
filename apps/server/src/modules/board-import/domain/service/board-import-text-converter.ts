@@ -4,6 +4,7 @@ import sanitizeHtml from 'sanitize-html';
 import { EDITOR_FIRST_HEADING, EDITOR_NEXT_HEADING } from './board-import-editor-formats';
 import { toSafeLinkUrl } from './board-import-link-url';
 import { type EditorColor, toEditorBackgroundColor, toEditorTextColor } from './board-import-text-color';
+import { INTERMEDIATE_CARD_REFERENCE_ATTRIBUTE } from '../type';
 
 export interface ConvertedText {
 	// Empty when the source has no text, table or horizontal line.
@@ -11,7 +12,7 @@ export interface ConvertedText {
 	hasLostFormatting: boolean;
 	// The source shows a part of the text only after a click.
 	hasHiddenContent: boolean;
-	// A link to a place in the source board, which stays as text.
+	// A link to another card of the source board, which stays as text.
 	hasInternalLink: boolean;
 	// An image, a video, an audio or an embedded page, which the text of a board cannot have.
 	hasMedia: boolean;
@@ -70,7 +71,6 @@ const INLINE_CONTAINERS = [...HEADINGS, ...PLAIN_BLOCKS, 'p'];
 // Blocks that can be in a heading of the source, but not in a heading of the editor.
 const BLOCKS_WITHOUT_HEADING = new Set([...LISTS, 'blockquote', 'table']);
 const LOST_ELEMENTS = new Set(['abbr', 'big', 'center', 'code', 'kbd', 'pre', 'q', 'samp', 'small', 'tt']);
-const INTERNAL_LINK = /^\s*#/;
 const LOST_ALIGNMENTS = new Set(['center', 'end', 'justify', 'right']);
 const LOST_STYLES = ['font', 'font-family', 'font-size'];
 const VENDOR_PREFIX = /^-(webkit|moz)-/;
@@ -347,7 +347,7 @@ class TextPreparation {
 		];
 		// A style can switch off the format of its own tag, as in the HTML that Google Docs copies.
 		const isTagFormatOff = formats.some(({ format, isOn }) => isOn === false && format.sourceTags.includes(name));
-		const isInternalLink = name === 'a' && INTERNAL_LINK.test(attribs.href ?? '');
+		const isInternalLink = name === 'a' && attribs[INTERMEDIATE_CARD_REFERENCE_ATTRIBUTE] !== undefined;
 		const isLinkLost = name === 'a' && linkUrl === undefined && !isInternalLink && (attribs.href ?? '').trim() !== '';
 		this.hasLostFormatting ||= isLinkLost || isFormatLost(element, style);
 		// A reader of the source sees this text only after a click. The board always shows it.

@@ -11,6 +11,7 @@ import {
 	type IntermediateElement,
 	IntermediateElementType,
 	IntermediateSectionWidth,
+	INTERMEDIATE_CARD_REFERENCE_ATTRIBUTE,
 	PlannedBoardLayout,
 	type PlannedCard,
 	PlannedCardColor,
@@ -1330,7 +1331,7 @@ describe(BoardImportPlannerService.name, () => {
 				const toText = (html: string): IntermediateElement => {
 					return { type: IntermediateElementType.TEXT, html };
 				};
-				const reference = toText('<p>See <a href="#box">the box</a></p>');
+				const reference = toText(`<p>See <a href="#box" ${INTERMEDIATE_CARD_REFERENCE_ATTRIBUTE}>the box</a></p>`);
 				const image = toText('<p>Image <img src="https://example.org/a.png"></p>');
 				const board = intermediateBoardFactory.build({
 					sections: [

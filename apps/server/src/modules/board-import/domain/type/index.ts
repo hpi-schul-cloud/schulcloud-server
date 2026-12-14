@@ -34,4 +34,5 @@ export {
 	IntermediatePosition,
 	IntermediateSection,
 	IntermediateSectionWidth,
+	INTERMEDIATE_CARD_REFERENCE_ATTRIBUTE,
 } from './intermediate-board';

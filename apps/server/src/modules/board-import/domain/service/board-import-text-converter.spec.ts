@@ -1,5 +1,6 @@
 import { sanitizeRichText } from '@shared/controller/transformer';
 import { InputFormat } from '@shared/domain/types';
+import { INTERMEDIATE_CARD_REFERENCE_ATTRIBUTE } from '../type';
 import { convertBoardImportText } from './board-import-text-converter';
 
 describe(convertBoardImportText.name, () => {
@@ -312,14 +313,28 @@ describe(convertBoardImportText.name, () => {
 		);
 	});
 
-	describe('when the source has a link to a place in the source board', () => {
+	describe('when the source has a link to another card of the source board', () => {
 		it('should keep the text and report the link, but no lost formatting', () => {
-			const result = convertBoardImportText('<p>See <a href="#box">the box</a></p>');
+			const result = convertBoardImportText(
+				`<p>See <a href="#box" ${INTERMEDIATE_CARD_REFERENCE_ATTRIBUTE}>the box</a></p>`
+			);
 
 			expect(result).toMatchObject({
 				html: '<p>See the box</p>',
 				hasInternalLink: true,
 				hasLostFormatting: false,
+			});
+		});
+	});
+
+	describe('when the source has a link to a place in the page that is not a card', () => {
+		it.each(['#', '#top', '#heading=h.abc'])('should report the link %j as lost formatting', (href) => {
+			const result = convertBoardImportText(`<p>See <a href="${href}">the heading</a></p>`);
+
+			expect(result).toMatchObject({
+				html: '<p>See the heading</p>',
+				hasInternalLink: false,
+				hasLostFormatting: true,
 			});
 		});
 	});

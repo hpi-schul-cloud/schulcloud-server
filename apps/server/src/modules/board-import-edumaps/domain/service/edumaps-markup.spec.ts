@@ -103,8 +103,8 @@ describe(convertEdumapsMarkup.name, () => {
 			['[Text]{My tooltip}', '<abbr>Text (My tooltip)</abbr>'],
 			['a &&msg:Popup!&& b', 'a <span hidden>Popup!</span> b'],
 			['<audio-de>Read aloud</audio>', 'Read aloud'],
-			['{To the box}{!#anchor}', '<a href="#anchor">To the box</a>'],
-			['{To the box}{!#"><b>}', '<a href="#&quot;&gt;&lt;b&gt;">To the box</a>'],
+			['{To the box}{!#anchor}', '<a href="#anchor" data-card-reference>To the box</a>'],
+			['{To the box}{!#"><b>}', '<a href="#&quot;&gt;&lt;b&gt;" data-card-reference>To the box</a>'],
 			['#topic of the box', '#topic of the box'],
 		])('should convert %j', (line, expectedText) => {
 			const result = convertEdumapsMarkup([line]);
