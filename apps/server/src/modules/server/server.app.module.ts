@@ -72,6 +72,7 @@ import { type MiddlewareConsumer, Module, type NestModule } from '@nestjs/common
 import { findOneOrFailHandler } from '@shared/common/database-error.handler';
 import { MongoMemoryDatabaseModule } from '@testing/database';
 import { MediaSourceApiModule } from '../media-source/media-source-api.module';
+import { HelpDocumentsApiModule } from '../help-documents';
 import { ReleasesApiModule } from '../releases';
 import { SchoolLicenseApiModule } from '../school-license/school-license-api.module';
 import { ServerMailModule } from '../serverDynamicModuleWrappers/server-mail.module';
@@ -156,6 +157,7 @@ const serverModules = [
 	MoinSchuleClassModule,
 	DeletionPublicApiModule,
 	ReleasesApiModule,
+	HelpDocumentsApiModule,
 ];
 
 const providers = [ServerUc];
