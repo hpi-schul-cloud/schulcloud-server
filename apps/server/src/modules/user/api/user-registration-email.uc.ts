@@ -32,47 +32,64 @@ export class UserRegistrationEmailUc {
 		}
 
 		const users = await this.userRepo.findByIds(ids, true);
-		const unauthorized = users.some((user) => {
-			const role = user.getRoles()[0]?.name;
-			const mayInvite =
-				(role === RoleName.STUDENT && permissions.has(Permission.STUDENT_LIST)) ||
-				(role === RoleName.TEACHER && permissions.has(Permission.TEACHER_LIST));
-			return user.school.id !== actor.school.id || !mayInvite;
-		});
-		if (users.length !== ids.length || unauthorized) {
+		if (users.length !== ids.length || users.some((user) => user.school.id !== actor.school.id)) {
 			throw new ForbiddenException('You do not have permission to invite all selected users');
 		}
 
-		return this.send(users);
+		const unregistered = await this.findUnregisteredUsers(users);
+		const recipients = unregistered.map((user) => {
+			const role = user
+				.getRoles()
+				.find(
+					({ name }) =>
+						(name === RoleName.STUDENT && permissions.has(Permission.STUDENT_LIST)) ||
+						(name === RoleName.TEACHER && permissions.has(Permission.TEACHER_LIST))
+				);
+			if (!role) {
+				throw new ForbiddenException('You do not have permission to invite all selected users');
+			}
+			return { user, role: role.name };
+		});
+
+		return this.sendToRecipients(recipients);
 	}
 
 	public async send(users: User[]): Promise<RegistrationEmailsResponse> {
-		const result = new RegistrationEmailsResponse();
+		const unregistered = await this.findUnregisteredUsers(users);
+		return this.sendToRecipients(
+			unregistered.map((user) => {
+				return { user, role: user.getRoles()[0]?.name };
+			})
+		);
+	}
+
+	private async findUnregisteredUsers(users: User[]): Promise<User[]> {
 		if (users.length === 0) {
-			return result;
+			return [];
 		}
 
 		const accounts = await this.accountService.findMultipleByUserId(users.map((user) => user.id));
 		const registeredIds = new Set(accounts.map((account) => account.userId));
+		return users.filter((user) => !registeredIds.has(user.id));
+	}
 
-		for (const user of users) {
-			if (!registeredIds.has(user.id)) {
-				try {
-					await this.sendToUser(user);
-					result.queued += 1;
-				} catch (error) {
-					if (!(error instanceof NoDeliverableRecipientsException)) {
-						throw error;
-					}
-					result.blocked += 1;
+	private async sendToRecipients(recipients: { user: User; role?: RoleName }[]): Promise<RegistrationEmailsResponse> {
+		const result = new RegistrationEmailsResponse();
+		for (const { user, role } of recipients) {
+			try {
+				await this.sendToUser(user, role);
+				result.queued += 1;
+			} catch (error) {
+				if (!(error instanceof NoDeliverableRecipientsException)) {
+					throw error;
 				}
+				result.blocked += 1;
 			}
 		}
 		return result;
 	}
 
-	private async sendToUser(user: User): Promise<void> {
-		const role = user.getRoles()[0];
+	private async sendToUser(user: User, role?: RoleName): Promise<void> {
 		if (!role || !user.email) {
 			throw new BadRequestException('The user needs a role and an email address to receive a registration email');
 		}
@@ -82,7 +99,7 @@ export class UserRegistrationEmailUc {
 			throw new BadRequestException('The registration recipient changed. Reload the user and retry.');
 		}
 
-		const suffix = role.name === RoleName.STUDENT ? '' : '/byemployee';
+		const suffix = role === RoleName.STUDENT ? '' : '/byemployee';
 		const url = new URL(`${this.config.host.replace(/\/+$/, '')}/registration/${user.school.id}${suffix}`);
 		url.searchParams.set('importHash', importHash);
 		const { title } = this.config;

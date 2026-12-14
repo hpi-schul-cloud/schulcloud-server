@@ -146,7 +146,7 @@ describe(UserRegistrationEmailUc.name, () => {
 			expect(mail.send).not.toHaveBeenCalled();
 		});
 
-		it('uses the first role consistently for the list permission and invitation URL', async () => {
+		it('uses the authorized role for the invitation URL when a recipient has multiple roles', async () => {
 			const { repo, mail, uc, recipient } = setup();
 			const multiRole = createMock<User>({
 				id: recipient.id,
@@ -157,13 +157,21 @@ describe(UserRegistrationEmailUc.name, () => {
 			});
 			repo.findByIds.mockResolvedValue([multiRole]);
 
-			await expect(uc.sendForSchool(actorWith(Permission.STUDENT_LIST), [recipient.id])).rejects.toThrow(
-				ForbiddenException
+			await expect(uc.sendForSchool(actorWith(Permission.STUDENT_LIST), [recipient.id])).resolves.toEqual({
+				queued: 1,
+				blocked: 0,
+			});
+			expect(mail.send).toHaveBeenLastCalledWith(
+				expect.objectContaining({
+					mail: expect.objectContaining({
+						plainTextContent: expect.stringContaining('/registration/school?importHash='),
+					}),
+				}),
+				expect.objectContaining({ requireDelivery: true })
 			);
-			expect(repo.getOrSetRegistrationHash).not.toHaveBeenCalled();
 
 			await uc.sendForSchool(actorWith(Permission.TEACHER_LIST), [recipient.id]);
-			expect(mail.send).toHaveBeenCalledWith(
+			expect(mail.send).toHaveBeenLastCalledWith(
 				expect.objectContaining({
 					mail: expect.objectContaining({ plainTextContent: expect.stringContaining('/byemployee?importHash=') }),
 				}),
@@ -171,8 +179,33 @@ describe(UserRegistrationEmailUc.name, () => {
 			);
 		});
 
-		it('rejects a matching role from a different school', async () => {
-			const { repo, mail, uc } = setup();
+		it('skips a registered administrator-teacher and sends to the unregistered teacher in the same batch', async () => {
+			const { accounts, repo, mail, uc, recipient } = setup(RoleName.TEACHER);
+			const registeredTeacher = createMock<User>({
+				id: 'registered-teacher',
+				school: recipient.school,
+				getRoles: () => [
+					createMock<Role>({ name: RoleName.ADMINISTRATOR }),
+					createMock<Role>({ name: RoleName.TEACHER }),
+				],
+			});
+			repo.findByIds.mockResolvedValue([registeredTeacher, recipient]);
+			accounts.findMultipleByUserId.mockResolvedValue([createMock<Account>({ userId: registeredTeacher.id })]);
+
+			await expect(
+				uc.sendForSchool(actorWith(Permission.TEACHER_LIST), [registeredTeacher.id, recipient.id])
+			).resolves.toEqual({ queued: 1, blocked: 0 });
+			expect(mail.send).toHaveBeenCalledTimes(1);
+			expect(mail.send).toHaveBeenCalledWith(
+				expect.objectContaining({ recipients: [recipient.email] }),
+				expect.anything()
+			);
+			expect(repo.getOrSetRegistrationHash).toHaveBeenCalledTimes(1);
+			expect(repo.getOrSetRegistrationHash).toHaveBeenCalledWith(recipient, expect.any(String));
+		});
+
+		it('rejects a matching role from a different school before looking up accounts', async () => {
+			const { accounts, repo, mail, uc } = setup();
 			const foreign = createMock<User>({
 				id: 'foreign',
 				school: { id: 'other-school' },
@@ -183,6 +216,7 @@ describe(UserRegistrationEmailUc.name, () => {
 			await expect(uc.sendForSchool(actorWith(Permission.STUDENT_LIST), [foreign.id])).rejects.toThrow(
 				ForbiddenException
 			);
+			expect(accounts.findMultipleByUserId).not.toHaveBeenCalled();
 			expect(mail.send).not.toHaveBeenCalled();
 		});
 	});
