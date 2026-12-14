@@ -1,5 +1,6 @@
 import { ConfigurationModule } from '@infra/configuration';
 import { AccountModule } from '@modules/account';
+import { AuthorizationModule } from '@modules/authorization';
 import { RoleModule } from '@modules/role';
 import { SchoolModule } from '@modules/school';
 import { ServerMailModule } from '@modules/serverDynamicModuleWrappers/server-mail.module';
@@ -16,6 +17,7 @@ import { UserModule } from './user.module';
 @Module({
 	imports: [
 		AccountModule,
+		AuthorizationModule,
 		RoleModule,
 		SchoolModule,
 		ServerMailModule,

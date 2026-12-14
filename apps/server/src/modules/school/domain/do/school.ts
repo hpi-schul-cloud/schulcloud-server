@@ -2,7 +2,7 @@ import { ValidationError } from '@shared/common/error';
 import { type AuthorizableObject, DomainObject } from '@shared/domain/domain-object';
 import { type LanguageType } from '@shared/domain/interface';
 import { type EntityId } from '@shared/domain/types';
-import { type FileStorageType, type SchoolFeature, type SchoolPermissions, SchoolPurpose } from '../type';
+import { type FileStorageType, type SchoolFeature, SchoolPurpose, type StoredSchoolPermissions } from '../type';
 import { type County } from './county';
 import { type FederalState } from './federal-state';
 import { type SchoolYear } from './school-year';
@@ -79,7 +79,7 @@ export class School extends DomainObject<SchoolProps> {
 		return info;
 	}
 
-	public getPermissions(): SchoolPermissions | undefined {
+	public getPermissions(): StoredSchoolPermissions | undefined {
 		const { permissions } = this.props;
 
 		return permissions;
@@ -124,6 +124,10 @@ export class School extends DomainObject<SchoolProps> {
 		return result;
 	}
 
+	public hasExternalUserManagement(): boolean {
+		return this.isExternal() || Boolean(this.props.source);
+	}
+
 	public isEligibleForExternalInvite(ownSchoolId: EntityId): boolean {
 		const hasEligiblePurpose =
 			this.props.purpose !== SchoolPurpose.EXTERNAL_PERSON_SCHOOL && this.props.purpose !== SchoolPurpose.TOMBSTONE;
@@ -154,6 +158,7 @@ export interface SchoolProps extends AuthorizableObject {
 	name: string;
 	officialSchoolNumber?: string;
 	externalId?: string;
+	source?: string;
 	previousExternalId?: string;
 	inMaintenanceSince?: Date;
 	inUserMigration?: boolean;
@@ -167,6 +172,6 @@ export interface SchoolProps extends AuthorizableObject {
 	fileStorageType?: FileStorageType;
 	language?: LanguageType;
 	timezone?: string;
-	permissions?: SchoolPermissions;
+	permissions?: StoredSchoolPermissions;
 	ldapLastSync?: string;
 }

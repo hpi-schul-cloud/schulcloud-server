@@ -7,7 +7,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { LanguageType, SortOrder } from '@shared/domain/interface';
 import { cleanupCollections } from '@testing/cleanup-collections';
 import { MongoMemoryDatabaseModule } from '@testing/database';
-import { FileStorageType, SCHOOL_REPO, SchoolFeature, SchoolPurpose } from '../domain';
+import { FileStorageType, SCHOOL_REPO, SchoolFactory, SchoolFeature, SchoolPurpose } from '../domain';
 import { countyFactory, schoolEntityFactory, schoolFactory } from '../testing';
 import { FederalStateEntityMapper, SchoolEntityMapper, SchoolYearEntityMapper } from './mapper';
 import { SchoolEntity } from './school.entity';
@@ -267,6 +267,36 @@ describe('SchoolMikroOrmRepo', () => {
 				const result = await repo.getSchoolById(schoolId);
 
 				expect(result).toEqual(schoolDos);
+			});
+
+			it('preserves stored creation overrides and the legacy source when editing school permissions', async () => {
+				const { schoolId } = await setup();
+				const permissions = {
+					teacher: { STUDENT_LIST: true, STUDENT_CREATE: null },
+					administrator: { TEACHER_CREATE: false },
+				};
+				await em
+					.getCollection(SchoolEntity)
+					.updateOne({ _id: new ObjectId(schoolId) }, { $set: { permissions, source: 'LDAP' } });
+
+				const school = await repo.getSchoolById(schoolId);
+
+				expect(school.getPermissions()).toEqual(permissions);
+				expect(school.hasExternalUserManagement()).toBe(true);
+				expect(school.isExternal()).toBe(false);
+
+				const updated = SchoolFactory.buildFromPartialBody(school, {
+					permissions: { teacher: { STUDENT_LIST: false } },
+				});
+				await repo.save(updated);
+				em.clear();
+
+				const saved = await repo.getSchoolById(schoolId);
+				expect(saved.getPermissions()).toEqual({
+					...permissions,
+					teacher: { ...permissions.teacher, STUDENT_LIST: false },
+				});
+				expect(saved.hasExternalUserManagement()).toBe(true);
 			});
 		});
 	});

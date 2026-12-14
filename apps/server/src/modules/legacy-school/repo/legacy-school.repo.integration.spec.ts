@@ -1,6 +1,6 @@
 import { type EntityData, EntityManager } from '@mikro-orm/core';
 import { ObjectId } from '@mikro-orm/mongodb';
-import { SchoolEntity, SchoolRolePermission, SchoolRoles, SchoolYearEntity } from '@modules/school/repo';
+import { SchoolEntity, SchoolYearEntity } from '@modules/school/repo';
 import { schoolEntityFactory, schoolYearEntityFactory } from '@modules/school/testing';
 import { SystemEntity } from '@modules/system/repo';
 import { systemEntityFactory } from '@modules/system/testing';
@@ -68,7 +68,7 @@ describe('LegacySchoolRepo', () => {
 		});
 	});
 
-	it('should create a school with embedded object', async () => {
+	it('should create a school with stored permissions', async () => {
 		const schoolYear = schoolYearEntityFactory.build();
 		const school = schoolEntityFactory.build({
 			name: 'test',
@@ -76,9 +76,7 @@ describe('LegacySchoolRepo', () => {
 			previousExternalId: 'someId',
 			userLoginMigration: userLoginMigrationFactory.build(),
 		});
-		school.permissions = new SchoolRoles();
-		school.permissions.teacher = new SchoolRolePermission();
-		school.permissions.teacher.STUDENT_LIST = true;
+		school.permissions = { teacher: { STUDENT_LIST: true } };
 
 		await em.persist([school]).flush();
 

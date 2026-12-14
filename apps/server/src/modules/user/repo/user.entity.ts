@@ -1,3 +1,4 @@
+import { type StoredSchoolPermissions } from '@modules/school';
 import { buildAllSearchableStringsForUser } from '@imports-from-feathers';
 import {
 	BeforeCreate,
@@ -17,7 +18,7 @@ import {
 } from '@mikro-orm/core';
 import { RoleName } from '@modules/role';
 import { Role } from '@modules/role/repo';
-import { SchoolEntity, SchoolRoles } from '@modules/school/repo';
+import { SchoolEntity } from '@modules/school/repo';
 import { ReferenceNotPopulatedLoggableException } from '@shared/common/loggable-exception/reference-not-populated.loggable-exception';
 import { BaseEntityWithTimestamps } from '@shared/domain/entity';
 import { LanguageType, Permission } from '@shared/domain/interface';
@@ -293,7 +294,7 @@ export class User extends BaseEntityWithTimestamps {
 		setOfPermissions: Set<Permission>,
 		teacherStudentVisibilityIsConfigurable: boolean,
 		teacherStudentVisibilityIsEnabledByDefault: boolean,
-		schoolPermissions?: SchoolRoles
+		schoolPermissions?: StoredSchoolPermissions
 	): Set<Permission> {
 		if (teacherStudentVisibilityIsConfigurable) {
 			if (schoolPermissions?.teacher?.STUDENT_LIST) {

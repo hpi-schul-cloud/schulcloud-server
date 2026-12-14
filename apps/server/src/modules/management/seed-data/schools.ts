@@ -1,3 +1,4 @@
+import { type StoredSchoolPermissions } from '@modules/school';
 import { ObjectId } from '@mikro-orm/mongodb';
 import { SchoolFeature, SchoolPurpose } from '@modules/school/domain';
 import { FileStorageType } from '@modules/school/domain/type/file-storage-type.enum';
@@ -5,7 +6,6 @@ import {
 	type FederalStateEntity,
 	type SchoolEntity,
 	type SchoolProperties,
-	type SchoolRoles,
 	type SchoolYearEntity,
 } from '@modules/school/repo';
 import { type SystemEntity } from '@modules/system/repo';
@@ -28,7 +28,7 @@ type SeedSchoolProperties = Omit<SchoolProperties, 'systems' | 'federalState' | 
 	};
 	systems?: string[];
 	currentYear?: SeedSchoolYearEnum;
-	permissions?: SchoolRoles;
+	permissions?: StoredSchoolPermissions;
 	federalState?: EFederalState;
 	fileStorageType?: string;
 	purpose?: string;

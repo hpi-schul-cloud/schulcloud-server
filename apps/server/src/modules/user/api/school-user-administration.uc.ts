@@ -1,7 +1,15 @@
 import { AccountService } from '@modules/account';
+import { AuthorizationContextBuilder, AuthorizationService } from '@modules/authorization';
 import { RoleName, RoleService } from '@modules/role';
 import { SchoolService } from '@modules/school';
-import { BadRequestException, ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+	BadRequestException,
+	ForbiddenException,
+	Inject,
+	Injectable,
+	NotFoundException,
+	UnauthorizedException,
+} from '@nestjs/common';
 import { RoleReference } from '@shared/domain/domainobject';
 import { Permission } from '@shared/domain/interface';
 import { isDisposableEmail } from 'disposable-email-domains-js';
@@ -21,6 +29,7 @@ export class SchoolUserAdministrationUc {
 		private readonly accountService: AccountService,
 		private readonly roleService: RoleService,
 		private readonly schoolService: SchoolService,
+		private readonly authorizationService: AuthorizationService,
 		private readonly userService: UserService,
 		private readonly userRepo: UserMikroOrmRepo,
 		private readonly registrationEmailUc: UserRegistrationEmailUc,
@@ -30,23 +39,18 @@ export class SchoolUserAdministrationUc {
 	public async create(accountId: string, params: CreateSchoolUserBodyParams): Promise<CreateSchoolUserResponse> {
 		const actor = await this.findActor(accountId);
 		const schoolId = actor.school.id;
-		const rules = await this.schoolService.getUserCreationRules(schoolId);
+		const school = await this.schoolService.getSchoolById(schoolId).catch((error: unknown) => {
+			if (error instanceof NotFoundException) {
+				throw new ForbiddenException('You do not have permission to create users with this role');
+			}
+			throw error;
+		});
 		const required = params.role === RoleName.STUDENT ? Permission.STUDENT_CREATE : Permission.TEACHER_CREATE;
-		const roles = actor.getRoles();
-		const defaultAllowed = roles.some((role) => role.resolvePermissions().includes(required));
-		const allowed =
-			rules &&
-			roles.some((role) => {
-				const overrides = rules.permissionOverrides[role.name];
-				if (overrides && Object.prototype.hasOwnProperty.call(overrides, required)) {
-					return Boolean(overrides[required]);
-				}
-				return defaultAllowed;
-			});
-		if (!allowed) {
+		const context = AuthorizationContextBuilder.createSchoolUser(required);
+		if (!this.authorizationService.hasPermission(actor, school, context)) {
 			throw new ForbiddenException('You do not have permission to create users with this role');
 		}
-		if (rules.externallyManaged) {
+		if (school.hasExternalUserManagement()) {
 			throw new ForbiddenException('Creating students or teachers is only possible in the source system');
 		}
 		if (params.role === RoleName.TEACHER && params.birthday !== undefined) {

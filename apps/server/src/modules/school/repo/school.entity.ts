@@ -1,7 +1,6 @@
 import {
 	Cascade,
 	Collection,
-	Embeddable,
 	Embedded,
 	Entity,
 	Index,
@@ -16,7 +15,7 @@ import { SystemEntity } from '@modules/system/repo';
 import { UserLoginMigrationEntity } from '@modules/user-login-migration/repo';
 import { BaseEntityWithTimestamps } from '@shared/domain/entity/base.entity';
 import { LanguageType } from '@shared/domain/interface';
-import { FileStorageType, SchoolFeature, SchoolPurpose } from '../domain';
+import { FileStorageType, SchoolFeature, SchoolPurpose, type StoredSchoolPermissions } from '../domain';
 import { CountyEmbeddable, FederalStateEntity } from './federal-state.entity';
 import { SchoolYearEntity } from './school-year.entity';
 import { StorageProviderEntity } from './storageprovider.entity';
@@ -24,13 +23,14 @@ import { StorageProviderEntity } from './storageprovider.entity';
 export interface SchoolProperties {
 	_id?: string;
 	externalId?: string;
+	source?: string;
 	inMaintenanceSince?: Date;
 	inUserMigration?: boolean;
 	previousExternalId?: string;
 	name: string;
 	officialSchoolNumber?: string;
 	systems?: SystemEntity[];
-	permissions?: SchoolRoles;
+	permissions?: StoredSchoolPermissions;
 	features?: SchoolFeature[];
 	currentYear?: SchoolYearEntity;
 	userLoginMigration?: UserLoginMigrationEntity;
@@ -43,18 +43,6 @@ export interface SchoolProperties {
 	language?: LanguageType;
 	timezone?: string;
 	ldapLastSync?: string;
-}
-
-@Embeddable()
-export class SchoolRolePermission {
-	@Property({ nullable: true })
-	STUDENT_LIST?: boolean;
-}
-
-@Embeddable()
-export class SchoolRoles {
-	@Embedded(() => SchoolRolePermission, { nullable: true, fieldName: 'teacher' })
-	teacher?: SchoolRolePermission;
 }
 
 @Entity({ tableName: 'schools' })
@@ -73,6 +61,9 @@ export class SchoolEntity extends BaseEntityWithTimestamps {
 	externalId?: string;
 
 	@Property({ nullable: true })
+	source?: string;
+
+	@Property({ nullable: true })
 	ldapLastSync?: string;
 
 	@Property({ nullable: true })
@@ -87,8 +78,8 @@ export class SchoolEntity extends BaseEntityWithTimestamps {
 	@ManyToMany(() => SystemEntity)
 	systems = new Collection<SystemEntity>(this);
 
-	@Embedded(() => SchoolRoles, { object: true, nullable: true, prefix: false })
-	permissions?: SchoolRoles;
+	@Property({ type: 'json', nullable: true })
+	permissions?: StoredSchoolPermissions;
 
 	@ManyToOne(() => SchoolYearEntity, { nullable: true })
 	currentYear?: SchoolYearEntity;
@@ -137,6 +128,7 @@ export class SchoolEntity extends BaseEntityWithTimestamps {
 	constructor(props: SchoolProperties) {
 		super();
 		this.externalId = props.externalId;
+		this.source = props.source;
 		this.previousExternalId = props.previousExternalId;
 		this.inMaintenanceSince = props.inMaintenanceSince;
 		this.inUserMigration = props.inUserMigration;

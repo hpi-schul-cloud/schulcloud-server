@@ -34,8 +34,6 @@ import {
 	CountyEmbeddable,
 	FederalStateEntity,
 	SchoolEntity,
-	SchoolRolePermission,
-	SchoolRoles,
 	SchoolYearEntity,
 	StorageProviderEntity,
 } from '@modules/school/repo';
@@ -86,8 +84,6 @@ export const ENTITIES = [
 	SchoolEntity,
 	SchoolExternalToolEntity,
 	SchoolNews,
-	SchoolRolePermission,
-	SchoolRoles,
 	SchoolSystemOptionsEntity,
 	SchoolYearEntity,
 	ShareToken,
