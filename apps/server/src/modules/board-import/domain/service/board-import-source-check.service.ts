@@ -26,10 +26,15 @@ export class BoardImportSourceCheckService {
 
 	public async check(source: BoardImportSource): Promise<BoardImportSourceCheckResult> {
 		const startedAt = Date.now();
-		const result = await this.read(source);
-		this.metrics.countCheck(source.type, result.status, Date.now() - startedAt);
+		try {
+			const result = await this.read(source);
+			this.metrics.countCheck(source.type, result.status, Date.now() - startedAt);
 
-		return result;
+			return result;
+		} catch {
+			// The logger or the metrics failed. The check must not reject.
+			return { sourceType: source.type, status: BoardImportSourceCheckStatus.NOT_CHECKED };
+		}
 	}
 
 	private async read(source: BoardImportSource): Promise<BoardImportSourceCheckResult> {
@@ -44,14 +49,15 @@ export class BoardImportSourceCheckService {
 		try {
 			const board = await Promise.race([
 				reader.readSummary(source, controller.signal),
-				this.waitForAbort(controller.signal),
+				this.rejectOnAbort(controller.signal),
 			]);
-			if (board === TIME_LIMIT_REACHED) {
-				return this.notChecked(source, TIME_LIMIT_REACHED);
-			}
 
 			return { sourceType: source.type, status: BoardImportSourceCheckStatus.READABLE, board };
 		} catch (error) {
+			// The reader can map the abort to any error, so the signal decides.
+			if (controller.signal.aborted) {
+				return this.notChecked(source, TIME_LIMIT_REACHED);
+			}
 			if (error instanceof BoardImportJobRejectedError) {
 				const status = this.mapReason(error.reason, source);
 
@@ -67,12 +73,12 @@ export class BoardImportSourceCheckService {
 	}
 
 	// A reader that ignores the signal must not hold the check beyond the time limit.
-	private async waitForAbort(signal: AbortSignal): Promise<typeof TIME_LIMIT_REACHED> {
+	private async rejectOnAbort(signal: AbortSignal): Promise<never> {
 		await new Promise<void>((resolve) => {
 			signal.addEventListener('abort', () => resolve(), { once: true });
 		});
 
-		return TIME_LIMIT_REACHED;
+		throw new Error(TIME_LIMIT_REACHED);
 	}
 
 	private mapReason(

@@ -228,6 +228,42 @@ describe(BoardImportSourceCheckService.name, () => {
 			});
 		});
 
+		describe('when the reader settles before the time limit', () => {
+			it('should leave no timer after a summary', async () => {
+				jest.useFakeTimers();
+				const { linkSource, summary, reader } = setup();
+				reader.readSummary.mockResolvedValueOnce(summary);
+
+				await service.check(linkSource);
+
+				expect(jest.getTimerCount()).toEqual(0);
+			});
+
+			it('should leave no timer after a rejection', async () => {
+				jest.useFakeTimers();
+				const { linkSource, reader } = setup();
+				reader.readSummary.mockRejectedValueOnce(new Error('failed'));
+
+				await service.check(linkSource);
+
+				expect(jest.getTimerCount()).toEqual(0);
+			});
+		});
+
+		describe('when the metrics fail', () => {
+			it('should return NOT_CHECKED', async () => {
+				const { linkSource, summary, reader } = setup();
+				reader.readSummary.mockResolvedValueOnce(summary);
+				metrics.countCheck.mockImplementationOnce(() => {
+					throw new Error('metrics failed');
+				});
+
+				const result = await service.check(linkSource);
+
+				expect(result).toEqual({ sourceType: linkSource.type, status: BoardImportSourceCheckStatus.NOT_CHECKED });
+			});
+		});
+
 		describe('when no reader exists for the type', () => {
 			it('should return NOT_CHECKED', async () => {
 				const { linkSource } = setup();
@@ -263,6 +299,55 @@ describe(BoardImportSourceCheckService.name, () => {
 				const result = await promise;
 
 				expect(result).toEqual({ sourceType: linkSource.type, status: BoardImportSourceCheckStatus.NOT_CHECKED });
+			});
+
+			it('should return NOT_CHECKED with the log reason time-limit when the reader rejects at the abort with a reason', async () => {
+				jest.useFakeTimers();
+				const { linkSource, reader } = setup();
+				reader.readSummary.mockImplementationOnce(
+					(_source, signal) =>
+						new Promise<BoardImportSourceSummary>((_resolve, reject) => {
+							signal.addEventListener('abort', () =>
+								reject(new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_NOT_READABLE))
+							);
+						})
+				);
+
+				const promise = service.check(linkSource);
+				await jest.advanceTimersByTimeAsync(config.timeoutInSeconds * 1000);
+				const result = await promise;
+
+				expect(result).toEqual({ sourceType: linkSource.type, status: BoardImportSourceCheckStatus.NOT_CHECKED });
+				expect(logger.info).toHaveBeenCalledWith('Source check not finished', {
+					sourceType: linkSource.type,
+					reason: 'time-limit',
+				});
+			});
+
+			it('should cause no unhandled rejection when the reader rejects after the time limit', async () => {
+				jest.useFakeTimers();
+				const { linkSource, reader } = setup();
+				let rejectReader: (error: Error) => void = () => {};
+				reader.readSummary.mockImplementationOnce(
+					() =>
+						new Promise<BoardImportSourceSummary>((_resolve, reject) => {
+							rejectReader = reject;
+						})
+				);
+				const onUnhandled = jest.fn();
+				process.on('unhandledRejection', onUnhandled);
+
+				const promise = service.check(linkSource);
+				await jest.advanceTimersByTimeAsync(config.timeoutInSeconds * 1000);
+				await promise;
+				rejectReader(new Error('late'));
+				jest.useRealTimers();
+				await new Promise((resolve) => {
+					setImmediate(resolve);
+				});
+				process.off('unhandledRejection', onUnhandled);
+
+				expect(onUnhandled).not.toHaveBeenCalled();
 			});
 
 			it('should abort the signal of the reader', async () => {
