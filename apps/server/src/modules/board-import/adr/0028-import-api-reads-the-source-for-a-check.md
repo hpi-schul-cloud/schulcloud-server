@@ -6,8 +6,6 @@ Accepted (2026-12-14)
 
 Changes the rule "Only the worker reads the source" of [0004](0004-egress-policy-for-the-import-api.md) and the rule "A source has two Nest modules" of [0014](0014-one-module-for-each-source.md).
 
-The import API also limits the checks of a user that run at the same time, see [0029](0029-limit-of-parallel-source-checks-for-each-user.md) (2026-12-14).
-
 ## Context
 
 A user learns of a wrong link or a board that is not shared only after the start of an import. A check before the start shows this early. The worker cannot answer a check quickly: it scales from zero and has one job at a time ([0010](0010-scale-the-import-worker-with-the-queue-length.md)).
@@ -20,6 +18,7 @@ A user learns of a wrong link or a board that is not shared only after the start
 - The egress policy of the import API permits port 443 to public addresses, as the policy of the worker does ([0009](0009-egress-policy-for-the-import-worker.md)).
 - The check creates no job and stores nothing. The worker reads the board again.
 - A check has a time limit, and each user has a limit of checks that the import API counts in its memory. A check that cannot finish does not block the start of an import.
+- Each user also has a limit of checks that run at the same time, so that the checks of one user do not fill the queue of a host entry ([0024](0024-limits-for-users-and-for-requests-to-the-sources.md)). The import API rejects a check above this limit. The check does not wait, because the wait would use its time limit. The import API stops a check when the client closes the request.
 
 Rejected: a check in the worker through RabbitMQ (slow after a cold start, waits behind an import), a third deployment for checks, and a check that keeps the board for the import (content without a job).
 
