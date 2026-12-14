@@ -1,11 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { type BoardImportInput } from '../domain';
+import { type BoardImportSourceInputBodyParams } from './dto/board-import-source-input.body.params';
 
-export const getBoardImportInput = (bodyParams: {
-	link?: string;
-	sourceType?: string;
-	content?: string;
-}): BoardImportInput => {
+export const getBoardImportInput = (bodyParams: BoardImportSourceInputBodyParams): BoardImportInput => {
 	const { link, sourceType, content } = bodyParams;
 	if (link !== undefined) {
 		if (sourceType !== undefined || content !== undefined) {
