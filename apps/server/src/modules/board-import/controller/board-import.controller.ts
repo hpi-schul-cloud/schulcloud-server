@@ -1,6 +1,6 @@
 import { CurrentUser, ICurrentUser, JwtAuthentication } from '@infra/auth-guard';
 import { ErrorResponse } from '@infra/error';
-import { BadRequestException, Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
 import {
 	ApiBadRequestResponse,
 	ApiConflictResponse,
@@ -16,8 +16,8 @@ import {
 	ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ApiValidationError } from '@shared/common/error';
-import { type BoardImportInput } from '../domain';
 import { BoardImportUc } from '../uc';
+import { getBoardImportInput } from './board-import-input';
 import {
 	BoardImportJobListQueryParams,
 	BoardImportJobListResponse,
@@ -59,7 +59,7 @@ export class BoardImportController {
 		@CurrentUser() currentUser: ICurrentUser
 	): Promise<BoardImportJobResponse> {
 		const target = { type: bodyParams.targetType, id: bodyParams.targetId };
-		const input = this.getInput(bodyParams);
+		const input = getBoardImportInput(bodyParams);
 		const job = await this.boardImportUc.startImport(currentUser.userId, input, target);
 		const response = BoardImportJobResponseMapper.mapToResponse(job);
 
@@ -118,25 +118,5 @@ export class BoardImportController {
 		@CurrentUser() currentUser: ICurrentUser
 	): Promise<void> {
 		await this.boardImportUc.hideJob(currentUser.userId, urlParams.jobId);
-	}
-
-	private getInput(bodyParams: CreateBoardImportJobBodyParams): BoardImportInput {
-		const { link, sourceType, content } = bodyParams;
-		if (link !== undefined) {
-			if (sourceType !== undefined || content !== undefined) {
-				throw new BadRequestException('Give a link or the source type and the content of a file, not both.');
-			}
-
-			const linkInput: BoardImportInput = { link };
-
-			return linkInput;
-		}
-		if (sourceType === undefined || content === undefined) {
-			throw new BadRequestException();
-		}
-
-		const fileInput: BoardImportInput = { sourceType, content };
-
-		return fileInput;
 	}
 }

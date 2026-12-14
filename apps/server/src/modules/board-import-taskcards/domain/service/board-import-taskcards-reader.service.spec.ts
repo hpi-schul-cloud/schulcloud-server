@@ -93,6 +93,11 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 		expect(error).toHaveProperty('reason', BoardImportJobLogReason.SOURCE_NOT_READABLE);
 	};
 
+	const expectNotABoard = (error: unknown): void => {
+		expect(error).toBeInstanceOf(BoardImportJobRejectedError);
+		expect(error).toHaveProperty('reason', BoardImportJobLogReason.SOURCE_LINK_NOT_A_BOARD);
+	};
+
 	const expectTemporaryError = (error: unknown, detail: string): void => {
 		expect(error).toBeInstanceOf(BoardImportSourceTemporaryError);
 		expect(error).toHaveProperty('detail', detail);
@@ -245,19 +250,26 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 			});
 		});
 
-		describe('when the link contains no board id', () => {
+		describe('when the link has not the format of a board link', () => {
 			const setup = () => {
 				const { job, signal } = setupJob('https://www.taskcards.de/#/dashboard');
 
 				return { job, signal };
 			};
 
-			it('should reject the job without a request', async () => {
+			it('should reject with the reason SOURCE_LINK_NOT_A_BOARD', async () => {
 				const { job, signal } = setup();
 
 				const error = await readBoardError(job, signal);
 
-				expectNotReadable(error);
+				expectNotABoard(error);
+			});
+
+			it('should send no request', async () => {
+				const { job, signal } = setup();
+
+				await readBoardError(job, signal);
+
 				expect(httpClient.request).not.toHaveBeenCalled();
 			});
 		});
@@ -780,6 +792,138 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 				const { job, signal } = setup();
 
 				await expect(service.readBoard(job, signal)).rejects.toThrow();
+
+				expect(httpClient.request).not.toHaveBeenCalled();
+			});
+		});
+	});
+
+	describe('readSummary', () => {
+		const readSummaryError = async (
+			...args: Parameters<BoardImportTaskcardsReaderService['readSummary']>
+		): Promise<unknown> => {
+			const error: unknown = await service.readSummary(...args).catch((e: unknown) => e);
+
+			return error;
+		};
+
+		describe('when the board is readable', () => {
+			const setup = () => {
+				const { job, signal } = setupJobWithToken();
+				mockResponses({ status: 200, body: visitorBody }, { status: 201, body: '' }, { status: 200, body: boardBody });
+				const { board } = (JSON.parse(boardBody) as { data: { board: { lists: unknown[]; cards: unknown[] } } }).data;
+
+				return { source: job.source, signal, sectionCount: board.lists.length, cardCount: board.cards.length };
+			};
+
+			it('should return the title and the numbers of the fixture', async () => {
+				const { source, signal, sectionCount, cardCount } = setup();
+
+				const result = await service.readSummary(source, signal);
+
+				expect(result).toEqual({ title: boardTitle, sectionCount, cardCount });
+			});
+
+			it('should create a visitor, unlock the access and then read the board', async () => {
+				const { source, signal } = setup();
+
+				await service.readSummary(source, signal);
+
+				expect(httpClient.request).toHaveBeenCalledTimes(3);
+				expect(httpClient.request).toHaveBeenNthCalledWith(1, expect.objectContaining({ url: graphqlUrl }));
+				expect(httpClient.request).toHaveBeenNthCalledWith(2, expect.objectContaining({ url: accessUrl }));
+				expect(httpClient.request).toHaveBeenNthCalledWith(3, expect.objectContaining({ url: graphqlUrl }));
+			});
+
+			it('should request only the fields of a summary', async () => {
+				const { source, signal } = setup();
+
+				await service.readSummary(source, signal);
+
+				const { body } = httpClient.request.mock.calls[2][0];
+				const { query } = JSON.parse(body as string) as { query: string };
+				expect(query).toContain('lists { id }');
+				expect(query).toContain('cards { id }');
+				expect(query).not.toContain('description');
+				expect(query).not.toContain('attachments');
+			});
+		});
+
+		describe('when the board is not a pinboard', () => {
+			const setup = () => {
+				const { job, signal } = setupJobWithoutToken();
+				const body = JSON.stringify({
+					data: { board: { id: boardId, name: boardTitle, type: 1, lists: [], cards: [{ id: 'a' }, { id: 'b' }] } },
+				});
+				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
+
+				return { source: job.source, signal };
+			};
+
+			it('should return one section', async () => {
+				const { source, signal } = setup();
+
+				const result = await service.readSummary(source, signal);
+
+				expect(result).toEqual({ title: boardTitle, sectionCount: 1, cardCount: 2 });
+			});
+		});
+
+		describe('when the board type is not supported', () => {
+			const setup = () => {
+				const { job, signal } = setupJobWithoutToken();
+				const body = JSON.stringify({ data: { board: { id: boardId, name: boardTitle, type: 5, cards: [] } } });
+				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
+
+				return { source: job.source, signal };
+			};
+
+			it('should reject with the reason that the board type is not supported', async () => {
+				const { source, signal } = setup();
+
+				const error = await readSummaryError(source, signal);
+
+				expect(error).toBeInstanceOf(BoardImportJobRejectedError);
+				expect(error).toHaveProperty('reason', BoardImportJobLogReason.SOURCE_BOARD_TYPE_NOT_SUPPORTED);
+			});
+		});
+
+		describe('when the source does not give the board', () => {
+			const setup = () => {
+				const { job, signal } = setupJobWithoutToken();
+				mockResponses({ status: 200, body: visitorBody }, { status: 200, body: notReadableBody });
+
+				return { source: job.source, signal };
+			};
+
+			it('should reject with the reason that the source is not readable', async () => {
+				const { source, signal } = setup();
+
+				const error = await readSummaryError(source, signal);
+
+				expectNotReadable(error);
+			});
+		});
+
+		describe('when the link has not the format of a board link', () => {
+			const setup = () => {
+				const { job, signal } = setupJob('https://www.taskcards.de/#/dashboard');
+
+				return { source: job.source, signal };
+			};
+
+			it('should reject with the reason SOURCE_LINK_NOT_A_BOARD', async () => {
+				const { source, signal } = setup();
+
+				const error = await readSummaryError(source, signal);
+
+				expectNotABoard(error);
+			});
+
+			it('should send no request', async () => {
+				const { source, signal } = setup();
+
+				await readSummaryError(source, signal);
 
 				expect(httpClient.request).not.toHaveBeenCalled();
 			});

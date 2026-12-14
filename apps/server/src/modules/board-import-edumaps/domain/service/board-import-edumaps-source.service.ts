@@ -46,6 +46,7 @@ export class BoardImportEdumapsSourceService implements BoardImportSourceDefinit
 
 	public readonly importFile: BoardImportFileDefinition = {
 		maxSizeInBytes: BOARD_IMPORT_EDUMAPS_EXPORT_MAX_SIZE_IN_BYTES,
+		linkHosts: ['edumaps.de', '*.edumaps.de'],
 		check: (content: string): void => {
 			const result = parseEdumapsExport(content);
 			if (isEdumapsExportError(result)) {

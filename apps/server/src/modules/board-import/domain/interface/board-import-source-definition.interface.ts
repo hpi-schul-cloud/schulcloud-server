@@ -5,6 +5,9 @@ export const BOARD_IMPORT_FILE_MAX_SIZE_IN_BYTES = 2 * 1024 * 1024;
 export interface BoardImportFileDefinition {
 	// At most BOARD_IMPORT_FILE_MAX_SIZE_IN_BYTES.
 	readonly maxSizeInBytes: number;
+	// The hosts of the source, with the same notation as boardHosts. The import reads no link to them. A user who gives
+	// such a link gets the hint to use the export file.
+	readonly linkHosts: readonly string[];
 	// Throws BoardImportFileRejectedLoggableException when the content is not an export that the source can import.
 	check(content: string): void;
 }

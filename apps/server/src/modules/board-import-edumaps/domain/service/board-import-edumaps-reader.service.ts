@@ -3,8 +3,10 @@ import {
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
 	BoardImportSourceHttpClientService,
+	type BoardImportSource,
 	type BoardImportSourceReader,
 	BoardImportSourceReaderRegistryService,
+	type BoardImportSourceSummary,
 	type IntermediateBoard,
 	IntermediateElementType,
 } from '@modules/board-import';
@@ -12,7 +14,13 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { BOARD_IMPORT_EDUMAPS_SOURCE_TYPE } from '../../board-import-edumaps.constants';
 import { mapEdumapsExport } from './edumaps-board';
 import { isEdumapsPlayerLink } from './edumaps-content';
-import { EdumapsExportError, isEdumapsExportError, parseEdumapsExport } from './edumaps-export';
+import {
+	type EdumapsExport,
+	EdumapsExportError,
+	isEdumapsExportError,
+	parseEdumapsExport,
+	toEdumapsObjects,
+} from './edumaps-export';
 import { EDUMAPS_PLAYER_PAGE_MAX_SIZE_IN_BYTES, findEdumapsMediaFileAddress } from './edumaps-player-page';
 
 const STATUS_OK: number = HttpStatus.OK;
@@ -31,16 +39,40 @@ export class BoardImportEdumapsReaderService implements BoardImportSourceReader 
 	// Rejects with BoardImportJobRejectedError when the job has no content that is an export, and with another error
 	// when a request for a player page fails and a new attempt can help.
 	public async readBoard(job: BoardImportJob, signal: AbortSignal): Promise<IntermediateBoard> {
-		const { content } = job.source;
-		const edumapsExport = content === undefined ? EdumapsExportError.NOT_JSON : parseEdumapsExport(content);
-		if (isEdumapsExportError(edumapsExport)) {
-			throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_NOT_READABLE);
-		}
+		const edumapsExport = this.parseExport(job.source);
 
 		const board = mapEdumapsExport(edumapsExport, job.source);
 		await this.replacePlayerPages(board, signal);
 
 		return board;
+	}
+
+	// Rejects like readBoard. The summary needs no request, because the export holds all of it.
+	public async readSummary(source: BoardImportSource, _signal: AbortSignal): Promise<BoardImportSourceSummary> {
+		const summary = await Promise.resolve(this.summarize(source));
+
+		return summary;
+	}
+
+	private summarize(source: BoardImportSource): BoardImportSourceSummary {
+		const { title, paths } = this.parseExport(source);
+		const summary: BoardImportSourceSummary = {
+			title,
+			sectionCount: paths.length,
+			cardCount: paths.reduce((count, path) => count + toEdumapsObjects(path.boxes).length, 0),
+		};
+
+		return summary;
+	}
+
+	private parseExport(source: BoardImportSource): EdumapsExport {
+		const { content } = source;
+		const edumapsExport = content === undefined ? EdumapsExportError.NOT_JSON : parseEdumapsExport(content);
+		if (isEdumapsExportError(edumapsExport)) {
+			throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_NOT_READABLE);
+		}
+
+		return edumapsExport;
 	}
 
 	// The link of an uploaded file gives the file, or a page with a player for a video or audio file. The file element

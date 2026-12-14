@@ -22,6 +22,9 @@ import {
 } from './board-import-source-http-client.service';
 import { BoardImportSourceService } from './board-import-source.service';
 
+// Each test uses its own host, so that the wait times of one test do not delay another test.
+const getExactHostEntry = (url: string): string => new URL(url).host;
+
 describe(BoardImportSourceHttpClientService.name, () => {
 	let module: TestingModule;
 	let service: BoardImportSourceHttpClientService;
@@ -73,7 +76,9 @@ describe(BoardImportSourceHttpClientService.name, () => {
 	};
 
 	const mockLinkChecks = (...results: boolean[]): void => {
-		results.forEach((result) => sourceService.isLinkOfSource.mockReturnValueOnce(result));
+		results.forEach((result) =>
+			sourceService.findHostEntry.mockImplementationOnce((url) => (result ? getExactHostEntry(url) : undefined))
+		);
 	};
 
 	const mockResponse = (status: number, data = '', location?: string): void => {
@@ -124,7 +129,7 @@ describe(BoardImportSourceHttpClientService.name, () => {
 
 				await service.request(request);
 
-				expect(sourceService.isLinkOfSource).toHaveBeenCalledWith(request.url, request.sourceType);
+				expect(sourceService.findHostEntry).toHaveBeenCalledWith(request.url, request.sourceType, 'boardHosts');
 			});
 
 			it('should send the request with the limits and without automatic redirects or a proxy', async () => {
@@ -229,8 +234,8 @@ describe(BoardImportSourceHttpClientService.name, () => {
 
 				await service.request(request);
 
-				expect(sourceService.isLinkOfSource).toHaveBeenCalledTimes(2);
-				expect(sourceService.isLinkOfSource).toHaveBeenLastCalledWith(location, request.sourceType);
+				expect(sourceService.findHostEntry).toHaveBeenCalledTimes(2);
+				expect(sourceService.findHostEntry).toHaveBeenLastCalledWith(location, request.sourceType, 'boardHosts');
 			});
 
 			it('should send a GET request without body and with the headers', async () => {
@@ -348,7 +353,7 @@ describe(BoardImportSourceHttpClientService.name, () => {
 
 				await expectRejected(request, BoardImportJobLogReason.SOURCE_LINK_REJECTED);
 
-				expect(sourceService.isLinkOfSource).toHaveBeenLastCalledWith(location, request.sourceType);
+				expect(sourceService.findHostEntry).toHaveBeenLastCalledWith(location, request.sourceType, 'boardHosts');
 				expect(axiosInstance.request).toHaveBeenCalledTimes(1);
 			});
 		});
@@ -510,7 +515,7 @@ describe(BoardImportSourceHttpClientService.name, () => {
 
 				await expect(service.request(request)).rejects.toThrow();
 
-				expect(sourceService.isLinkOfSource).not.toHaveBeenCalled();
+				expect(sourceService.findHostEntry).not.toHaveBeenCalled();
 				expect(axiosInstance.request).not.toHaveBeenCalled();
 			});
 		});
@@ -521,7 +526,7 @@ describe(BoardImportSourceHttpClientService.name, () => {
 				const minIntervalInMilliseconds = 500;
 				config.minIntervalInMilliseconds = minIntervalInMilliseconds;
 				const { request } = setupRequest({ url: 'https://same-host.source.example/graphql' });
-				mockLinkChecks(true, true);
+				sourceService.findHostEntry.mockReturnValue('same-host.source.example');
 				mockResponse(200);
 				mockResponse(200);
 
@@ -543,13 +548,108 @@ describe(BoardImportSourceHttpClientService.name, () => {
 			});
 		});
 
-		describe('when two requests go to different hosts', () => {
+		describe('when two requests go to different subdomains of one host entry', () => {
+			const setup = () => {
+				jest.useFakeTimers();
+				const minIntervalInMilliseconds = 500;
+				config.minIntervalInMilliseconds = minIntervalInMilliseconds;
+				const { request: firstRequest } = setupRequest({ url: 'https://first-school.wildcard.example/graphql' });
+				const { request: secondRequest } = setupRequest({ url: 'https://second-school.wildcard.example/graphql' });
+				sourceService.findHostEntry.mockReturnValue('*.wildcard.example');
+				mockResponse(200);
+				mockResponse(200);
+
+				return { firstRequest, secondRequest, minIntervalInMilliseconds };
+			};
+
+			it('should send the second request only after the minimum interval', async () => {
+				const { firstRequest, secondRequest, minIntervalInMilliseconds } = setup();
+
+				await service.request(firstRequest);
+				const secondResult = service.request(secondRequest);
+				await jest.advanceTimersByTimeAsync(minIntervalInMilliseconds - 1);
+				const callsBeforeInterval = axiosInstance.request.mock.calls.length;
+				await jest.advanceTimersByTimeAsync(1);
+				await secondResult;
+
+				expect(callsBeforeInterval).toEqual(1);
+				expect(axiosInstance.request).toHaveBeenCalledTimes(2);
+			});
+		});
+
+		describe('when a waiting request aborts', () => {
+			const setup = () => {
+				jest.useFakeTimers();
+				const minIntervalInMilliseconds = 500;
+				config.minIntervalInMilliseconds = minIntervalInMilliseconds;
+				const url = 'https://abort-in-queue.source.example/graphql';
+				const { request: firstRequest } = setupRequest({ url });
+				const abortController = new AbortController();
+				const { request: abortedRequest } = setupRequest({ url, signal: abortController.signal });
+				const { request: lastRequest } = setupRequest({ url });
+				sourceService.findHostEntry.mockReturnValue('abort-in-queue.source.example');
+				mockResponse(200);
+				mockResponse(200);
+
+				const reason = new Error('check aborted');
+
+				return { firstRequest, abortedRequest, lastRequest, abortController, reason, minIntervalInMilliseconds };
+			};
+
+			it('should send the request behind it at the free time that the aborted request did not take', async () => {
+				const { firstRequest, abortedRequest, lastRequest, abortController, reason, minIntervalInMilliseconds } =
+					setup();
+
+				await service.request(firstRequest);
+				const abortedResult = service.request(abortedRequest).catch((e: unknown) => e);
+				const lastResult = service.request(lastRequest);
+				await jest.advanceTimersByTimeAsync(1);
+				abortController.abort(reason);
+				await jest.advanceTimersByTimeAsync(minIntervalInMilliseconds - 2);
+				const callsBeforeInterval = axiosInstance.request.mock.calls.length;
+				await jest.advanceTimersByTimeAsync(1);
+				await lastResult;
+
+				expect(await abortedResult).toBe(reason);
+				expect(callsBeforeInterval).toEqual(1);
+				expect(axiosInstance.request).toHaveBeenCalledTimes(2);
+			});
+		});
+
+		describe('when requests go to new subdomains of one host entry', () => {
+			const setup = () => {
+				const requests = ['one', 'two', 'three'].map(
+					(subdomain) => setupRequest({ url: `https://${subdomain}.growing.example/graphql` }).request
+				);
+				sourceService.findHostEntry.mockReturnValue('*.growing.example');
+				requests.forEach(() => mockResponse(200));
+				const nextRequestTimes = Reflect.get(service, 'nextRequestTimes') as Map<string, number>;
+				const keyCountBefore = nextRequestTimes.size;
+
+				return { requests, nextRequestTimes, keyCountBefore };
+			};
+
+			it('should keep one request time for the host entry', async () => {
+				const { requests, nextRequestTimes, keyCountBefore } = setup();
+
+				for (const request of requests) {
+					await service.request(request);
+				}
+
+				expect(nextRequestTimes.size).toEqual(keyCountBefore + 1);
+				expect(nextRequestTimes.has('*.growing.example')).toBe(true);
+			});
+		});
+
+		describe('when two requests go to hosts of different host entries', () => {
 			const setup = () => {
 				jest.useFakeTimers();
 				config.minIntervalInMilliseconds = 500;
 				const { request: firstRequest } = setupRequest({ url: 'https://first-host.source.example/graphql' });
 				const { request: secondRequest } = setupRequest({ url: 'https://second-host.source.example/graphql' });
-				mockLinkChecks(true, true);
+				sourceService.findHostEntry
+					.mockReturnValueOnce('first-host.source.example')
+					.mockReturnValueOnce('second-host.source.example');
 				mockResponse(200);
 				mockResponse(200);
 
@@ -571,9 +671,9 @@ describe(BoardImportSourceHttpClientService.name, () => {
 				jest.useFakeTimers();
 				const minIntervalOfHostInMilliseconds = 2000;
 				config.minIntervalInMilliseconds = 500;
-				config.minIntervalsByHost = [`slow-host.source.example=${minIntervalOfHostInMilliseconds}`];
-				const { request } = setupRequest({ url: 'https://slow-host.source.example/graphql' });
-				mockLinkChecks(true, true);
+				config.minIntervalsByHost = [`slow-host.slow.example=${minIntervalOfHostInMilliseconds}`];
+				const { request } = setupRequest({ url: 'https://slow-host.slow.example/graphql' });
+				sourceService.findHostEntry.mockReturnValue('*.slow.example');
 				mockResponse(200);
 				mockResponse(200);
 
@@ -601,7 +701,7 @@ describe(BoardImportSourceHttpClientService.name, () => {
 				const minIntervalInMilliseconds = 500;
 				config.minIntervalInMilliseconds = minIntervalInMilliseconds;
 				const { request } = setupRequest({ url: 'https://redirect-host.source.example/start' });
-				mockLinkChecks(true, true);
+				sourceService.findHostEntry.mockReturnValue('redirect-host.source.example');
 				mockResponse(302, '', 'https://redirect-host.source.example/final');
 				mockResponse(200);
 
@@ -816,7 +916,7 @@ describe(BoardImportSourceHttpClientService.name, () => {
 		describe('when the attempt fails on a Retry-After header above the maximum retry delay', () => {
 			const setup = () => {
 				jest.useFakeTimers();
-				const retryAfterInSeconds = 31;
+				const retryAfterInSeconds = 86400;
 				config.maxRetries = 3;
 				config.maxRetryDelayInSeconds = 30;
 				const { request } = setupRequest({ url: 'https://retry-after-next-request.source.example/graphql' });
@@ -824,15 +924,15 @@ describe(BoardImportSourceHttpClientService.name, () => {
 				mockResponseWithRetryAfter(429, String(retryAfterInSeconds));
 				mockResponse(200);
 
-				return { request, retryAfterInSeconds };
+				return { request, maxRetryDelayInSeconds: config.maxRetryDelayInSeconds };
 			};
 
-			it('should send the next request to the host only after this time', async () => {
-				const { request, retryAfterInSeconds } = setup();
+			it('should send the next request to the host after the maximum retry delay', async () => {
+				const { request, maxRetryDelayInSeconds } = setup();
 
 				await service.request(request).catch(() => undefined);
 				const nextResult = service.request(request);
-				await jest.advanceTimersByTimeAsync(retryAfterInSeconds * 1000 - 1);
+				await jest.advanceTimersByTimeAsync(maxRetryDelayInSeconds * 1000 - 1);
 				const callsBeforeDelay = axiosInstance.request.mock.calls.length;
 				await jest.advanceTimersByTimeAsync(1);
 				await nextResult;
@@ -918,7 +1018,9 @@ describe(BoardImportSourceHttpClientService.name, () => {
 		};
 
 		const mockFileLinkChecks = (...results: boolean[]): void => {
-			results.forEach((result) => sourceService.isFileLinkOfSource.mockReturnValueOnce(result));
+			results.forEach((result) =>
+				sourceService.findHostEntry.mockImplementationOnce((url) => (result ? getExactHostEntry(url) : undefined))
+			);
 		};
 
 		const mockPageResponse = (status: number, headers: Record<string, string>, chunks = ['<html>', '</html>']) => {
@@ -962,8 +1064,12 @@ describe(BoardImportSourceHttpClientService.name, () => {
 
 				await service.requestFilePage(request);
 
-				expect(sourceService.isFileLinkOfSource).toHaveBeenCalledWith(request.url, request.sourceType);
-				expect(sourceService.isLinkOfSource).not.toHaveBeenCalled();
+				expect(sourceService.findHostEntry).toHaveBeenCalledWith(request.url, request.sourceType, 'fileHosts');
+				expect(sourceService.findHostEntry).not.toHaveBeenCalledWith(
+					expect.anything(),
+					expect.anything(),
+					'boardHosts'
+				);
 			});
 
 			it('should send a GET request as a stream, without headers, body, automatic redirects or a proxy', async () => {
@@ -1061,7 +1167,7 @@ describe(BoardImportSourceHttpClientService.name, () => {
 
 				const result = await service.requestFilePage(request);
 
-				expect(sourceService.isFileLinkOfSource).toHaveBeenLastCalledWith(location, request.sourceType);
+				expect(sourceService.findHostEntry).toHaveBeenLastCalledWith(location, request.sourceType, 'fileHosts');
 				expect(result).toEqual({ status: 200, url: location, body: '<html></html>' });
 			});
 		});
@@ -1197,7 +1303,9 @@ describe(BoardImportSourceHttpClientService.name, () => {
 		};
 
 		const mockFileLinkChecks = (...results: boolean[]): void => {
-			results.forEach((result) => sourceService.isFileLinkOfSource.mockReturnValueOnce(result));
+			results.forEach((result) =>
+				sourceService.findHostEntry.mockImplementationOnce((url) => (result ? getExactHostEntry(url) : undefined))
+			);
 		};
 
 		const mockFileResponse = (status: number, location?: string): Readable => {
@@ -1242,8 +1350,12 @@ describe(BoardImportSourceHttpClientService.name, () => {
 				const result = await service.requestFile(request);
 				result.destroy();
 
-				expect(sourceService.isFileLinkOfSource).toHaveBeenCalledWith(request.url, request.sourceType);
-				expect(sourceService.isLinkOfSource).not.toHaveBeenCalled();
+				expect(sourceService.findHostEntry).toHaveBeenCalledWith(request.url, request.sourceType, 'fileHosts');
+				expect(sourceService.findHostEntry).not.toHaveBeenCalledWith(
+					expect.anything(),
+					expect.anything(),
+					'boardHosts'
+				);
 			});
 
 			it('should send a GET request as a stream, without automatic redirects, a proxy or a size limit', async () => {
@@ -1368,7 +1480,7 @@ describe(BoardImportSourceHttpClientService.name, () => {
 				const result = await service.requestFile(request);
 				result.destroy();
 
-				expect(sourceService.isFileLinkOfSource).toHaveBeenLastCalledWith(targetUrl, request.sourceType);
+				expect(sourceService.findHostEntry).toHaveBeenLastCalledWith(targetUrl, request.sourceType, 'fileHosts');
 				expect(getSentConfig(1).url).toEqual(targetUrl);
 			});
 		});
@@ -1542,7 +1654,7 @@ describe(`${BoardImportSourceHttpClientService.name} with real requests`, () => 
 			signal: new AbortController().signal,
 		};
 		for (let i = 0; i < linkCheckCount; i += 1) {
-			sourceService.isLinkOfSource.mockReturnValueOnce(true);
+			sourceService.findHostEntry.mockImplementationOnce(getExactHostEntry);
 		}
 
 		return { request };
@@ -1616,7 +1728,7 @@ describe(`${BoardImportSourceHttpClientService.name} with real requests`, () => 
 			const result = await service.request(request);
 
 			expect(result).toEqual(expectedResult);
-			expect(sourceService.isLinkOfSource).toHaveBeenLastCalledWith(targetUrl, request.sourceType);
+			expect(sourceService.findHostEntry).toHaveBeenLastCalledWith(targetUrl, request.sourceType, 'boardHosts');
 		});
 	});
 
@@ -1629,7 +1741,7 @@ describe(`${BoardImportSourceHttpClientService.name} with real requests`, () => 
 			maxSizeInBytes,
 		};
 		for (let i = 0; i < linkCheckCount; i += 1) {
-			sourceService.isFileLinkOfSource.mockReturnValueOnce(true);
+			sourceService.findHostEntry.mockImplementationOnce(getExactHostEntry);
 		}
 
 		return { request, abortController };
@@ -1712,7 +1824,7 @@ describe(`${BoardImportSourceHttpClientService.name} with real requests`, () => 
 			const result = await service.requestFile(request);
 
 			await expect(text(result)).resolves.toEqual('GET /final');
-			expect(sourceService.isFileLinkOfSource).toHaveBeenLastCalledWith(targetUrl, request.sourceType);
+			expect(sourceService.findHostEntry).toHaveBeenLastCalledWith(targetUrl, request.sourceType, 'fileHosts');
 		});
 	});
 

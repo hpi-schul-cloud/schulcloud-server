@@ -8,7 +8,6 @@
 export { BoardImportSourceModule } from './board-import-source.module';
 export { BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN, BoardImportPublicApiConfig } from './board-import.config';
 export { BoardImportModule } from './board-import.module';
-export { BoardImportSourceReaderModule } from './board-import-source-reader.module';
 export {
 	BoardImportFileDefinition,
 	BoardImportFileRejectedLoggableException,
@@ -20,6 +19,7 @@ export {
 	BoardImportSourceReader,
 	BoardImportSourceRegistryService,
 	BoardImportSourceService,
+	BoardImportSourceSummary,
 	BoardImportSourceTemporaryError,
 	IntermediateAnnotation,
 	IntermediateAnnotationType,

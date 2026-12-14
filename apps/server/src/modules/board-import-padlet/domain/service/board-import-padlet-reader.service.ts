@@ -3,10 +3,12 @@ import {
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
 	BoardImportSourceHttpClientService,
+	type BoardImportSource,
 	type BoardImportSourceReader,
 	BoardImportSourceReaderRegistryService,
 	type BoardImportSourceResponse,
 	BoardImportSourceService,
+	type BoardImportSourceSummary,
 	BoardImportSourceTemporaryError,
 	type IntermediateBoard,
 } from '@modules/board-import';
@@ -15,7 +17,7 @@ import { BOARD_IMPORT_PADLET_SOURCE_TYPE } from '../../board-import-padlet.const
 import { hasPadletSections, mapPadletBoard } from './board-import-padlet-board';
 import { parsePadletLink } from './board-import-padlet-link';
 import { findPadletPreloadLinks, type PadletPreloadLinks } from './board-import-padlet-page';
-import { isJsonObject, type JsonObject, toJsonObjects } from './padlet-json';
+import { isJsonObject, type JsonObject, toJsonObjects, toText } from './padlet-json';
 
 // The page of a Padlet names no address for the sections. The import tries the API version of the posts, and the
 // known version when the address of the posts has none.
@@ -43,9 +45,45 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 	// Rejects with BoardImportJobRejectedError when a visitor cannot read the Padlet with the link, and with another
 	// error when a new attempt can help.
 	public async readBoard(job: BoardImportJob, signal: AbortSignal): Promise<IntermediateBoard> {
-		const link = job.source.link === undefined ? undefined : parsePadletLink(job.source.link);
-		if (link === undefined) {
+		const posts: JsonObject[] = [];
+		const { wall, sections } = await this.readParts(job.source, signal, (page): void => {
+			for (const post of page) {
+				posts.push(post);
+			}
+		});
+		// The files of a Padlet are on its file hosts. An address on another host is a link that the user added.
+		const isFileOfSource = (url: string): boolean => this.boardImportSourceService.isFileLinkOfSource(url, this.type);
+		const intermediateBoard = mapPadletBoard({ wall, sections, posts }, job.source, isFileOfSource);
+
+		return intermediateBoard;
+	}
+
+	// Rejects like readBoard. The numbers need the count of the posts, but not the content of a post.
+	public async readSummary(source: BoardImportSource, signal: AbortSignal): Promise<BoardImportSourceSummary> {
+		let cardCount = 0;
+		const { wall, sections } = await this.readParts(source, signal, (page): void => {
+			cardCount += page.length;
+		});
+		const summary: BoardImportSourceSummary = {
+			title: toText(wall.title),
+			sectionCount: Math.max(sections.length, 1),
+			cardCount,
+		};
+
+		return summary;
+	}
+
+	private async readParts(
+		source: BoardImportSource,
+		signal: AbortSignal,
+		onPostsPage: (posts: JsonObject[]) => void
+	): Promise<{ wall: JsonObject; sections: JsonObject[] }> {
+		if (source.link === undefined) {
 			throw this.notReadable();
+		}
+		const link = parsePadletLink(source.link);
+		if (link === undefined) {
+			throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_LINK_NOT_A_BOARD);
 		}
 
 		const page = await this.get(link, signal);
@@ -54,23 +92,21 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 			throw this.notReadable();
 		}
 
-		const { wall, posts } = await this.readWallAndPosts(preloadLinks, signal);
+		const wall = await this.readWallAndPosts(preloadLinks, signal, onPostsPage);
 		const sections = hasPadletSections(wall)
 			? await this.readSections(wall, preloadLinks.postsUrl, page.url, signal)
 			: [];
-		// The files of a Padlet are on its file hosts. An address on another host is a link that the user added.
-		const isFileOfSource = (url: string): boolean => this.boardImportSourceService.isFileLinkOfSource(url, this.type);
-		const intermediateBoard = mapPadletBoard({ wall, sections, posts }, job.source, isFileOfSource);
 
-		return intermediateBoard;
+		return { wall, sections };
 	}
 
 	// Reads the starting state and the posts at the same time, as the page of the Padlet does. The error of the board
 	// decides how the job ends, so it is used also when the posts fail first.
 	private async readWallAndPosts(
 		links: PadletPreloadLinks,
-		signal: AbortSignal
-	): Promise<{ wall: JsonObject; posts: JsonObject[] }> {
+		signal: AbortSignal,
+		onPostsPage: (posts: JsonObject[]) => void
+	): Promise<JsonObject> {
 		const postsAbortController = new AbortController();
 		const postsSignal = AbortSignal.any([signal, postsAbortController.signal]);
 		const readWall = async (): Promise<JsonObject> => {
@@ -86,7 +122,7 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 
 		const [wallResult, postsResult] = await Promise.allSettled([
 			readWall(),
-			this.readPosts(links.postsUrl, postsSignal),
+			this.readPosts(links.postsUrl, postsSignal, onPostsPage),
 		]);
 		if (wallResult.status === 'rejected') {
 			throw wallResult.reason;
@@ -94,9 +130,8 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 		if (postsResult.status === 'rejected') {
 			throw postsResult.reason;
 		}
-		const result = { wall: wallResult.value, posts: postsResult.value };
 
-		return result;
+		return wallResult.value;
 	}
 
 	private async readWall(url: string, signal: AbortSignal): Promise<JsonObject> {
@@ -114,21 +149,18 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 	}
 
 	private async readPosts(
-		url: string | undefined,
+		firstUrl: string | undefined,
 		signal: AbortSignal,
-		readUrls = new Set<string>()
-	): Promise<JsonObject[]> {
-		if (url === undefined || readUrls.has(url)) {
-			return [];
+		onPage: (posts: JsonObject[]) => void
+	): Promise<void> {
+		const readUrls = new Set<string>();
+		let url = firstUrl;
+		while (url !== undefined && !readUrls.has(url)) {
+			readUrls.add(url);
+			const page = await this.readList(url, signal);
+			onPage(toJsonObjects(page.data));
+			url = this.findNextPostsUrl(page, url);
 		}
-
-		readUrls.add(url);
-		const page = await this.readList(url, signal);
-		const nextUrl = this.findNextPostsUrl(page, url);
-		const nextPosts = await this.readPosts(nextUrl, signal, readUrls);
-		const posts = [...toJsonObjects(page.data), ...nextPosts];
-
-		return posts;
 	}
 
 	// The source names the next page with an address or with the value of the page parameter. A value can contain a

@@ -47,7 +47,11 @@ describe(BoardImportEdumapsSourceService.name, () => {
 				boardHosts: [],
 				fileHosts: expectedFileHosts,
 				switchKey: BOARD_IMPORT_EDUMAPS_SWITCH_KEY,
-				importFile: { maxSizeInBytes: service.importFile.maxSizeInBytes, check: expect.any(Function) },
+				importFile: {
+					maxSizeInBytes: service.importFile.maxSizeInBytes,
+					linkHosts: ['edumaps.de', '*.edumaps.de'],
+					check: expect.any(Function),
+				},
 			});
 		});
 

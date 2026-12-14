@@ -36,7 +36,11 @@ describe(BoardImportSourceService.name, () => {
 		fileHosts: [],
 		switchKey: 'OVERLAPPING_SOURCE_ENABLED',
 	};
-	const importFile = { maxSizeInBytes: 8, check: jest.fn<void, [string]>() };
+	const importFile = {
+		maxSizeInBytes: 8,
+		linkHosts: ['files.example', '*.files.example'],
+		check: jest.fn<void, [string]>(),
+	};
 	const fileDefinition: BoardImportSourceDefinition = {
 		type: 'file-source',
 		boardHosts: [],
@@ -289,61 +293,6 @@ describe(BoardImportSourceService.name, () => {
 		});
 	});
 
-	describe('isLinkOfSource', () => {
-		describe('when the link is a valid link to a host of the source', () => {
-			it.each(['https://www.source.example/graphql', 'https://bra.source.test/api/boards'])(
-				'should return true for "%s"',
-				(link: string) => {
-					const result = service.isLinkOfSource(link, definition.type);
-
-					expect(result).toBe(true);
-				}
-			);
-		});
-
-		describe('when the link is not a valid link to a host of the source', () => {
-			it.each([
-				'http://www.source.example/graphql',
-				'https://evil.example/graphql',
-				'https://source.example.evil.example/',
-				'https://127.0.0.1/',
-				'https://[::1]/',
-				'https://169.254.169.254/',
-				'https://api-svc/',
-				'https://user:pw@www.source.example/',
-				'https://www.source.example:8443/',
-				'not a link',
-			])('should return false for "%s"', (link: string) => {
-				const result = service.isLinkOfSource(link, definition.type);
-
-				expect(result).toBe(false);
-			});
-		});
-		describe('when the link is a valid link to a host of another source', () => {
-			it('should return false', () => {
-				const result = service.isLinkOfSource('https://other.example/graphql', definition.type);
-
-				expect(result).toBe(false);
-			});
-		});
-
-		describe('when the host is also a host of a source that was registered before', () => {
-			it('should return true', () => {
-				const result = service.isLinkOfSource('https://boards.source.example/graphql', overlappingDefinition.type);
-
-				expect(result).toBe(true);
-			});
-		});
-
-		describe('when no source with the type is registered', () => {
-			it('should return false', () => {
-				const result = service.isLinkOfSource('https://www.source.example/graphql', 'removed-source');
-
-				expect(result).toBe(false);
-			});
-		});
-	});
-
 	describe('isFileLinkOfSource', () => {
 		describe('when the link is a valid link to a file host of the source', () => {
 			it.each(['https://files.storage.example/attachments/1', 'https://eu.cdn.example/file.pdf?signature=1'])(
@@ -387,6 +336,97 @@ describe(BoardImportSourceService.name, () => {
 				const result = service.isFileLinkOfSource('https://files.storage.example/attachments/1', 'removed-source');
 
 				expect(result).toBe(false);
+			});
+		});
+	});
+
+	describe('findHostEntry', () => {
+		describe('with the board hosts', () => {
+			describe('when the link matches a wildcard entry of the board hosts', () => {
+				it.each(['https://first.source.example/graphql', 'https://second.source.example/graphql'])(
+					'should return the wildcard entry for "%s"',
+					(link: string) => {
+						const result = service.findHostEntry(link, definition.type, 'boardHosts');
+
+						expect(result).toEqual('*.source.example');
+					}
+				);
+			});
+
+			describe('when the link matches an exact entry of the board hosts', () => {
+				it('should return the exact entry', () => {
+					const result = service.findHostEntry('https://source.test/graphql', definition.type, 'boardHosts');
+
+					expect(result).toEqual('source.test');
+				});
+			});
+
+			describe('when the link is not a valid link to a host of the source', () => {
+				it.each(['http://www.source.example/graphql', 'https://evil.example/graphql', 'not a link'])(
+					'should return undefined for "%s"',
+					(link: string) => {
+						const result = service.findHostEntry(link, definition.type, 'boardHosts');
+
+						expect(result).toBeUndefined();
+					}
+				);
+			});
+		});
+
+		describe('with the file hosts', () => {
+			describe('when the link matches a wildcard entry of the file hosts', () => {
+				it('should return the wildcard entry', () => {
+					const result = service.findHostEntry('https://eu.cdn.example/file.pdf', definition.type, 'fileHosts');
+
+					expect(result).toEqual('*.cdn.example');
+				});
+			});
+
+			describe('when the link is a link to a board host of the source', () => {
+				it('should return undefined', () => {
+					const result = service.findHostEntry(
+						'https://www.source.example/attachments/1',
+						definition.type,
+						'fileHosts'
+					);
+
+					expect(result).toBeUndefined();
+				});
+			});
+		});
+	});
+
+	describe('findFileSourceOfLink', () => {
+		describe('when the link points to a link host of a source with an import file', () => {
+			it.each(['https://files.example/x', 'https://www.files.example/x'])(
+				'should return the type of the source for "%s"',
+				(link: string) => {
+					const result = service.findFileSourceOfLink(link);
+
+					expect(result).toEqual(fileDefinition.type);
+				}
+			);
+		});
+
+		describe('when the link points to a board host of another source', () => {
+			it('should return undefined', () => {
+				const result = service.findFileSourceOfLink('https://source.example/board/1');
+
+				expect(result).toBeUndefined();
+			});
+		});
+
+		describe('when the link breaks the rules for a link', () => {
+			it.each([
+				'http://files.example/x',
+				'https://user:secret@files.example/x',
+				'https://files.example:8443/x',
+				'https://10.0.0.1/x',
+				'not a link',
+			])('should return undefined for "%s"', (link: string) => {
+				const result = service.findFileSourceOfLink(link);
+
+				expect(result).toBeUndefined();
 			});
 		});
 	});

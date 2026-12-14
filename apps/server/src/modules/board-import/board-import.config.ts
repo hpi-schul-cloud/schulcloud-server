@@ -20,6 +20,7 @@ export const BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN = 'BOARD_IMPORT_PUBLIC_API_CON
 export const BOARD_IMPORT_SERVER_API_CONFIG_TOKEN = 'BOARD_IMPORT_SERVER_API_CONFIG_TOKEN';
 export const BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN = 'BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN';
 export const BOARD_IMPORT_FILE_CONFIG_TOKEN = 'BOARD_IMPORT_FILE_CONFIG_TOKEN';
+export const BOARD_IMPORT_SOURCE_CHECK_CONFIG_TOKEN = 'BOARD_IMPORT_SOURCE_CHECK_CONFIG_TOKEN';
 
 @Configuration()
 export class BoardImportPublicApiConfig {
@@ -165,7 +166,8 @@ export class BoardImportSourceRequestConfig {
 	@Min(0)
 	public maxRedirects = 3;
 
-	// The minimum time between two requests of one worker to the same host. See ADR 0024.
+	// The minimum time between two requests of one process to the hosts of one entry of the permitted hosts of a
+	// source. See ADR 0024.
 	@ConfigProperty('BOARD_IMPORT_SOURCE_REQUEST_MIN_INTERVAL_IN_MILLISECONDS')
 	@StringToNumber()
 	@IsInt()
@@ -229,4 +231,33 @@ export class BoardImportFileConfig {
 	@IsPositive()
 	@Max(MAX_TIMER_DELAY_IN_MINUTES)
 	public maxTransferDurationInMinutes = 10;
+}
+
+@Configuration()
+export class BoardImportSourceCheckConfig {
+	// The nuxt-client stops waiting for the check after 30 seconds. Keep this value below that.
+	@ConfigProperty('BOARD_IMPORT_SOURCE_CHECK_TIMEOUT_IN_SECONDS')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	@Max(MAX_TIMER_DELAY_IN_SECONDS)
+	public timeoutInSeconds = 20;
+
+	@ConfigProperty('BOARD_IMPORT_SOURCE_CHECK_MAX_CHECKS_PER_USER')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	public maxChecksPerUser = 20;
+
+	@ConfigProperty('BOARD_IMPORT_SOURCE_CHECK_MAX_PARALLEL_CHECKS_PER_USER')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	public maxParallelChecksPerUser = 2;
+
+	@ConfigProperty('BOARD_IMPORT_SOURCE_CHECK_LIMIT_WINDOW_IN_SECONDS')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	public limitWindowInSeconds = 60;
 }

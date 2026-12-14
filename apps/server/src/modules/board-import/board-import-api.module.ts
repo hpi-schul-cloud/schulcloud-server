@@ -3,8 +3,8 @@ import { ServerRuntimeConfigModule } from '@modules/runtime-config-api/server-ru
 import { Module } from '@nestjs/common';
 import { BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN, BoardImportPublicApiConfig } from './board-import.config';
 import { BoardImportModule } from './board-import.module';
-import { BoardImportController } from './controller';
-import { BoardImportUc } from './uc';
+import { BoardImportController, BoardImportSourceCheckController } from './controller';
+import { BoardImportSourceCheckUc, BoardImportSourceResolver, BoardImportUc } from './uc';
 
 @Module({
 	imports: [
@@ -12,7 +12,7 @@ import { BoardImportUc } from './uc';
 		ServerRuntimeConfigModule,
 		ConfigurationModule.register(BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN, BoardImportPublicApiConfig),
 	],
-	controllers: [BoardImportController],
-	providers: [BoardImportUc],
+	controllers: [BoardImportController, BoardImportSourceCheckController],
+	providers: [BoardImportUc, BoardImportSourceCheckUc, BoardImportSourceResolver],
 })
 export class BoardImportApiModule {}

@@ -28,6 +28,7 @@ const FAILURE_CAUSES: Record<FailureReason, BoardImportFailureCause> = {
 	[BoardImportJobLogReason.ACCOUNT_DEACTIVATED]: BoardImportFailureCause.USER,
 	[BoardImportJobLogReason.BOARD_API_FORBIDDEN]: BoardImportFailureCause.USER,
 	[BoardImportJobLogReason.SOURCE_LINK_REJECTED]: BoardImportFailureCause.SOURCE,
+	[BoardImportJobLogReason.SOURCE_LINK_NOT_A_BOARD]: BoardImportFailureCause.SOURCE,
 	[BoardImportJobLogReason.SOURCE_NOT_READABLE]: BoardImportFailureCause.SOURCE,
 	[BoardImportJobLogReason.SOURCE_RESPONSE_TOO_LARGE]: BoardImportFailureCause.SOURCE,
 	[BoardImportJobLogReason.SOURCE_TOO_MANY_REDIRECTS]: BoardImportFailureCause.SOURCE,
