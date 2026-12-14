@@ -106,6 +106,19 @@ describe(BoardImportSourceRegistryService.name, () => {
 			);
 		});
 
+		describe('when a link host of the import file is not a host name or a subdomain pattern', () => {
+			it.each(['https://files.example', '127.0.0.1', 'localhost'])(
+				'should throw an error for "%s"',
+				(entry: string) => {
+					const { registry, definition } = setup();
+					const importFile = { maxSizeInBytes: 1, linkHosts: ['files.example', entry], check: jest.fn() };
+
+					expect(() => registry.registerSource({ ...definition, importFile })).toThrow(`"${entry}"`);
+					expect(registry.findByType(definition.type)).toBeUndefined();
+				}
+			);
+		});
+
 		describe('when the source changes its hosts after the registration', () => {
 			it('should keep the registered hosts', () => {
 				const { registry, definition } = setup();
@@ -137,7 +150,7 @@ describe(BoardImportSourceRegistryService.name, () => {
 			const setupImportFile = () => {
 				const { registry, definition } = setup();
 				const maxSizeInBytes = 1024;
-				const importFile = { maxSizeInBytes, check: jest.fn<void, [string]>() };
+				const importFile = { maxSizeInBytes, linkHosts: ['files.example'], check: jest.fn<void, [string]>() };
 				const content = '{"title":"Test board"}';
 				registry.registerSource({ ...definition, importFile });
 
@@ -190,7 +203,7 @@ describe(BoardImportSourceRegistryService.name, () => {
 		describe('when the import file of the definition is larger than the limit of the import API', () => {
 			it('should throw an error', () => {
 				const { registry, definition } = setup();
-				const importFile = { maxSizeInBytes: BOARD_IMPORT_FILE_MAX_SIZE_IN_BYTES + 1, check: jest.fn() };
+				const importFile = { maxSizeInBytes: BOARD_IMPORT_FILE_MAX_SIZE_IN_BYTES + 1, linkHosts: [], check: jest.fn() };
 
 				expect(() => registry.registerSource({ ...definition, importFile })).toThrow();
 			});

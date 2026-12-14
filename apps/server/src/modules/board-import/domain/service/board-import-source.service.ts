@@ -23,7 +23,7 @@ export class BoardImportSourceService {
 			throw new BoardImportSourceUnknownLoggableException();
 		}
 
-		// A request of the worker can go to another host of the source. isLinkOfSource checks each of these requests.
+		// A request to the source can go to another host of the source. The checked client checks each of these hosts.
 		const source: BoardImportSource = { type: sourceType, link: parsedLink.normalizedLink };
 
 		return source;
@@ -46,27 +46,34 @@ export class BoardImportSourceService {
 		return source;
 	}
 
-	// Applies the same rules as resolveSource, for a URL that the worker gets from a source, for example a redirect.
-	public isLinkOfSource(link: string, sourceType: string): boolean {
-		const boardHosts = this.boardImportSourceRegistryService.findByType(sourceType)?.boardHosts ?? [];
-		const isLinkOfSource = this.isLinkToHosts(link, boardHosts);
-
-		return isLinkOfSource;
-	}
-
 	// Applies the same rules to the URL of a file. The files of a source can be on other hosts than its boards.
 	public isFileLinkOfSource(link: string, sourceType: string): boolean {
-		const fileHosts = this.boardImportSourceRegistryService.findByType(sourceType)?.fileHosts ?? [];
-		const isFileLinkOfSource = this.isLinkToHosts(link, fileHosts);
+		const isFileLinkOfSource = this.findHostEntry(link, sourceType, 'fileHosts') !== undefined;
 
 		return isFileLinkOfSource;
 	}
 
-	private isLinkToHosts(link: string, hosts: readonly string[]): boolean {
+	// Gives the entry of the board hosts or file hosts that the link matches, for example "*.source.example".
+	public findHostEntry(link: string, sourceType: string, hostKind: 'boardHosts' | 'fileHosts'): string | undefined {
+		const hosts = this.boardImportSourceRegistryService.findByType(sourceType)?.[hostKind] ?? [];
 		const parsedLink = this.parseLink(link);
-		const isLinkToHosts = parsedLink !== undefined && hosts.some((entry) => this.isHostInEntry(parsedLink.host, entry));
+		const entry = parsedLink && hosts.find((hostEntry) => this.isHostInEntry(parsedLink.host, hostEntry));
 
-		return isLinkToHosts;
+		return entry;
+	}
+
+	// The link of a source that accepts only an export file. The import reads no board from such a link.
+	public findFileSourceOfLink(link: string): string | undefined {
+		const parsedLink = this.parseLink(link);
+		if (!parsedLink) {
+			return undefined;
+		}
+
+		const definition = this.boardImportSourceRegistryService
+			.getAll()
+			.find((source) => source.importFile?.linkHosts.some((entry) => this.isHostInEntry(parsedLink.host, entry)));
+
+		return definition?.type;
 	}
 
 	public getSwitchKey(sourceType: string): string {

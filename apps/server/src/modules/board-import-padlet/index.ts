@@ -6,5 +6,4 @@
  *********************************************************** */
 
 export { BOARD_IMPORT_PADLET_SOURCE_TYPE } from './board-import-padlet.constants';
-export { BoardImportPadletReaderModule } from './board-import-padlet-reader.module';
 export { BoardImportPadletModule } from './board-import-padlet.module';

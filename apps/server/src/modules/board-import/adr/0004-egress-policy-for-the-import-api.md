@@ -4,6 +4,8 @@
 
 Accepted (2026-11-18)
 
+The rule "Only the worker reads the source" is changed by [0028](0028-import-api-reads-the-source-for-a-check.md) (2026-12-14): the import API reads a source for a check, and its policy permits port 443 to public addresses.
+
 ## Context
 
 The import API accepts links from users. A link can point to an internal service or to a host that is not a source tool. Most deployments of the SchulCloud have no limit for outgoing traffic.

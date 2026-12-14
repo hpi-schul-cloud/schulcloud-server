@@ -8,6 +8,8 @@ The host list and the limits of a request for a file are changed by [0019](0019-
 
 The rule "The client has no retry of its own" is replaced by [0024](0024-limits-for-users-and-for-requests-to-the-sources.md): the client repeats a request after a status for a temporary error and keeps a minimum interval between requests to a host (2026-12-07).
 
+The rule "The import API checks only the format and the host name of the link" is changed by [0028](0028-import-api-reads-the-source-for-a-check.md) (2026-12-14): the import API also reads the source for a check, through the same checked client.
+
 ## Context
 
 The worker reads boards from the source tools. The link of a job comes from a user, and a source can answer with a redirect. Both can point to an internal service.

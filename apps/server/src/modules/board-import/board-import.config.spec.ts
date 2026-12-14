@@ -1,5 +1,10 @@
 import { validateSync } from 'class-validator';
-import { BoardImportConfig, BoardImportFileConfig, BoardImportSourceRequestConfig } from './board-import.config';
+import {
+	BoardImportConfig,
+	BoardImportFileConfig,
+	BoardImportSourceCheckConfig,
+	BoardImportSourceRequestConfig,
+} from './board-import.config';
 
 describe(BoardImportConfig.name, () => {
 	describe('maxOpenJobsPerUser', () => {
@@ -290,6 +295,44 @@ describe(BoardImportFileConfig.name, () => {
 		it.each<{ property: Limit; value: number }>([
 			{ property: 'maxSizeInBytes', value: 0 },
 			{ property: 'maxTransferDurationInMinutes', value: 0 },
+		])('should be invalid for $property = $value', (limit) => {
+			const { config } = setup(limit);
+
+			const errors = validateSync(config);
+
+			expect(errors).toHaveLength(1);
+		});
+	});
+});
+
+describe(BoardImportSourceCheckConfig.name, () => {
+	type Property = 'timeoutInSeconds' | 'maxChecksPerUser' | 'limitWindowInSeconds';
+
+	const setup = (limit?: { property: Property; value: number }) => {
+		const config = new BoardImportSourceCheckConfig();
+		if (limit) {
+			config[limit.property] = limit.value;
+		}
+
+		return { config };
+	};
+
+	describe('when no value is set', () => {
+		it('should be valid with the default values', () => {
+			const { config } = setup();
+
+			const errors = validateSync(config);
+
+			expect(errors).toHaveLength(0);
+			expect(config).toEqual({ timeoutInSeconds: 20, maxChecksPerUser: 20, limitWindowInSeconds: 60 });
+		});
+	});
+
+	describe('when a value is not positive', () => {
+		it.each<{ property: Property; value: number }>([
+			{ property: 'timeoutInSeconds', value: 0 },
+			{ property: 'maxChecksPerUser', value: 0 },
+			{ property: 'limitWindowInSeconds', value: 0 },
 		])('should be invalid for $property = $value', (limit) => {
 			const { config } = setup(limit);
 

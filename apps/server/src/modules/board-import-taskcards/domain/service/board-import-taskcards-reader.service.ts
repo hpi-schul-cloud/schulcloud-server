@@ -3,9 +3,11 @@ import {
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
 	BoardImportSourceHttpClientService,
+	type BoardImportSource,
 	BoardImportSourceTemporaryError,
 	type BoardImportSourceReader,
 	BoardImportSourceReaderRegistryService,
+	type BoardImportSourceSummary,
 	type IntermediateBoard,
 } from '@modules/board-import';
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -15,6 +17,7 @@ import {
 	hasNotSupportedTaskcardsBoardType,
 	isTaskcardsCardFieldNotNeeded,
 	mapTaskcardsBoard,
+	summarizeTaskcardsBoard,
 } from './board-import-taskcards-board';
 import { parseTaskcardsLink, type TaskcardsLink } from './board-import-taskcards-link';
 import { isJsonObject, type JsonObject } from './taskcards-json';
@@ -31,6 +34,7 @@ const BOARD_QUERY =
 	'kanbanPosition { listId position } worldMapPosition { lat lng } ' +
 	'timeLinePosition { position } storyPosition { position } ' +
 	'chalkBoardPosition { top left width height connections { fromId toId label } } } } }';
+const SUMMARY_QUERY = 'query ($id: String!) { board(id: $id) { id name type lists { id } cards { id } } }';
 const VISITOR_HEADER = 'x-token';
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const BOARD_ERROR_CODE = 'BOARD_ERROR';
@@ -63,19 +67,36 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 	// Rejects with BoardImportJobRejectedError when the board is not readable with the link or has a type that the
 	// import does not support, and with another error when a new attempt can help.
 	public async readBoard(job: BoardImportJob, signal: AbortSignal): Promise<IntermediateBoard> {
-		const link = job.source.link === undefined ? undefined : parseTaskcardsLink(job.source.link);
-		if (!link) {
+		const board = await this.readBoardFields(job.source, BOARD_QUERY, signal);
+		const intermediateBoard = mapTaskcardsBoard(board, job.source);
+
+		return intermediateBoard;
+	}
+
+	// Rejects like readBoard.
+	public async readSummary(source: BoardImportSource, signal: AbortSignal): Promise<BoardImportSourceSummary> {
+		const board = await this.readBoardFields(source, SUMMARY_QUERY, signal);
+		const summary = summarizeTaskcardsBoard(board);
+
+		return summary;
+	}
+
+	private async readBoardFields(source: BoardImportSource, query: string, signal: AbortSignal): Promise<JsonObject> {
+		if (source.link === undefined) {
 			throw this.notReadable();
+		}
+		const link = parseTaskcardsLink(source.link);
+		if (!link) {
+			throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_LINK_NOT_A_BOARD);
 		}
 
 		const visitorId = await this.createVisitor(link, signal);
 		if (link.token !== undefined) {
 			await this.unlockAccess(link, link.token, visitorId, signal);
 		}
-		const board = await this.queryBoard(link, visitorId, signal);
-		const intermediateBoard = mapTaskcardsBoard(board, job.source);
+		const board = await this.queryBoard(link, visitorId, query, signal);
 
-		return intermediateBoard;
+		return board;
 	}
 
 	private async createVisitor(link: TaskcardsLink, signal: AbortSignal): Promise<string> {
@@ -109,10 +130,11 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 	private async queryBoard(
 		link: TaskcardsLink,
 		visitorId: string,
+		boardQuery: string,
 		signal: AbortSignal,
 		attempt = 0
 	): Promise<JsonObject> {
-		const query = { operationName: null, variables: { id: link.boardId }, query: BOARD_QUERY };
+		const query = { operationName: null, variables: { id: link.boardId }, query: boardQuery };
 		const body = await this.postGraphql(link, query, visitorId, signal);
 		const answer = this.parseJson(body);
 
@@ -138,7 +160,7 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 			throw this.notReadable();
 		}
 		await wait(retryDelayInMs, undefined, { signal });
-		const boardOfNextAttempt = await this.queryBoard(link, visitorId, signal, attempt + 1);
+		const boardOfNextAttempt = await this.queryBoard(link, visitorId, boardQuery, signal, attempt + 1);
 
 		return boardOfNextAttempt;
 	}

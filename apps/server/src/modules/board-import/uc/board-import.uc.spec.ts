@@ -18,6 +18,7 @@ import {
 } from '../domain';
 import { BoardImportJobLimitReachedLoggableException } from '../domain/error';
 import { boardImportJobFactory } from '../testing';
+import { BoardImportSourceResolver } from './board-import-source-resolver';
 import { BoardImportUc } from './board-import.uc';
 
 describe(BoardImportUc.name, () => {
@@ -32,6 +33,7 @@ describe(BoardImportUc.name, () => {
 		module = await Test.createTestingModule({
 			providers: [
 				BoardImportUc,
+				BoardImportSourceResolver,
 				{
 					provide: BoardImportJobService,
 					useValue: createMock<BoardImportJobService>(),
