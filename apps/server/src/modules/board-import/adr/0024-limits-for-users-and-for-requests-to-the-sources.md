@@ -6,6 +6,8 @@ Accepted (2026-12-07)
 
 Replaces the rule "The client has no retry of its own" in [0013](0013-checked-requests-to-the-sources.md).
 
+The import API also keeps a minimum interval for each host and a limit of checks for each user, see [0028](0028-import-api-reads-the-source-for-a-check.md) (2026-12-14).
+
 ## Context
 
 Only the prefetch count and the maximum number of workers limit the load on the SchulCloud and on the sources ([0010](0010-scale-the-import-worker-with-the-queue-length.md)). A temporary error of a source uses one of the few attempts of a job ([0008](0008-retry-import-jobs-through-redelivery.md)).

@@ -3,6 +3,8 @@
 ## Status
 
 Accepted (2026-11-18)
+The rule "Only the worker reads the source" is changed by [0028](0028-import-api-reads-the-source-for-a-check.md) (2026-12-14): the import API reads a source for a check, and its policy permits port 443 to public addresses.
+
 
 ## Context
 
