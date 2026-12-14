@@ -25,7 +25,7 @@ Rejected alternatives:
 - The contract of a source reader has a second function. It gives a summary of the board: the title, the number of sections and the number of cards. The source decides which requests it needs for the summary.
 - The import API reads the source for a check. It calls only the function for the summary, never the full read. All requests go through the checked client ([0013](0013-checked-requests-to-the-sources.md)). All rules of 0013 apply to the import API also.
 - The numbers of the summary are the numbers of the source. They can differ from the numbers of the import.
-- Each source is one Nest module. The import API and the worker both import it. One registry holds the readers.
+- Each source is one Nest module. The import API and the worker both import it. The two registries stay: one for the definitions and one for the readers.
 - The egress policy of the import API permits port 443 to public addresses. The excluded address ranges are the same as for the worker ([0009](0009-egress-policy-for-the-import-worker.md)).
 - The check creates no job and stores nothing.
 - The answer has the source type, a status, the title of the board, and the number of sections and the number of cards of the summary.
