@@ -62,8 +62,6 @@ interface Hop {
 }
 
 const MILLISECONDS_PER_SECOND = 1000;
-// A timer with a longer delay fires at once.
-const MAX_TIMER_DELAY_IN_MILLISECONDS = 2 ** 31 - 1;
 const CONTENT_TYPE_HEADER = 'content-type';
 const CONTENT_LENGTH_HEADER = 'content-length';
 const RETRY_AFTER_HEADER = 'retry-after';
@@ -115,7 +113,7 @@ export class BoardImportSourceHttpClientService {
 			body: request.body,
 		};
 		const findHostEntry = (url: string): string | undefined =>
-			this.boardImportSourceService.findBoardHostEntry(url, request.sourceType);
+			this.boardImportSourceService.findHostEntry(url, request.sourceType, 'boardHosts');
 
 		const { response, url } = await this.followRedirects(firstHop, request.signal, findHostEntry, (hop) =>
 			this.send(hop, request.signal)
@@ -134,7 +132,7 @@ export class BoardImportSourceHttpClientService {
 	public async requestFile(request: BoardImportSourceFileRequest): Promise<Readable> {
 		const firstHop: Hop = { method: 'GET', url: this.parseUrl(request.url), headers: {} };
 		const findHostEntry = (url: string): string | undefined =>
-			this.boardImportSourceService.findFileHostEntry(url, request.sourceType);
+			this.boardImportSourceService.findHostEntry(url, request.sourceType, 'fileHosts');
 
 		const { response } = await this.followRedirects(firstHop, request.signal, findHostEntry, (hop) =>
 			this.sendFileRequest(hop, request.signal)
@@ -158,7 +156,7 @@ export class BoardImportSourceHttpClientService {
 	public async requestFilePage(request: BoardImportSourceFilePageRequest): Promise<BoardImportSourceFilePageResponse> {
 		const firstHop: Hop = { method: 'GET', url: this.parseUrl(request.url), headers: {} };
 		const findHostEntry = (url: string): string | undefined =>
-			this.boardImportSourceService.findFileHostEntry(url, request.sourceType);
+			this.boardImportSourceService.findHostEntry(url, request.sourceType, 'fileHosts');
 
 		const { response, url: lastUrl } = await this.followRedirects(firstHop, request.signal, findHostEntry, (hop) =>
 			this.sendFileRequest(hop, request.signal)
@@ -267,7 +265,8 @@ export class BoardImportSourceHttpClientService {
 			this.discard(response);
 			const exponentialDelayInMs = Math.min(this.config.retryDelayInMilliseconds * 2 ** retries, maxRetryDelayInMs);
 			const delayInMs = this.getRetryAfterInMs(response) ?? exponentialDelayInMs;
-			this.delayHost(hostEntry, Math.min(delayInMs, MAX_TIMER_DELAY_IN_MILLISECONDS));
+			// A longer wait time fails the request anyway. It must not block the other hosts of the entry for longer.
+			this.delayHost(hostEntry, Math.min(delayInMs, maxRetryDelayInMs));
 			if (retries >= this.config.maxRetries || delayInMs > maxRetryDelayInMs) {
 				throw this.temporaryError('temporary status after all retries', response.status);
 			}

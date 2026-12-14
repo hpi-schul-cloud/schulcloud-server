@@ -235,6 +235,7 @@ export class BoardImportFileConfig {
 
 @Configuration()
 export class BoardImportSourceCheckConfig {
+	// The nuxt-client stops waiting for the check after 30 seconds. Keep this value below that.
 	@ConfigProperty('BOARD_IMPORT_SOURCE_CHECK_TIMEOUT_IN_SECONDS')
 	@StringToNumber()
 	@IsInt()

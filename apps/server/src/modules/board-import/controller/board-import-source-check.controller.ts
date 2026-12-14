@@ -13,7 +13,7 @@ import {
 } from '@nestjs/swagger';
 import { BoardImportSourceCheckUc } from '../uc';
 import { getBoardImportInput } from './board-import-input';
-import { BoardImportSourceCheckResponse, CheckBoardImportSourceBodyParams } from './dto';
+import { BoardImportSourceCheckResponse, BoardImportSourceInputBodyParams } from './dto';
 import { BoardImportSourceCheckResponseMapper } from './mapper';
 
 @JwtAuthentication()
@@ -48,7 +48,7 @@ export class BoardImportSourceCheckController {
 		description: 'BOARD_IMPORT_SOURCE_CHECK_LIMIT_REACHED: the user made too many checks in the time window.',
 	})
 	public async checkSource(
-		@Body() bodyParams: CheckBoardImportSourceBodyParams,
+		@Body() bodyParams: BoardImportSourceInputBodyParams,
 		@CurrentUser() currentUser: ICurrentUser
 	): Promise<BoardImportSourceCheckResponse> {
 		const input = getBoardImportInput(bodyParams);

@@ -6,7 +6,6 @@ export { BoardImportJobListQueryParams } from './board-import-job-list.query.par
 export { BoardImportJobUrlParams } from './board-import-job.url.params';
 export { BoardImportSourceInputBodyParams } from './board-import-source-input.body.params';
 export { CreateBoardImportJobBodyParams } from './create-board-import-job.body.params';
-export { CheckBoardImportSourceBodyParams } from './check-board-import-source.body.params';
 export {
 	BoardImportSourceCheckBoardResponse,
 	BoardImportSourceCheckResponse,

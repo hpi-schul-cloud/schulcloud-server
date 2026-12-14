@@ -97,9 +97,8 @@ export class BoardImportSourceCheckService {
 			case BoardImportJobLogReason.SOURCE_LINK_NOT_A_BOARD:
 				return BoardImportSourceCheckStatus.LINK_NOT_A_BOARD;
 			case BoardImportJobLogReason.SOURCE_NOT_READABLE:
-				return source.link === undefined
-					? BoardImportSourceCheckStatus.FILE_NOT_READABLE
-					: BoardImportSourceCheckStatus.BOARD_NOT_SHARED;
+				// The upload already rejects a file that the reader cannot read.
+				return source.link === undefined ? undefined : BoardImportSourceCheckStatus.BOARD_NOT_SHARED;
 			case BoardImportJobLogReason.SOURCE_BOARD_TYPE_NOT_SUPPORTED:
 				return BoardImportSourceCheckStatus.BOARD_TYPE_NOT_SUPPORTED;
 			case BoardImportJobLogReason.SOURCE_LINK_REJECTED:

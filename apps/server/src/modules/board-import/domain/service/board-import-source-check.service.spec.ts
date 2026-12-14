@@ -126,7 +126,7 @@ describe(BoardImportSourceCheckService.name, () => {
 		});
 
 		describe('when the reader rejects with the reason "source not readable" for a content', () => {
-			it('should return FILE_NOT_READABLE', async () => {
+			it('should return NOT_CHECKED', async () => {
 				const { fileSource, reader } = setup();
 				reader.readSummary.mockRejectedValueOnce(
 					new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_NOT_READABLE)
@@ -134,7 +134,7 @@ describe(BoardImportSourceCheckService.name, () => {
 
 				const result = await service.check(fileSource);
 
-				expect(result).toEqual({ sourceType: fileSource.type, status: BoardImportSourceCheckStatus.FILE_NOT_READABLE });
+				expect(result).toEqual({ sourceType: fileSource.type, status: BoardImportSourceCheckStatus.NOT_CHECKED });
 			});
 		});
 
