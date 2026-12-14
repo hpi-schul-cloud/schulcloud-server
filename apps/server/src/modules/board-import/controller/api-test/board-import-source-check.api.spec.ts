@@ -69,6 +69,7 @@ describe('Board Import Source Check Controller (API)', () => {
 	beforeEach(() => {
 		config.featureBoardImportEnabled = true;
 		checkConfig.maxChecksPerUser = 1000;
+		checkConfig.maxParallelChecksPerUser = 2;
 	});
 
 	afterEach(async () => {
@@ -471,6 +472,111 @@ describe('Board Import Source Check Controller (API)', () => {
 
 			expect(response.status).toEqual(429);
 			expect(response.body).toEqual(expect.objectContaining({ type: 'BOARD_IMPORT_SOURCE_CHECK_LIMIT_REACHED' }));
+		});
+	});
+
+	describe('when the maximum number of checks of the user run', () => {
+		const setup = async () => {
+			const { loggedInClient } = await setupLoggedInClient();
+			const { loggedInClient: otherLoggedInClient } = await setupLoggedInClient();
+			checkConfig.maxParallelChecksPerUser = 1;
+			let answerSource: () => void = () => undefined;
+			let markSourceRequested: () => void = () => undefined;
+			const sourceRequested = new Promise<void>((resolve) => {
+				markSourceRequested = resolve;
+			});
+			sourceHttpClient.request.mockImplementationOnce(async () => {
+				markSourceRequested();
+				await new Promise<void>((resolve) => {
+					answerSource = resolve;
+				});
+
+				return { status: 200, body: readTaskcardsFixture('create-visitor.json'), url: graphqlUrl };
+			});
+			const runningCheck = loggedInClient.post('', { link: taskcardsLink }).then((response) => response);
+			await sourceRequested;
+
+			const endRunningCheck = async (): Promise<number> => {
+				sourceHttpClient.request.mockResolvedValueOnce({
+					status: 200,
+					body: readTaskcardsFixture('board-pinboard.json'),
+					url: graphqlUrl,
+				});
+				answerSource();
+				const response = await runningCheck;
+
+				return response.status;
+			};
+
+			return { loggedInClient, otherLoggedInClient, endRunningCheck };
+		};
+
+		it('should return status 429 with the type of the error for the next check', async () => {
+			const { loggedInClient, endRunningCheck } = await setup();
+
+			const response = await loggedInClient.post('', { link: taskcardsLink });
+			await endRunningCheck();
+
+			expect(response.status).toEqual(429);
+			expect(response.body).toEqual(expect.objectContaining({ type: 'BOARD_IMPORT_SOURCE_CHECK_LIMIT_REACHED' }));
+		});
+
+		it('should check the source for another user', async () => {
+			const { otherLoggedInClient, endRunningCheck } = await setup();
+			mockBoard('board-pinboard.json');
+
+			const response = await otherLoggedInClient.post('', { link: taskcardsLink });
+			await endRunningCheck();
+
+			expect(response.status).toEqual(200);
+			expect(response.body).toEqual(expect.objectContaining({ status: BoardImportSourceCheckStatus.READABLE }));
+		});
+
+		it('should check a source again for the user when the running check ended', async () => {
+			const { loggedInClient, endRunningCheck } = await setup();
+			const runningCheckStatus = await endRunningCheck();
+			mockBoard('board-pinboard.json');
+
+			const response = await loggedInClient.post('', { link: taskcardsLink });
+
+			expect(runningCheckStatus).toEqual(200);
+			expect(response.status).toEqual(200);
+		});
+	});
+
+	describe('when the client stops the request of a running check', () => {
+		const setup = async () => {
+			const { loggedInClient } = await setupLoggedInClient();
+			checkConfig.maxParallelChecksPerUser = 1;
+			let markCheckStopped: () => void = () => undefined;
+			const checkStopped = new Promise<void>((resolve) => {
+				markCheckStopped = resolve;
+			});
+			sourceHttpClient.request.mockImplementationOnce(async (request) => {
+				stoppedRequest.abort();
+				await new Promise<void>((resolve) => {
+					request.signal.addEventListener('abort', () => resolve());
+				});
+				// The check ends in a later task than the abort of its signal.
+				setImmediate(markCheckStopped);
+
+				throw new Error('aborted');
+			});
+			const stoppedRequest = loggedInClient.post('', { link: taskcardsLink });
+			stoppedRequest.catch(() => undefined);
+			await checkStopped;
+			mockBoard('board-pinboard.json');
+
+			return { loggedInClient };
+		};
+
+		it('should stop the check and check a source again for the user', async () => {
+			const { loggedInClient } = await setup();
+
+			const response = await loggedInClient.post('', { link: taskcardsLink });
+
+			expect(response.status).toEqual(200);
+			expect(response.body).toEqual(expect.objectContaining({ status: BoardImportSourceCheckStatus.READABLE }));
 		});
 	});
 

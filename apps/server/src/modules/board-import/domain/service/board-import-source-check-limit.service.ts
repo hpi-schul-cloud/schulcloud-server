@@ -10,9 +10,33 @@ const MILLISECONDS_PER_SECOND = 1000;
 export class BoardImportSourceCheckLimitService {
 	private readonly windows = new Map<EntityId, { windowStart: number; count: number }>();
 
+	private readonly runningChecks = new Map<EntityId, number>();
+
 	constructor(@Inject(BOARD_IMPORT_SOURCE_CHECK_CONFIG_TOKEN) private readonly config: BoardImportSourceCheckConfig) {}
 
-	public checkLimit(userId: EntityId): void {
+	// Returns the function that the caller must call when the check ends. A check above the number of parallel checks
+	// does not count in the window.
+	public startCheck(userId: EntityId): () => void {
+		const runningChecks = this.runningChecks.get(userId) ?? 0;
+		if (runningChecks >= this.config.maxParallelChecksPerUser) {
+			throw new BoardImportSourceCheckLimitReachedLoggableException(userId);
+		}
+		this.countInWindow(userId);
+		this.runningChecks.set(userId, runningChecks + 1);
+
+		const endCheck = (): void => {
+			const remainingChecks = (this.runningChecks.get(userId) ?? 1) - 1;
+			if (remainingChecks > 0) {
+				this.runningChecks.set(userId, remainingChecks);
+			} else {
+				this.runningChecks.delete(userId);
+			}
+		};
+
+		return endCheck;
+	}
+
+	private countInWindow(userId: EntityId): void {
 		const now = Date.now();
 		this.removeEndedWindows(now);
 

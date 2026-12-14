@@ -67,7 +67,7 @@ describe(BoardImportSourceCheckService.name, () => {
 				const { linkSource, summary, reader } = setup();
 				reader.readSummary.mockResolvedValueOnce(summary);
 
-				const result = await service.check(linkSource);
+				const result = await service.check(linkSource, new AbortController().signal);
 
 				expect(result).toEqual({
 					sourceType: linkSource.type,
@@ -80,7 +80,7 @@ describe(BoardImportSourceCheckService.name, () => {
 				const { linkSource, summary, reader } = setup();
 				reader.readSummary.mockResolvedValueOnce(summary);
 
-				await service.check(linkSource);
+				await service.check(linkSource, new AbortController().signal);
 
 				expect(metrics.countCheck).toHaveBeenCalledWith(
 					linkSource.type,
@@ -93,7 +93,7 @@ describe(BoardImportSourceCheckService.name, () => {
 				const { linkSource, summary, reader } = setup();
 				reader.readSummary.mockResolvedValueOnce(summary);
 
-				await service.check(linkSource);
+				await service.check(linkSource, new AbortController().signal);
 
 				expect(logger.info).not.toHaveBeenCalled();
 			});
@@ -106,7 +106,7 @@ describe(BoardImportSourceCheckService.name, () => {
 					new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_LINK_NOT_A_BOARD)
 				);
 
-				const result = await service.check(linkSource);
+				const result = await service.check(linkSource, new AbortController().signal);
 
 				expect(result).toEqual({ sourceType: linkSource.type, status: BoardImportSourceCheckStatus.LINK_NOT_A_BOARD });
 			});
@@ -119,7 +119,7 @@ describe(BoardImportSourceCheckService.name, () => {
 					new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_NOT_READABLE)
 				);
 
-				const result = await service.check(linkSource);
+				const result = await service.check(linkSource, new AbortController().signal);
 
 				expect(result).toEqual({ sourceType: linkSource.type, status: BoardImportSourceCheckStatus.BOARD_NOT_SHARED });
 			});
@@ -132,7 +132,7 @@ describe(BoardImportSourceCheckService.name, () => {
 					new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_NOT_READABLE)
 				);
 
-				const result = await service.check(fileSource);
+				const result = await service.check(fileSource, new AbortController().signal);
 
 				expect(result).toEqual({ sourceType: fileSource.type, status: BoardImportSourceCheckStatus.NOT_CHECKED });
 			});
@@ -145,7 +145,7 @@ describe(BoardImportSourceCheckService.name, () => {
 					new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_BOARD_TYPE_NOT_SUPPORTED)
 				);
 
-				const result = await service.check(linkSource);
+				const result = await service.check(linkSource, new AbortController().signal);
 
 				expect(result).toEqual({
 					sourceType: linkSource.type,
@@ -161,7 +161,7 @@ describe(BoardImportSourceCheckService.name, () => {
 					new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_LINK_REJECTED)
 				);
 
-				const result = await service.check(linkSource);
+				const result = await service.check(linkSource, new AbortController().signal);
 
 				expect(result).toEqual({ sourceType: linkSource.type, status: BoardImportSourceCheckStatus.BOARD_NOT_SHARED });
 			});
@@ -174,7 +174,7 @@ describe(BoardImportSourceCheckService.name, () => {
 					new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_TOO_MANY_REDIRECTS)
 				);
 
-				const result = await service.check(linkSource);
+				const result = await service.check(linkSource, new AbortController().signal);
 
 				expect(result).toEqual({ sourceType: linkSource.type, status: BoardImportSourceCheckStatus.BOARD_NOT_SHARED });
 			});
@@ -187,7 +187,7 @@ describe(BoardImportSourceCheckService.name, () => {
 					const { linkSource, reader } = setup();
 					reader.readSummary.mockRejectedValueOnce(new BoardImportJobRejectedError(reason));
 
-					const result = await service.check(linkSource);
+					const result = await service.check(linkSource, new AbortController().signal);
 
 					expect(result).toEqual({ sourceType: linkSource.type, status: BoardImportSourceCheckStatus.NOT_CHECKED });
 					expect(logger.info).toHaveBeenCalledWith('Source check not finished', {
@@ -203,7 +203,7 @@ describe(BoardImportSourceCheckService.name, () => {
 				const { linkSource, reader } = setup();
 				reader.readSummary.mockRejectedValueOnce(new BoardImportSourceTemporaryError('source unreachable'));
 
-				const result = await service.check(linkSource);
+				const result = await service.check(linkSource, new AbortController().signal);
 
 				expect(result).toEqual({ sourceType: linkSource.type, status: BoardImportSourceCheckStatus.NOT_CHECKED });
 				expect(logger.info).toHaveBeenCalledWith('Source check not finished', {
@@ -218,7 +218,7 @@ describe(BoardImportSourceCheckService.name, () => {
 				const { linkSource, reader } = setup();
 				reader.readSummary.mockRejectedValueOnce(new Error('https://source.example/board/1 failed'));
 
-				const result = await service.check(linkSource);
+				const result = await service.check(linkSource, new AbortController().signal);
 
 				expect(result).toEqual({ sourceType: linkSource.type, status: BoardImportSourceCheckStatus.NOT_CHECKED });
 				expect(logger.info).toHaveBeenCalledWith('Source check not finished', {
@@ -234,7 +234,7 @@ describe(BoardImportSourceCheckService.name, () => {
 				const { linkSource, summary, reader } = setup();
 				reader.readSummary.mockResolvedValueOnce(summary);
 
-				await service.check(linkSource);
+				await service.check(linkSource, new AbortController().signal);
 
 				expect(jest.getTimerCount()).toEqual(0);
 			});
@@ -244,7 +244,7 @@ describe(BoardImportSourceCheckService.name, () => {
 				const { linkSource, reader } = setup();
 				reader.readSummary.mockRejectedValueOnce(new Error('failed'));
 
-				await service.check(linkSource);
+				await service.check(linkSource, new AbortController().signal);
 
 				expect(jest.getTimerCount()).toEqual(0);
 			});
@@ -258,7 +258,7 @@ describe(BoardImportSourceCheckService.name, () => {
 					throw new Error('metrics failed');
 				});
 
-				const result = await service.check(linkSource);
+				const result = await service.check(linkSource, new AbortController().signal);
 
 				expect(result).toEqual({ sourceType: linkSource.type, status: BoardImportSourceCheckStatus.NOT_CHECKED });
 			});
@@ -270,7 +270,68 @@ describe(BoardImportSourceCheckService.name, () => {
 				readerRegistry.findByType.mockReset();
 				readerRegistry.findByType.mockReturnValueOnce(undefined);
 
-				const result = await service.check(linkSource);
+				const result = await service.check(linkSource, new AbortController().signal);
+
+				expect(result).toEqual({ sourceType: linkSource.type, status: BoardImportSourceCheckStatus.NOT_CHECKED });
+			});
+		});
+
+		describe('when the caller stops the check', () => {
+			const setupStop = () => {
+				const data = setup();
+				const caller = new AbortController();
+				let readerSignal: AbortSignal | undefined;
+				data.reader.readSummary.mockImplementationOnce(
+					(_source, signal) =>
+						new Promise<BoardImportSourceSummary>(() => {
+							readerSignal = signal;
+						})
+				);
+
+				return { ...data, caller, getReaderSignal: () => readerSignal };
+			};
+
+			it('should abort the reader and return NOT_CHECKED with the log reason caller-stopped', async () => {
+				const { linkSource, caller, getReaderSignal } = setupStop();
+
+				const promise = service.check(linkSource, caller.signal);
+				caller.abort();
+				const result = await promise;
+
+				expect(getReaderSignal()?.aborted).toBe(true);
+				expect(result).toEqual({ sourceType: linkSource.type, status: BoardImportSourceCheckStatus.NOT_CHECKED });
+				expect(logger.info).toHaveBeenCalledWith('Source check not finished', {
+					sourceType: linkSource.type,
+					reason: 'caller-stopped',
+				});
+			});
+
+			it('should not count the check', async () => {
+				const { linkSource, caller } = setupStop();
+
+				const promise = service.check(linkSource, caller.signal);
+				caller.abort();
+				await promise;
+
+				expect(metrics.countCheck).not.toHaveBeenCalled();
+			});
+
+			it('should leave no timer', async () => {
+				jest.useFakeTimers();
+				const { linkSource, caller } = setupStop();
+
+				const promise = service.check(linkSource, caller.signal);
+				caller.abort();
+				await promise;
+
+				expect(jest.getTimerCount()).toEqual(0);
+			});
+
+			it('should return NOT_CHECKED when the caller stopped before the start', async () => {
+				const { linkSource, caller } = setupStop();
+				caller.abort();
+
+				const result = await service.check(linkSource, caller.signal);
 
 				expect(result).toEqual({ sourceType: linkSource.type, status: BoardImportSourceCheckStatus.NOT_CHECKED });
 			});
@@ -294,7 +355,7 @@ describe(BoardImportSourceCheckService.name, () => {
 			it('should return NOT_CHECKED', async () => {
 				const { linkSource } = setupTimeout();
 
-				const promise = service.check(linkSource);
+				const promise = service.check(linkSource, new AbortController().signal);
 				await jest.advanceTimersByTimeAsync(config.timeoutInSeconds * 1000);
 				const result = await promise;
 
@@ -313,7 +374,7 @@ describe(BoardImportSourceCheckService.name, () => {
 						})
 				);
 
-				const promise = service.check(linkSource);
+				const promise = service.check(linkSource, new AbortController().signal);
 				await jest.advanceTimersByTimeAsync(config.timeoutInSeconds * 1000);
 				const result = await promise;
 
@@ -337,7 +398,7 @@ describe(BoardImportSourceCheckService.name, () => {
 				const onUnhandled = jest.fn();
 				process.on('unhandledRejection', onUnhandled);
 
-				const promise = service.check(linkSource);
+				const promise = service.check(linkSource, new AbortController().signal);
 				await jest.advanceTimersByTimeAsync(config.timeoutInSeconds * 1000);
 				await promise;
 				rejectReader(new Error('late'));
@@ -353,7 +414,7 @@ describe(BoardImportSourceCheckService.name, () => {
 			it('should abort the signal of the reader', async () => {
 				const { linkSource, getSignal } = setupTimeout();
 
-				const promise = service.check(linkSource);
+				const promise = service.check(linkSource, new AbortController().signal);
 				expect(getSignal()?.aborted).toBe(false);
 				await jest.advanceTimersByTimeAsync(config.timeoutInSeconds * 1000);
 				await promise;

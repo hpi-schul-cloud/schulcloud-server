@@ -1,6 +1,6 @@
 import { CurrentUser, ICurrentUser, JwtAuthentication } from '@infra/auth-guard';
 import { ErrorResponse } from '@infra/error';
-import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, HttpCode, HttpStatus, Post, Res } from '@nestjs/common';
 import {
 	ApiBadRequestResponse,
 	ApiForbiddenResponse,
@@ -11,6 +11,7 @@ import {
 	ApiTooManyRequestsResponse,
 	ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { type Response } from 'express';
 import { BoardImportSourceCheckUc } from '../uc';
 import { getBoardImportInput } from './board-import-input';
 import { BoardImportSourceCheckResponse, BoardImportSourceInputBodyParams } from './dto';
@@ -45,14 +46,19 @@ export class BoardImportSourceCheckController {
 	})
 	@ApiTooManyRequestsResponse({
 		type: ErrorResponse,
-		description: 'BOARD_IMPORT_SOURCE_CHECK_LIMIT_REACHED: the user made too many checks in the time window.',
+		description:
+			'BOARD_IMPORT_SOURCE_CHECK_LIMIT_REACHED: the user made too many checks in the time window, or too many checks of the user run at the same time.',
 	})
 	public async checkSource(
 		@Body() bodyParams: BoardImportSourceInputBodyParams,
-		@CurrentUser() currentUser: ICurrentUser
+		@CurrentUser() currentUser: ICurrentUser,
+		@Res({ passthrough: true }) httpResponse: Response
 	): Promise<BoardImportSourceCheckResponse> {
 		const input = getBoardImportInput(bodyParams);
-		const result = await this.boardImportSourceCheckUc.checkSource(currentUser.userId, input);
+		// The response closes before its end when the client stops the request. The check then frees its place.
+		const requestClosed = new AbortController();
+		httpResponse.once('close', () => requestClosed.abort());
+		const result = await this.boardImportSourceCheckUc.checkSource(currentUser.userId, input, requestClosed.signal);
 		const response = BoardImportSourceCheckResponseMapper.mapToResponse(result);
 
 		return response;

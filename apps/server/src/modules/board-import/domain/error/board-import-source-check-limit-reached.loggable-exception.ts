@@ -9,7 +9,7 @@ export class BoardImportSourceCheckLimitReachedLoggableException extends Busines
 			{
 				type: 'BOARD_IMPORT_SOURCE_CHECK_LIMIT_REACHED',
 				title: 'Board Import Source Check Limit Reached',
-				defaultMessage: 'This user checked too many import sources in a short time.',
+				defaultMessage: 'This user checked too many import sources in a short time or at the same time.',
 			},
 			HttpStatus.TOO_MANY_REQUESTS
 		);

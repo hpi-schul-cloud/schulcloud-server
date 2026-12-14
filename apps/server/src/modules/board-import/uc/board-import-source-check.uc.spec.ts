@@ -22,6 +22,7 @@ describe(BoardImportSourceCheckUc.name, () => {
 	let sourceService: DeepMocked<BoardImportSourceService>;
 	let checkService: DeepMocked<BoardImportSourceCheckService>;
 	let limitService: DeepMocked<BoardImportSourceCheckLimitService>;
+	const { signal } = new AbortController();
 
 	beforeAll(async () => {
 		module = await Test.createTestingModule({
@@ -63,10 +64,10 @@ describe(BoardImportSourceCheckUc.name, () => {
 			it('should throw the error and make no check', async () => {
 				const { userId, input, error } = setup();
 
-				await expect(uc.checkSource(userId, input)).rejects.toThrow(error);
+				await expect(uc.checkSource(userId, input, signal)).rejects.toThrow(error);
 
 				expect(resolver.resolveEnabledSource).not.toHaveBeenCalled();
-				expect(limitService.checkLimit).not.toHaveBeenCalled();
+				expect(limitService.startCheck).not.toHaveBeenCalled();
 				expect(checkService.check).not.toHaveBeenCalled();
 			});
 		});
@@ -92,7 +93,7 @@ describe(BoardImportSourceCheckUc.name, () => {
 			it('should check the switch of the file source', async () => {
 				const { userId, input, sourceType } = setup();
 
-				await uc.checkSource(userId, input);
+				await uc.checkSource(userId, input, signal);
 
 				expect(resolver.checkSourceEnabled).toHaveBeenCalledWith(sourceType);
 			});
@@ -100,7 +101,7 @@ describe(BoardImportSourceCheckUc.name, () => {
 			it('should return the counted status FILE_REQUIRED', async () => {
 				const { userId, input, sourceType, expected } = setup();
 
-				const result = await uc.checkSource(userId, input);
+				const result = await uc.checkSource(userId, input, signal);
 
 				expect(checkService.fileRequired).toHaveBeenCalledWith(sourceType);
 				expect(result).toEqual(expected);
@@ -109,10 +110,10 @@ describe(BoardImportSourceCheckUc.name, () => {
 			it('should not resolve the source, count the check against the limit or read the source', async () => {
 				const { userId, input } = setup();
 
-				await uc.checkSource(userId, input);
+				await uc.checkSource(userId, input, signal);
 
 				expect(resolver.resolveEnabledSource).not.toHaveBeenCalled();
-				expect(limitService.checkLimit).not.toHaveBeenCalled();
+				expect(limitService.startCheck).not.toHaveBeenCalled();
 				expect(checkService.check).not.toHaveBeenCalled();
 			});
 		});
@@ -130,10 +131,10 @@ describe(BoardImportSourceCheckUc.name, () => {
 			it('should throw the error without the status FILE_REQUIRED', async () => {
 				const { userId, input, error } = setup();
 
-				await expect(uc.checkSource(userId, input)).rejects.toThrow(error);
+				await expect(uc.checkSource(userId, input, signal)).rejects.toThrow(error);
 
 				expect(checkService.fileRequired).not.toHaveBeenCalled();
-				expect(limitService.checkLimit).not.toHaveBeenCalled();
+				expect(limitService.startCheck).not.toHaveBeenCalled();
 			});
 		});
 
@@ -149,9 +150,9 @@ describe(BoardImportSourceCheckUc.name, () => {
 			it('should throw the error without count of the check', async () => {
 				const { userId, input, error } = setup();
 
-				await expect(uc.checkSource(userId, input)).rejects.toThrow(error);
+				await expect(uc.checkSource(userId, input, signal)).rejects.toThrow(error);
 
-				expect(limitService.checkLimit).not.toHaveBeenCalled();
+				expect(limitService.startCheck).not.toHaveBeenCalled();
 				expect(checkService.check).not.toHaveBeenCalled();
 			});
 		});
@@ -162,7 +163,7 @@ describe(BoardImportSourceCheckUc.name, () => {
 				const error = new BoardImportSourceCheckLimitReachedLoggableException(userId);
 				sourceService.findFileSourceOfLink.mockReturnValueOnce(undefined);
 				resolver.resolveEnabledSource.mockResolvedValueOnce({ type: 'taskcards', link: 'https://www.taskcards.de/a' });
-				limitService.checkLimit.mockImplementationOnce(() => {
+				limitService.startCheck.mockImplementationOnce(() => {
 					throw error;
 				});
 
@@ -172,7 +173,7 @@ describe(BoardImportSourceCheckUc.name, () => {
 			it('should throw the error and not read the source', async () => {
 				const { userId, input, error } = setup();
 
-				await expect(uc.checkSource(userId, input)).rejects.toThrow(error);
+				await expect(uc.checkSource(userId, input, signal)).rejects.toThrow(error);
 
 				expect(checkService.check).not.toHaveBeenCalled();
 			});
@@ -187,11 +188,13 @@ describe(BoardImportSourceCheckUc.name, () => {
 					status: BoardImportSourceCheckStatus.READABLE,
 					board: { title: 'Board', sectionCount: 1, cardCount: 2 },
 				};
+				const endCheck = jest.fn();
 				sourceService.findFileSourceOfLink.mockReturnValueOnce(undefined);
 				resolver.resolveEnabledSource.mockResolvedValueOnce(source);
+				limitService.startCheck.mockReturnValueOnce(endCheck);
 				checkService.check.mockResolvedValueOnce(expected);
 
-				return { userId, input: { link: source.link }, source, expected };
+				return { userId, input: { link: source.link }, source, expected, endCheck };
 			};
 
 			it('should check the feature, then resolve, count and read in this order', async () => {
@@ -209,14 +212,18 @@ describe(BoardImportSourceCheckUc.name, () => {
 
 					return Promise.resolve({ type: 'taskcards', link: 'https://www.taskcards.de/a' });
 				});
-				limitService.checkLimit.mockImplementationOnce(() => order.push('limit'));
+				limitService.startCheck.mockImplementationOnce(() => {
+					order.push('limit');
+
+					return jest.fn();
+				});
 				checkService.check.mockImplementationOnce(() => {
 					order.push('check');
 
 					return Promise.resolve({ sourceType: 'taskcards', status: BoardImportSourceCheckStatus.READABLE });
 				});
 
-				await uc.checkSource(userId, input);
+				await uc.checkSource(userId, input, signal);
 
 				expect(order).toEqual(['feature', 'file-link', 'resolve', 'limit', 'check']);
 			});
@@ -224,17 +231,32 @@ describe(BoardImportSourceCheckUc.name, () => {
 			it('should count the check for the user and return the result', async () => {
 				const { userId, input, source, expected } = setup();
 
-				const result = await uc.checkSource(userId, input);
+				const result = await uc.checkSource(userId, input, signal);
 
-				expect(limitService.checkLimit).toHaveBeenCalledWith(userId);
-				expect(checkService.check).toHaveBeenCalledWith(source);
+				expect(limitService.startCheck).toHaveBeenCalledWith(userId);
+				expect(checkService.check).toHaveBeenCalledWith(source, signal);
 				expect(result).toEqual(expected);
+			});
+
+			it('should end the check of the user after the read', async () => {
+				const { userId, input, endCheck } = setup();
+				checkService.check.mockReset();
+				checkService.check.mockImplementationOnce(() => {
+					expect(endCheck).not.toHaveBeenCalled();
+
+					return Promise.resolve({ sourceType: 'taskcards', status: BoardImportSourceCheckStatus.READABLE });
+				});
+
+				await uc.checkSource(userId, input, signal);
+
+				expect(endCheck).toHaveBeenCalledTimes(1);
 			});
 		});
 
 		describe('when the input is a file', () => {
 			const setup = () => {
 				const source = { type: 'edumaps', content: '{}' };
+				limitService.startCheck.mockReturnValueOnce(jest.fn());
 				resolver.resolveEnabledSource.mockResolvedValueOnce(source);
 				checkService.check.mockResolvedValueOnce({
 					sourceType: source.type,
@@ -247,7 +269,7 @@ describe(BoardImportSourceCheckUc.name, () => {
 			it('should not look for a file source of a link', async () => {
 				const { userId, input } = setup();
 
-				await uc.checkSource(userId, input);
+				await uc.checkSource(userId, input, signal);
 
 				expect(sourceService.findFileSourceOfLink).not.toHaveBeenCalled();
 				expect(checkService.check).toHaveBeenCalled();
@@ -256,9 +278,9 @@ describe(BoardImportSourceCheckUc.name, () => {
 			it('should count the check against the limit of the user', async () => {
 				const { userId, input } = setup();
 
-				await uc.checkSource(userId, input);
+				await uc.checkSource(userId, input, signal);
 
-				expect(limitService.checkLimit).toHaveBeenCalledWith(userId);
+				expect(limitService.startCheck).toHaveBeenCalledWith(userId);
 			});
 
 			it('should check the feature, then count, resolve and read in this order', async () => {
@@ -266,7 +288,11 @@ describe(BoardImportSourceCheckUc.name, () => {
 				const input = { sourceType: 'edumaps', content: '{}' };
 				const order: string[] = [];
 				resolver.checkFeatureEnabled.mockImplementationOnce(() => order.push('feature'));
-				limitService.checkLimit.mockImplementationOnce(() => order.push('limit'));
+				limitService.startCheck.mockImplementationOnce(() => {
+					order.push('limit');
+
+					return jest.fn();
+				});
 				resolver.resolveEnabledSource.mockImplementationOnce(() => {
 					order.push('resolve');
 
@@ -278,9 +304,33 @@ describe(BoardImportSourceCheckUc.name, () => {
 					return Promise.resolve({ sourceType: 'edumaps', status: BoardImportSourceCheckStatus.READABLE });
 				});
 
-				await uc.checkSource(userId, input);
+				await uc.checkSource(userId, input, signal);
 
 				expect(order).toEqual(['feature', 'limit', 'resolve', 'check']);
+			});
+		});
+
+		describe('when the resolver rejects the file', () => {
+			const setup = () => {
+				const error = new BoardImportSourceDisabledLoggableException('edumaps');
+				const endCheck = jest.fn();
+				limitService.startCheck.mockReturnValueOnce(endCheck);
+				resolver.resolveEnabledSource.mockRejectedValueOnce(error);
+
+				return {
+					userId: new ObjectId().toHexString(),
+					input: { sourceType: 'edumaps', content: '{}' },
+					error,
+					endCheck,
+				};
+			};
+
+			it('should throw the error and end the check of the user', async () => {
+				const { userId, input, error, endCheck } = setup();
+
+				await expect(uc.checkSource(userId, input, signal)).rejects.toThrow(error);
+
+				expect(endCheck).toHaveBeenCalledTimes(1);
 			});
 		});
 
@@ -288,7 +338,7 @@ describe(BoardImportSourceCheckUc.name, () => {
 			const setup = () => {
 				const userId = new ObjectId().toHexString();
 				const error = new BoardImportSourceCheckLimitReachedLoggableException(userId);
-				limitService.checkLimit.mockImplementationOnce(() => {
+				limitService.startCheck.mockImplementationOnce(() => {
 					throw error;
 				});
 
@@ -298,7 +348,7 @@ describe(BoardImportSourceCheckUc.name, () => {
 			it('should throw the error and not resolve or read the file', async () => {
 				const { userId, input, error } = setup();
 
-				await expect(uc.checkSource(userId, input)).rejects.toThrow(error);
+				await expect(uc.checkSource(userId, input, signal)).rejects.toThrow(error);
 
 				expect(resolver.resolveEnabledSource).not.toHaveBeenCalled();
 				expect(checkService.check).not.toHaveBeenCalled();

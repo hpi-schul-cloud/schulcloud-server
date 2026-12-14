@@ -6,6 +6,8 @@ Accepted (2026-12-14)
 
 Changes the rule "Only the worker reads the source" of [0004](0004-egress-policy-for-the-import-api.md) and the rule "A source has two Nest modules" of [0014](0014-one-module-for-each-source.md).
 
+The import API also limits the checks of a user that run at the same time, see [0029](0029-limit-of-parallel-source-checks-for-each-user.md) (2026-12-14).
+
 ## Context
 
 A user learns of a wrong link or a board that is not shared only after the start of an import. A check before the start shows this early. The worker cannot answer a check quickly: it scales from zero and has one job at a time ([0010](0010-scale-the-import-worker-with-the-queue-length.md)).
