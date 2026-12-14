@@ -18,6 +18,7 @@ A user learns of a wrong link or a board that is not shared only after the start
 - The egress policy of the import API permits port 443 to public addresses, as the policy of the worker does ([0009](0009-egress-policy-for-the-import-worker.md)).
 - The check creates no job and stores nothing. The worker reads the board again.
 - A check has a time limit, and each user has a limit of checks that the import API counts in its memory. A check that cannot finish does not block the start of an import.
+- Each user also has a limit of checks that run at the same time, so that the checks of one user do not fill the queue of a host entry ([0024](0024-limits-for-users-and-for-requests-to-the-sources.md)). The import API rejects a check above this limit. The check does not wait, because the wait would use its time limit. The import API stops a check when the client closes the request.
 
 Rejected: a check in the worker through RabbitMQ (slow after a cold start, waits behind an import), a third deployment for checks, and a check that keeps the board for the import (content without a job).
 

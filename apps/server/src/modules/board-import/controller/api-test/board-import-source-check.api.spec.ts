@@ -1,5 +1,6 @@
 import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { ConfigurationModule } from '@infra/configuration';
+import { JwtWhitelistAdapter } from '@infra/jwt-whitelist';
 import { createLogFormat } from '@infra/logger/log-format';
 import { RuntimeConfigService } from '@infra/runtime-config';
 import { RuntimeConfigEntity } from '@infra/runtime-config/repo/entity/runtime-config.entity';
@@ -9,6 +10,7 @@ import { BOARD_IMPORT_TASKCARDS_SOURCE_TYPE } from '@modules/board-import-taskca
 import { readTaskcardsFixture } from '@modules/board-import-taskcards/testing';
 import { EntityManager } from '@mikro-orm/mongodb';
 import { type INestApplication } from '@nestjs/common';
+import { type Server, type ServerResponse } from 'node:http';
 import { type NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
@@ -26,6 +28,7 @@ import {
 import { BoardImportSourceCheckStatus, BoardImportSourceService } from '../../domain';
 import { BoardImportSourceHttpClientService } from '../../domain/service/board-import-source-http-client.service';
 import { BoardImportJobEntity } from '../../repo/entity';
+import { BoardImportSourceCheckUc } from '../../uc';
 
 const baseRouteName = 'board-import/source-check';
 const taskcardsLink = 'https://www.taskcards.de/#/board/793bed21-a8ac-4a26-910e-2c3305ac6c0d';
@@ -41,6 +44,8 @@ describe('Board Import Source Check Controller (API)', () => {
 	let sourceService: BoardImportSourceService;
 	let sourceHttpClient: DeepMocked<BoardImportSourceHttpClientService>;
 	let winstonLogger: WinstonLogger;
+	let jwtWhitelistAdapter: JwtWhitelistAdapter;
+	let sourceCheckUc: BoardImportSourceCheckUc;
 
 	beforeAll(async () => {
 		checkConfig = new BoardImportSourceCheckConfig();
@@ -64,11 +69,14 @@ describe('Board Import Source Check Controller (API)', () => {
 		sourceService = module.get(BoardImportSourceService);
 		sourceHttpClient = module.get(BoardImportSourceHttpClientService);
 		winstonLogger = module.get(WINSTON_MODULE_PROVIDER);
+		jwtWhitelistAdapter = module.get(JwtWhitelistAdapter);
+		sourceCheckUc = module.get(BoardImportSourceCheckUc);
 	});
 
 	beforeEach(() => {
 		config.featureBoardImportEnabled = true;
 		checkConfig.maxChecksPerUser = 1000;
+		checkConfig.maxParallelChecksPerUser = 2;
 	});
 
 	afterEach(async () => {
@@ -471,6 +479,167 @@ describe('Board Import Source Check Controller (API)', () => {
 
 			expect(response.status).toEqual(429);
 			expect(response.body).toEqual(expect.objectContaining({ type: 'BOARD_IMPORT_SOURCE_CHECK_LIMIT_REACHED' }));
+		});
+	});
+
+	describe('when the maximum number of checks of the user run', () => {
+		const setup = async () => {
+			const { loggedInClient } = await setupLoggedInClient();
+			const { loggedInClient: otherLoggedInClient } = await setupLoggedInClient();
+			checkConfig.maxParallelChecksPerUser = 1;
+			let answerSource: () => void = () => undefined;
+			let markSourceRequested: () => void = () => undefined;
+			const sourceRequested = new Promise<void>((resolve) => {
+				markSourceRequested = resolve;
+			});
+			sourceHttpClient.request.mockImplementationOnce(async () => {
+				markSourceRequested();
+				await new Promise<void>((resolve) => {
+					answerSource = resolve;
+				});
+
+				return { status: 200, body: readTaskcardsFixture('create-visitor.json'), url: graphqlUrl };
+			});
+			const runningCheck = loggedInClient.post('', { link: taskcardsLink }).then((response) => response);
+			await sourceRequested;
+
+			const endRunningCheck = async (): Promise<number> => {
+				sourceHttpClient.request.mockResolvedValueOnce({
+					status: 200,
+					body: readTaskcardsFixture('board-pinboard.json'),
+					url: graphqlUrl,
+				});
+				answerSource();
+				const response = await runningCheck;
+
+				return response.status;
+			};
+
+			return { loggedInClient, otherLoggedInClient, endRunningCheck };
+		};
+
+		it('should return status 429 with the type of the error for the next check', async () => {
+			const { loggedInClient, endRunningCheck } = await setup();
+
+			const response = await loggedInClient.post('', { link: taskcardsLink });
+			await endRunningCheck();
+
+			expect(response.status).toEqual(429);
+			expect(response.body).toEqual(expect.objectContaining({ type: 'BOARD_IMPORT_SOURCE_CHECK_LIMIT_REACHED' }));
+		});
+
+		it('should check the source for another user', async () => {
+			const { otherLoggedInClient, endRunningCheck } = await setup();
+			mockBoard('board-pinboard.json');
+
+			const response = await otherLoggedInClient.post('', { link: taskcardsLink });
+			await endRunningCheck();
+
+			expect(response.status).toEqual(200);
+			expect(response.body).toEqual(expect.objectContaining({ status: BoardImportSourceCheckStatus.READABLE }));
+		});
+
+		it('should check a source again for the user when the running check ended', async () => {
+			const { loggedInClient, endRunningCheck } = await setup();
+			const runningCheckStatus = await endRunningCheck();
+			mockBoard('board-pinboard.json');
+
+			const response = await loggedInClient.post('', { link: taskcardsLink });
+
+			expect(runningCheckStatus).toEqual(200);
+			expect(response.status).toEqual(200);
+		});
+	});
+
+	describe('when the client stops the request of a running check', () => {
+		const setup = async () => {
+			const { loggedInClient } = await setupLoggedInClient();
+			checkConfig.maxParallelChecksPerUser = 1;
+			let markCheckStopped: () => void = () => undefined;
+			const checkStopped = new Promise<void>((resolve) => {
+				markCheckStopped = resolve;
+			});
+			sourceHttpClient.request.mockImplementationOnce(async (request) => {
+				stoppedRequest.abort();
+				await new Promise<void>((resolve) => {
+					request.signal.addEventListener('abort', () => resolve());
+				});
+				// The check ends in a later task than the abort of its signal.
+				setImmediate(markCheckStopped);
+
+				throw new Error('aborted');
+			});
+			const stoppedRequest = loggedInClient.post('', { link: taskcardsLink });
+			stoppedRequest.catch(() => undefined);
+			await checkStopped;
+			mockBoard('board-pinboard.json');
+
+			return { loggedInClient };
+		};
+
+		it('should stop the check and check a source again for the user', async () => {
+			const { loggedInClient } = await setup();
+
+			const response = await loggedInClient.post('', { link: taskcardsLink });
+
+			expect(response.status).toEqual(200);
+			expect(response.body).toEqual(expect.objectContaining({ status: BoardImportSourceCheckStatus.READABLE }));
+		});
+	});
+
+	describe('when the client stops the request before the handler of the check', () => {
+		const setup = async () => {
+			const { loggedInClient } = await setupLoggedInClient();
+			let markInGuard: () => void = () => undefined;
+			const inGuard = new Promise<void>((resolve) => {
+				markInGuard = resolve;
+			});
+			let leaveGuard: () => void = () => undefined;
+			const guardLeft = new Promise<void>((resolve) => {
+				leaveGuard = resolve;
+			});
+			jest.spyOn(jwtWhitelistAdapter, 'isWhitelisted').mockImplementationOnce(async () => {
+				markInGuard();
+				await guardLeft;
+			});
+			const responseClosed = new Promise<void>((resolve) => {
+				(app.getHttpServer() as Server).once('request', (_request, response: ServerResponse) => {
+					response.once('close', () => resolve());
+				});
+			});
+			const checkSource = sourceCheckUc.checkSource.bind(sourceCheckUc);
+			const checkResult = new Promise<unknown>((resolve) => {
+				jest.spyOn(sourceCheckUc, 'checkSource').mockImplementationOnce(async (...args) => {
+					const result = await checkSource(...args);
+					resolve(result);
+
+					return result;
+				});
+			});
+
+			const stopRequestInGuard = async (): Promise<void> => {
+				const stoppedRequest = loggedInClient.post('', { link: taskcardsLink });
+				stoppedRequest.catch(() => undefined);
+				await inGuard;
+				stoppedRequest.abort();
+				await responseClosed;
+				leaveGuard();
+			};
+
+			return { stopRequestInGuard, checkResult };
+		};
+
+		it('should stop the check without a request to the source', async () => {
+			const { stopRequestInGuard, checkResult } = await setup();
+
+			await stopRequestInGuard();
+			const result = await checkResult;
+
+			expect(result).toEqual({
+				sourceType: BOARD_IMPORT_TASKCARDS_SOURCE_TYPE,
+				status: BoardImportSourceCheckStatus.NOT_CHECKED,
+			});
+			expect(sourceHttpClient.request).not.toHaveBeenCalled();
 		});
 	});
 

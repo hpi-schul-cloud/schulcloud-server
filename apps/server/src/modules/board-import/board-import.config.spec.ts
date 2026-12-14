@@ -306,7 +306,7 @@ describe(BoardImportFileConfig.name, () => {
 });
 
 describe(BoardImportSourceCheckConfig.name, () => {
-	type Property = 'timeoutInSeconds' | 'maxChecksPerUser' | 'limitWindowInSeconds';
+	type Property = 'timeoutInSeconds' | 'maxChecksPerUser' | 'maxParallelChecksPerUser' | 'limitWindowInSeconds';
 
 	const setup = (limit?: { property: Property; value: number }) => {
 		const config = new BoardImportSourceCheckConfig();
@@ -324,7 +324,12 @@ describe(BoardImportSourceCheckConfig.name, () => {
 			const errors = validateSync(config);
 
 			expect(errors).toHaveLength(0);
-			expect(config).toEqual({ timeoutInSeconds: 20, maxChecksPerUser: 20, limitWindowInSeconds: 60 });
+			expect(config).toEqual({
+				timeoutInSeconds: 20,
+				maxChecksPerUser: 20,
+				maxParallelChecksPerUser: 2,
+				limitWindowInSeconds: 60,
+			});
 		});
 	});
 
@@ -332,6 +337,7 @@ describe(BoardImportSourceCheckConfig.name, () => {
 		it.each<{ property: Property; value: number }>([
 			{ property: 'timeoutInSeconds', value: 0 },
 			{ property: 'maxChecksPerUser', value: 0 },
+			{ property: 'maxParallelChecksPerUser', value: 0 },
 			{ property: 'limitWindowInSeconds', value: 0 },
 		])('should be invalid for $property = $value', (limit) => {
 			const { config } = setup(limit);

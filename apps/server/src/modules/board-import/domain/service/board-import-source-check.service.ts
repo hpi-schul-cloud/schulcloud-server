@@ -14,6 +14,7 @@ import { BoardImportSourceReaderRegistryService } from './board-import-source-re
 const MILLISECONDS_PER_SECOND = 1000;
 
 const TIME_LIMIT_REACHED = 'time-limit';
+const CALLER_STOPPED = 'caller-stopped';
 
 @Injectable()
 export class BoardImportSourceCheckService {
@@ -24,11 +25,14 @@ export class BoardImportSourceCheckService {
 		@Inject(BOARD_IMPORT_SOURCE_CHECK_CONFIG_TOKEN) private readonly config: BoardImportSourceCheckConfig
 	) {}
 
-	public async check(source: BoardImportSource): Promise<BoardImportSourceCheckResult> {
+	// A check that the caller stops with the signal resolves with NOT_CHECKED and is not counted in the metrics.
+	public async check(source: BoardImportSource, signal: AbortSignal): Promise<BoardImportSourceCheckResult> {
 		const startedAt = Date.now();
 		try {
-			const result = await this.read(source);
-			this.metrics.countCheck(source.type, result.status, Date.now() - startedAt);
+			const result = await this.read(source, signal);
+			if (!signal.aborted) {
+				this.metrics.countCheck(source.type, result.status, Date.now() - startedAt);
+			}
 
 			return result;
 		} catch {
@@ -45,14 +49,20 @@ export class BoardImportSourceCheckService {
 		return result;
 	}
 
-	private async read(source: BoardImportSource): Promise<BoardImportSourceCheckResult> {
+	private async read(source: BoardImportSource, signal: AbortSignal): Promise<BoardImportSourceCheckResult> {
 		const reader = this.boardImportSourceReaderRegistryService.findByType(source.type);
 		if (!reader) {
 			return this.notChecked(source, 'no-reader');
 		}
+		// An aborted signal does not fire the abort event again.
+		if (signal.aborted) {
+			return this.notChecked(source, CALLER_STOPPED);
+		}
 
 		const controller = new AbortController();
-		const timer = setTimeout(() => controller.abort(), this.config.timeoutInSeconds * MILLISECONDS_PER_SECOND);
+		const abort = (): void => controller.abort();
+		const timer = setTimeout(abort, this.config.timeoutInSeconds * MILLISECONDS_PER_SECOND);
+		signal.addEventListener('abort', abort);
 
 		try {
 			const board = await Promise.race([
@@ -64,7 +74,7 @@ export class BoardImportSourceCheckService {
 		} catch (error) {
 			// The reader can map the abort to any error, so the signal decides.
 			if (controller.signal.aborted) {
-				return this.notChecked(source, TIME_LIMIT_REACHED);
+				return this.notChecked(source, signal.aborted ? CALLER_STOPPED : TIME_LIMIT_REACHED);
 			}
 			if (error instanceof BoardImportJobRejectedError) {
 				const status = this.mapReason(error.reason, source);
@@ -77,6 +87,7 @@ export class BoardImportSourceCheckService {
 			return this.notChecked(source, reason);
 		} finally {
 			clearTimeout(timer);
+			signal.removeEventListener('abort', abort);
 		}
 	}
 

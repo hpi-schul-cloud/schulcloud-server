@@ -249,6 +249,12 @@ export class BoardImportSourceCheckConfig {
 	@Min(1)
 	public maxChecksPerUser = 20;
 
+	@ConfigProperty('BOARD_IMPORT_SOURCE_CHECK_MAX_PARALLEL_CHECKS_PER_USER')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	public maxParallelChecksPerUser = 2;
+
 	@ConfigProperty('BOARD_IMPORT_SOURCE_CHECK_LIMIT_WINDOW_IN_SECONDS')
 	@StringToNumber()
 	@IsInt()
