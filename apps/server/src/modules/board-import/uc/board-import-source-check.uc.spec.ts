@@ -212,6 +212,14 @@ describe(BoardImportSourceCheckUc.name, () => {
 				expect(sourceService.findFileSourceOfLink).not.toHaveBeenCalled();
 				expect(checkService.check).toHaveBeenCalled();
 			});
+
+			it('should count the check against the limit of the user', async () => {
+				const { userId, input } = setup();
+
+				await uc.checkSource(userId, input);
+
+				expect(limitService.checkLimit).toHaveBeenCalledWith(userId);
+			});
 		});
 	});
 });

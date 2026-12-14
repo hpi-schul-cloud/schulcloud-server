@@ -303,18 +303,20 @@ describe('Board Import Source Check Controller (API)', () => {
 		const setup = async () => {
 			const { loggedInClient } = await setupLoggedInClient();
 			const body = { sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE, content: 'secret text of a file' };
+			const logSpies = spyOnLog();
 
-			return { loggedInClient, body };
+			return { loggedInClient, body, logSpies };
 		};
 
 		it('should return status 400 with the type of the error', async () => {
-			const { loggedInClient, body } = await setup();
+			const { loggedInClient, body, logSpies } = await setup();
 
 			const response = await loggedInClient.post('', body);
 
 			expect(response.status).toEqual(400);
 			expect(response.body).toEqual(expect.objectContaining({ type: 'BOARD_IMPORT_EDUMAPS_FILE_NOT_JSON' }));
 			expect(response.text).not.toContain(body.content);
+			expect(renderLog(logSpies)).not.toContain(body.content);
 		});
 	});
 
@@ -448,6 +450,29 @@ describe('Board Import Source Check Controller (API)', () => {
 			const { loggedInClient } = await setup();
 
 			const response = await loggedInClient.post('', { link: taskcardsLink });
+
+			expect(response.status).toEqual(429);
+			expect(response.body).toEqual(expect.objectContaining({ type: 'BOARD_IMPORT_SOURCE_CHECK_LIMIT_REACHED' }));
+		});
+	});
+
+	describe('when the user made more checks of a file than the limit', () => {
+		const setup = async () => {
+			const { loggedInClient } = await setupLoggedInClient();
+			checkConfig.maxChecksPerUser = 1;
+			const body = {
+				sourceType: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
+				content: readEdumapsFixture('export-pinboard.json'),
+			};
+			await loggedInClient.post('', body);
+
+			return { loggedInClient, body };
+		};
+
+		it('should return status 429 with the type of the error', async () => {
+			const { loggedInClient, body } = await setup();
+
+			const response = await loggedInClient.post('', body);
 
 			expect(response.status).toEqual(429);
 			expect(response.body).toEqual(expect.objectContaining({ type: 'BOARD_IMPORT_SOURCE_CHECK_LIMIT_REACHED' }));
