@@ -17,6 +17,19 @@ export class BoardImportJobResponse {
 	createdAt: Date;
 
 	@ApiPropertyOptional({
+		description: 'The time when the job got its end status. Only a job with an end status has it.',
+	})
+	endedAt?: Date;
+
+	@ApiProperty({ description: 'The time until which the job exists. After this time, the server deletes the job.' })
+	expiresAt: Date;
+
+	@ApiPropertyOptional({
+		description: 'The share link of the board in the source. Only a job of a source with a link has it.',
+	})
+	sourceLink?: string;
+
+	@ApiPropertyOptional({
 		description: 'The title of the board. A job has no title before the import has read the source.',
 	})
 	title?: string;
@@ -51,6 +64,9 @@ export class BoardImportJobResponse {
 		this.status = props.status;
 		this.sourceType = props.sourceType;
 		this.createdAt = props.createdAt;
+		this.endedAt = props.endedAt;
+		this.expiresAt = props.expiresAt;
+		this.sourceLink = props.sourceLink;
 		this.title = props.title;
 		this.boardId = props.boardId;
 		this.failureReason = props.failureReason;

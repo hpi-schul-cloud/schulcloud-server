@@ -69,6 +69,8 @@ describe(BoardImportController.name, () => {
 					status: job.status,
 					sourceType: job.source.type,
 					createdAt: job.createdAt,
+					expiresAt: job.expiresAt,
+					sourceLink: job.source.link,
 					notes: [],
 				});
 			});
@@ -107,6 +109,8 @@ describe(BoardImportController.name, () => {
 					status: job.status,
 					sourceType: job.source.type,
 					createdAt: job.createdAt,
+					expiresAt: job.expiresAt,
+					sourceLink: job.source.link,
 					notes: [],
 				});
 			});
@@ -224,6 +228,8 @@ describe(BoardImportController.name, () => {
 					status: job.status,
 					sourceType: job.source.type,
 					createdAt: job.createdAt,
+					expiresAt: job.expiresAt,
+					sourceLink: job.source.link,
 					notes: [],
 				});
 			});

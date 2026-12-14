@@ -87,6 +87,7 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				const job = boardImportJobFactory.build({
 					attempts: 2,
 					startedAt: new Date(),
+					endedAt: new Date(),
 					boardId,
 					plan: planWithNotes,
 					checkpoints,
@@ -113,6 +114,7 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 					expiresAt: job.expiresAt,
 					attempts: job.attempts,
 					startedAt: job.startedAt,
+					endedAt: job.endedAt,
 					boardId: new ObjectId(boardId),
 				});
 			});
@@ -154,7 +156,12 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 		describe('when the job exists', () => {
 			const setup = async () => {
 				const boardId = new ObjectId();
-				const entity = boardImportJobEntityFactory.build({ attempts: 2, startedAt: new Date(), boardId });
+				const entity = boardImportJobEntityFactory.build({
+					attempts: 2,
+					startedAt: new Date(),
+					endedAt: new Date(),
+					boardId,
+				});
 				await em.persist(entity).flush();
 				em.clear();
 
@@ -168,6 +175,7 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 					attempts: entity.attempts,
 					createdAt: entity.createdAt,
 					startedAt: entity.startedAt,
+					endedAt: entity.endedAt,
 					boardId: boardId.toHexString(),
 					checkpoints: [],
 				};
@@ -540,6 +548,15 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				expect(entity.updatedAt.getTime()).toBeGreaterThan(updatedAt.getTime());
 			});
 
+			it('should store the end time', async () => {
+				const { id, attempts, updatedAt } = await setup();
+
+				await repo.finishAttempt(id, attempts);
+
+				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
+				expect(entity.endedAt?.getTime()).toBeGreaterThan(updatedAt.getTime());
+			});
+
 			it('should store no failure reason field', async () => {
 				const { id, attempts } = await setup();
 
@@ -624,6 +641,15 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
 				expect(entity.updatedAt.getTime()).toBeGreaterThan(updatedAt.getTime());
 			});
+
+			it('should store the end time', async () => {
+				const { id, attempts, updatedAt, reason } = await setup();
+
+				await repo.failAttempt(id, attempts, reason);
+
+				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
+				expect(entity.endedAt?.getTime()).toBeGreaterThan(updatedAt.getTime());
+			});
 		});
 
 		describe('when the job is running in a later attempt', () => {
@@ -701,6 +727,15 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 
 				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
 				expect(entity.updatedAt.getTime()).toBeGreaterThan(updatedAt.getTime());
+			});
+
+			it('should store the end time', async () => {
+				const { id, updatedAt } = await setup();
+
+				await repo.failIfWaiting(id);
+
+				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
+				expect(entity.endedAt?.getTime()).toBeGreaterThan(updatedAt.getTime());
 			});
 		});
 
@@ -970,6 +1005,15 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				const document = await em.getCollection(BoardImportJobEntity).findOne({ _id: new ObjectId(id) });
 				expect(result).toEqual(true);
 				expect(document?.status).toEqual(expectedStatus);
+			});
+
+			it('should store the end time', async () => {
+				const { id } = await setup();
+
+				await repo.failIfOpen(id);
+
+				const document = await em.getCollection(BoardImportJobEntity).findOne({ _id: new ObjectId(id) });
+				expect(document?.endedAt).toEqual(expect.any(Date));
 			});
 		});
 
