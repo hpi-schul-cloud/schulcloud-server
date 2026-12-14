@@ -293,61 +293,6 @@ describe(BoardImportSourceService.name, () => {
 		});
 	});
 
-	describe('isLinkOfSource', () => {
-		describe('when the link is a valid link to a host of the source', () => {
-			it.each(['https://www.source.example/graphql', 'https://bra.source.test/api/boards'])(
-				'should return true for "%s"',
-				(link: string) => {
-					const result = service.isLinkOfSource(link, definition.type);
-
-					expect(result).toBe(true);
-				}
-			);
-		});
-
-		describe('when the link is not a valid link to a host of the source', () => {
-			it.each([
-				'http://www.source.example/graphql',
-				'https://evil.example/graphql',
-				'https://source.example.evil.example/',
-				'https://127.0.0.1/',
-				'https://[::1]/',
-				'https://169.254.169.254/',
-				'https://api-svc/',
-				'https://user:pw@www.source.example/',
-				'https://www.source.example:8443/',
-				'not a link',
-			])('should return false for "%s"', (link: string) => {
-				const result = service.isLinkOfSource(link, definition.type);
-
-				expect(result).toBe(false);
-			});
-		});
-		describe('when the link is a valid link to a host of another source', () => {
-			it('should return false', () => {
-				const result = service.isLinkOfSource('https://other.example/graphql', definition.type);
-
-				expect(result).toBe(false);
-			});
-		});
-
-		describe('when the host is also a host of a source that was registered before', () => {
-			it('should return true', () => {
-				const result = service.isLinkOfSource('https://boards.source.example/graphql', overlappingDefinition.type);
-
-				expect(result).toBe(true);
-			});
-		});
-
-		describe('when no source with the type is registered', () => {
-			it('should return false', () => {
-				const result = service.isLinkOfSource('https://www.source.example/graphql', 'removed-source');
-
-				expect(result).toBe(false);
-			});
-		});
-	});
-
 	describe('isFileLinkOfSource', () => {
 		describe('when the link is a valid link to a file host of the source', () => {
 			it.each(['https://files.storage.example/attachments/1', 'https://eu.cdn.example/file.pdf?signature=1'])(

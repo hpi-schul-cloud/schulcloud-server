@@ -46,13 +46,6 @@ export class BoardImportSourceService {
 		return source;
 	}
 
-	// Applies the same rules as resolveSource, for a URL that a reader gets from a source, for example a redirect.
-	public isLinkOfSource(link: string, sourceType: string): boolean {
-		const isLinkOfSource = this.findBoardHostEntry(link, sourceType) !== undefined;
-
-		return isLinkOfSource;
-	}
-
 	// Applies the same rules to the URL of a file. The files of a source can be on other hosts than its boards.
 	public isFileLinkOfSource(link: string, sourceType: string): boolean {
 		const isFileLinkOfSource = this.findFileHostEntry(link, sourceType) !== undefined;
