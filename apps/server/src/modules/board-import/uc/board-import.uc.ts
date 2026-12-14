@@ -1,27 +1,15 @@
-import { RuntimeConfigService } from '@infra/runtime-config';
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { FeatureDisabledLoggableException } from '@shared/common/loggable-exception';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { type Page } from '@shared/domain/domainobject';
 import { type Pagination } from '@shared/domain/interface';
 import { type EntityId } from '@shared/domain/types';
-import { BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN, BoardImportPublicApiConfig } from '../board-import.config';
-import {
-	type BoardImportInput,
-	type BoardImportJob,
-	BoardImportJobService,
-	type BoardImportSource,
-	BoardImportSourceDisabledLoggableException,
-	BoardImportSourceService,
-	type BoardImportTarget,
-} from '../domain';
+import { type BoardImportInput, type BoardImportJob, BoardImportJobService, type BoardImportTarget } from '../domain';
+import { BoardImportSourceResolver } from './board-import-source-resolver';
 
 @Injectable()
 export class BoardImportUc {
 	constructor(
 		private readonly boardImportJobService: BoardImportJobService,
-		private readonly boardImportSourceService: BoardImportSourceService,
-		private readonly runtimeConfigService: RuntimeConfigService,
-		@Inject(BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN) private readonly config: BoardImportPublicApiConfig
+		private readonly boardImportSourceResolver: BoardImportSourceResolver
 	) {}
 
 	public async startImport(
@@ -29,13 +17,11 @@ export class BoardImportUc {
 		input: BoardImportInput,
 		target: BoardImportTarget
 	): Promise<BoardImportJob> {
-		if (!this.config.featureBoardImportEnabled) {
-			throw new FeatureDisabledLoggableException('FEATURE_BOARD_IMPORT_ENABLED');
-		}
+		this.boardImportSourceResolver.checkFeatureEnabled();
 
 		// Before the source, so that a user at the limit cannot make the API parse an export file.
 		await this.boardImportJobService.checkOpenJobLimit(userId);
-		const source = await this.resolveEnabledSource(input);
+		const source = await this.boardImportSourceResolver.resolveEnabledSource(input);
 		const job = await this.boardImportJobService.create(userId, source, target);
 
 		return job;
@@ -69,29 +55,6 @@ export class BoardImportUc {
 		const isHidden = await this.boardImportJobService.hideIfFailedOrOverdue(job.id);
 		if (!isHidden) {
 			throw new ConflictException('Only a failed job or an overdue open job can be hidden.');
-		}
-	}
-
-	private async resolveEnabledSource(input: BoardImportInput): Promise<BoardImportSource> {
-		if ('link' in input) {
-			const source = this.boardImportSourceService.resolveSource(input.link);
-			await this.checkSourceEnabled(source.type);
-
-			return source;
-		}
-
-		// The switch comes first, so a switched-off source gets the same answer for each file and parses none.
-		await this.checkSourceEnabled(input.sourceType);
-		const source = this.boardImportSourceService.resolveFileSource(input.sourceType, input.content);
-
-		return source;
-	}
-
-	private async checkSourceEnabled(sourceType: string): Promise<void> {
-		const switchKey = this.boardImportSourceService.getSwitchKey(sourceType);
-		const isSourceEnabled = await this.runtimeConfigService.getBoolean(switchKey);
-		if (!isSourceEnabled) {
-			throw new BoardImportSourceDisabledLoggableException(sourceType);
 		}
 	}
 }
