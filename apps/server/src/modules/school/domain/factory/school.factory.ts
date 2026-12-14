@@ -22,13 +22,7 @@ export class SchoolFactory {
 		props.fileStorageType = fileStorageType ?? props.fileStorageType;
 		props.language = language ?? props.language;
 		props.features = features ?? props.features;
-		if (permissions) {
-			const teacher = {
-				...props.permissions?.teacher,
-				STUDENT_LIST: permissions.teacher?.STUDENT_LIST,
-			};
-			props.permissions = { ...props.permissions, teacher };
-		}
+		props.permissions = permissions ?? props.permissions;
 
 		const result = SchoolFactory.build(props);
 

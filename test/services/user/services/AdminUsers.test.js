@@ -194,13 +194,14 @@ describe('AdminUsersService', () => {
 		expect(result.roles[0].name).to.equal('teacher');
 	});
 
-	it('users with STUDENT_CREATE permission can access the CREATE method', async () => {
+	it('allows student creation with the role permission even when a school override denies it', async () => {
 		await testObjects.createTestRole({
 			name: 'studentCreatePerm',
 			permissions: ['STUDENT_CREATE'],
 		});
 		const school = await testObjects.createTestSchool({
 			name: 'testSchool',
+			permissions: { studentCreatePerm: { STUDENT_CREATE: null } },
 		});
 		const testUser = await testObjects.createTestUser({
 			firstName: 'testUser',
@@ -222,13 +223,14 @@ describe('AdminUsersService', () => {
 		await app.service('usersModel').remove(student._id);
 	});
 
-	it('users without STUDENT_CREATE permission cannot access the CREATE method', async () => {
+	it('denies student creation without the role permission even when a school override grants it', async () => {
 		await testObjects.createTestRole({
 			name: 'noStudentCreatePerm',
 			permissions: [],
 		});
 		const school = await testObjects.createTestSchool({
 			name: 'testSchool',
+			permissions: { noStudentCreatePerm: { STUDENT_CREATE: true } },
 		});
 		const testUser = await testObjects.createTestUser({
 			firstName: 'testUser',

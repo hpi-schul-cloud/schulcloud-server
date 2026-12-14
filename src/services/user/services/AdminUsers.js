@@ -5,7 +5,13 @@ const { authenticate } = require('@feathersjs/authentication').hooks;
 const moment = require('moment');
 
 const { Forbidden, BadRequest } = require('../../../errors');
-const { hasSchoolPermission, blockDisposableEmail, restrictToCurrentSchool, transformToDataTransferObject } = require('../../../hooks');
+const {
+	hasPermission,
+	hasSchoolPermission,
+	blockDisposableEmail,
+	restrictToCurrentSchool,
+	transformToDataTransferObject,
+} = require('../../../hooks');
 const { equal: equalIds } = require('../../../helper/compare').ObjectId;
 const { protectImmutableAttributes, rejectLegacySendRegistration } = require('../hooks/userService');
 
@@ -195,7 +201,7 @@ const adminHookGenerator = (kind) => ({
 		all: [authenticate('jwt')],
 		create: [
 			restrictToCurrentSchool,
-			hasSchoolPermission(`${kind}_CREATE`),
+			hasPermission(`${kind}_CREATE`),
 			rejectLegacySendRegistration,
 			blockDisposableEmail('email'),
 		],

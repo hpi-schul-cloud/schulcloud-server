@@ -24,14 +24,9 @@ export class SchoolResponseMapper {
 		const features = Array.from(schoolProps.features);
 		const county = schoolProps.county && CountyResponseMapper.mapToResponse(schoolProps.county);
 		const systemIds = schoolProps.systemIds ?? [];
-		const { permissions } = schoolProps;
-		const publicPermissions = permissions && {
-			teacher: permissions.teacher ? { STUDENT_LIST: permissions.teacher.STUDENT_LIST } : undefined,
-		};
 
 		const dto = new SchoolResponse({
 			...schoolProps,
-			permissions: publicPermissions,
 			currentYear,
 			federalState,
 			features,

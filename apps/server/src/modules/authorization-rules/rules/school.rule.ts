@@ -51,16 +51,7 @@ export class SchoolRule implements Rule<School> {
 			return false;
 		}
 
-		const roles = user.getRoles();
-		const defaultAllowed = roles.some((role) => role.resolvePermissions().includes(permission));
-		const overrides = school.getPermissions();
-		return roles.some((role) => {
-			const roleOverrides = overrides?.[role.name];
-			if (roleOverrides && Object.prototype.hasOwnProperty.call(roleOverrides, permission)) {
-				return Boolean(roleOverrides[permission]);
-			}
-			return defaultAllowed;
-		});
+		return user.getRoles().some((role) => role.resolvePermissions().includes(permission));
 	}
 
 	private hasReadAccess(user: User, object: School, context: AuthorizationContext): boolean {

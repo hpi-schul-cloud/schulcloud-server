@@ -2,7 +2,7 @@ import { ValidationError } from '@shared/common/error';
 import { type AuthorizableObject, DomainObject } from '@shared/domain/domain-object';
 import { type LanguageType } from '@shared/domain/interface';
 import { type EntityId } from '@shared/domain/types';
-import { type FileStorageType, type SchoolFeature, SchoolPurpose, type StoredSchoolPermissions } from '../type';
+import { type FileStorageType, type SchoolFeature, type SchoolPermissions, SchoolPurpose } from '../type';
 import { type County } from './county';
 import { type FederalState } from './federal-state';
 import { type SchoolYear } from './school-year';
@@ -79,7 +79,7 @@ export class School extends DomainObject<SchoolProps> {
 		return info;
 	}
 
-	public getPermissions(): StoredSchoolPermissions | undefined {
+	public getPermissions(): SchoolPermissions | undefined {
 		const { permissions } = this.props;
 
 		return permissions;
@@ -172,6 +172,6 @@ export interface SchoolProps extends AuthorizableObject {
 	fileStorageType?: FileStorageType;
 	language?: LanguageType;
 	timezone?: string;
-	permissions?: StoredSchoolPermissions;
+	permissions?: SchoolPermissions;
 	ldapLastSync?: string;
 }

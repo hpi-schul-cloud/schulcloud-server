@@ -6,9 +6,7 @@ import {
 	AuthorizationHelper,
 	AuthorizationInjectionService,
 } from '@modules/authorization';
-import { RoleName } from '@modules/role';
 import type { Role } from '@modules/role/repo';
-import type { StoredSchoolPermissions } from '@modules/school';
 import { schoolEntityFactory } from '@modules/school/testing';
 import { schoolFactory } from '@modules/school/testing/school.factory';
 import { User } from '@modules/user/repo';
@@ -95,62 +93,21 @@ describe('SchoolRule', () => {
 
 	describe('hasPermission', () => {
 		describe('school-user creation', () => {
-			const setup = (permissions: StoredSchoolPermissions, roles: Role[], sameSchool = true) => {
-				const school = schoolFactory.build({ permissions });
+			it.each<[Permission.STUDENT_CREATE | Permission.TEACHER_CREATE, Permission, boolean, boolean]>([
+				[Permission.STUDENT_CREATE, Permission.STUDENT_CREATE, true, true],
+				[Permission.TEACHER_CREATE, Permission.TEACHER_CREATE, true, true],
+				[Permission.STUDENT_CREATE, Permission.TEACHER_CREATE, true, false],
+				[Permission.TEACHER_CREATE, Permission.STUDENT_CREATE, true, false],
+				[Permission.STUDENT_CREATE, Permission.STUDENT_CREATE, false, false],
+			])('requires %s when the role has %s and same-school access is %s', (required, granted, sameSchool, expected) => {
+				const school = schoolFactory.build();
+				const role = createMock<Role>({ resolvePermissions: () => [granted] });
 				const user = createMock<User>({
 					school: { id: sameSchool ? school.id : 'other-school' },
-					getRoles: () => roles,
+					getRoles: () => [role],
 				});
-				return { school, user };
-			};
 
-			it.each<[Permission.STUDENT_CREATE | Permission.TEACHER_CREATE, boolean | null | undefined, boolean]>([
-				[Permission.STUDENT_CREATE, undefined, true],
-				[Permission.STUDENT_CREATE, null, false],
-				[Permission.STUDENT_CREATE, false, false],
-				[Permission.TEACHER_CREATE, null, false],
-			])('evaluates %s with override %s as %s', (permission, override, expected) => {
-				const teacher = createMock<Role>({ name: RoleName.TEACHER, resolvePermissions: () => [permission] });
-				const overrides = override === undefined ? {} : { teacher: { [permission]: override } };
-				const { school, user } = setup(overrides, [teacher]);
-
-				expect(rule.hasPermission(user, school, AuthorizationContextBuilder.createSchoolUser(permission))).toBe(
-					expected
-				);
-			});
-
-			it('allows a school override to grant creation without the default permission', () => {
-				const teacher = createMock<Role>({ name: RoleName.TEACHER, resolvePermissions: () => [] });
-				const { school, user } = setup({ teacher: { STUDENT_CREATE: true } }, [teacher]);
-
-				expect(
-					rule.hasPermission(user, school, AuthorizationContextBuilder.createSchoolUser(Permission.STUDENT_CREATE))
-				).toBe(true);
-			});
-
-			it('allows another role to authorize creation when one role has a null override', () => {
-				const teacher = createMock<Role>({
-					name: RoleName.TEACHER,
-					resolvePermissions: () => [Permission.STUDENT_CREATE],
-				});
-				const administrator = createMock<Role>({ name: RoleName.ADMINISTRATOR, resolvePermissions: () => [] });
-				const { school, user } = setup({ teacher: { STUDENT_CREATE: null } }, [teacher, administrator]);
-
-				expect(
-					rule.hasPermission(user, school, AuthorizationContextBuilder.createSchoolUser(Permission.STUDENT_CREATE))
-				).toBe(true);
-			});
-
-			it('denies cross-school creation even with an explicit grant', () => {
-				const teacher = createMock<Role>({
-					name: RoleName.TEACHER,
-					resolvePermissions: () => [Permission.STUDENT_CREATE],
-				});
-				const { school, user } = setup({ teacher: { STUDENT_CREATE: true } }, [teacher], false);
-
-				expect(
-					rule.hasPermission(user, school, AuthorizationContextBuilder.createSchoolUser(Permission.STUDENT_CREATE))
-				).toBe(false);
+				expect(rule.hasPermission(user, school, AuthorizationContextBuilder.createSchoolUser(required))).toBe(expected);
 			});
 		});
 

@@ -12,7 +12,6 @@ export {
 	SchoolFactory,
 	SchoolFeature,
 	SchoolPermissions,
-	type StoredSchoolPermissions,
 	SchoolService,
 	SchoolYearService,
 } from './domain';
