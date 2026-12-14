@@ -6,6 +6,7 @@ import {
 	type IntermediateCoordinates,
 	type IntermediateElement,
 	IntermediateElementType,
+	type IntermediatePosition,
 	type IntermediateSection,
 } from '@modules/board-import';
 import { mapPadletAttachment } from './board-import-padlet-attachment';
@@ -20,6 +21,7 @@ export interface PadletBoardData {
 
 const GROUP_BY_SECTION = 'section';
 const VIEW_MAP = 'map';
+const VIEW_CANVAS = 'free';
 
 type MapPost = (post: JsonObject) => IntermediateCard;
 
@@ -93,8 +95,25 @@ const mapLocationName = (post: JsonObject, title: string): IntermediateElement[]
 	return elements;
 };
 
-// Padlet gives no colour as null. A colour fills the whole post. A post has a place on a map only in the map view.
-const mapCard = (post: JsonObject, isFileOfSource: (url: string) => boolean, isMap: boolean): IntermediateCard => {
+// Each post of a canvas has a free place, also when Padlet gives no numbers for it.
+const toPosition = (post: JsonObject): IntermediatePosition => {
+	const place = toObject(post.position);
+	const position: IntermediatePosition = {
+		top: toNumber(post.top) ?? toNumber(place.top) ?? 0,
+		left: toNumber(post.left) ?? toNumber(place.left) ?? 0,
+	};
+
+	return position;
+};
+
+// Padlet gives no colour as null. A colour fills the whole post. A post has a place on a map only in the map view,
+// and a free place only on a canvas.
+const mapCard = (
+	post: JsonObject,
+	isFileOfSource: (url: string) => boolean,
+	isMap: boolean,
+	isCanvas: boolean
+): IntermediateCard => {
 	const color = toOptionalText(post.color);
 	const title = toText(post.subject);
 	const card: IntermediateCard = {
@@ -103,6 +122,7 @@ const mapCard = (post: JsonObject, isFileOfSource: (url: string) => boolean, isM
 		colorFilled: color === undefined ? undefined : true,
 		contentHidden: post.is_content_hidden === true ? true : undefined,
 		coordinates: isMap ? toCoordinates(post.location_point) : undefined,
+		position: isCanvas ? toPosition(post) : undefined,
 		elements: [...(isMap ? mapLocationName(post, title) : []), ...mapElements(post, isFileOfSource)],
 	};
 
@@ -174,7 +194,8 @@ export const mapPadletBoard = (
 
 	const posts = sortPosts(data.posts);
 	const isMap = wall.viz === VIEW_MAP;
-	const mapPost: MapPost = (post) => mapCard(post, isFileOfSource, isMap);
+	const isCanvas = wall.viz === VIEW_CANVAS;
+	const mapPost: MapPost = (post) => mapCard(post, isFileOfSource, isMap, isCanvas);
 	const mappedSections: IntermediateSection[] =
 		hasPadletSections(wall) && sections.length > 0
 			? mapSections(wall, sections, posts, mapPost)

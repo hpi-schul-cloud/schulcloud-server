@@ -89,6 +89,7 @@ describe('mapTaskcardsBoard', () => {
 						{
 							title: 'Collapsed ugly card',
 							color: '#dd3c3c',
+							collapsed: true,
 							elements: [
 								text('Picture + colors changed'),
 								file('img1.jpg', 'image/jpeg', 133462, '1b0bf8d0-3cad-4957-b031-dcf8d7d01594'),

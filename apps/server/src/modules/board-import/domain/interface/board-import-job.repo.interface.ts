@@ -18,13 +18,17 @@ export interface BoardImportJobRepo {
 	// Throws BoardImportJobUnreadableError when the stored job does not match the domain object.
 	findById(id: EntityId): Promise<BoardImportJob | null>;
 
-	// Returns one page of the jobs of the user for the target, the newest first. Leaves out the jobs that do not match
-	// the domain object, but counts them in the total.
+	// Returns one page of the jobs of the user for the target that are not hidden, the newest first. Leaves out the
+	// jobs that do not match the domain object, but counts them in the total.
 	findByUserAndTarget(
 		userId: EntityId,
 		target: BoardImportTarget,
 		pagination: Pagination
 	): Promise<Page<BoardImportJob>>;
+
+	// Marks the job as hidden only if it is failed. The job stays in the database until it expires.
+	// Returns false when the job has another status.
+	hideIfFailed(id: EntityId): Promise<boolean>;
 
 	// Counts the jobs of the user that have no end status and were created after the given date.
 	countOpenByUser(userId: EntityId, createdAfter: Date): Promise<number>;
@@ -46,6 +50,10 @@ export interface BoardImportJobRepo {
 	// Sets the job to failed only if it has no end status. Does not read the other fields of the job.
 	// Returns false when the job has an end status.
 	failIfOpen(id: EntityId): Promise<boolean>;
+
+	// Sets the job to failed only if it has no end status and is overdue: it did not start and was created before
+	// createdBefore, or its first start was before startedBefore. Returns false in all other cases.
+	failIfOverdue(id: EntityId, createdBefore: Date, startedBefore: Date): Promise<boolean>;
 
 	// Counts the jobs with one of the statuses for each source and status. With startedBefore, it counts only the jobs
 	// with a first start before that time. The database stops the query after maxTimeInMs and the promise rejects.

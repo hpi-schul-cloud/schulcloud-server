@@ -69,6 +69,8 @@ describe(BoardImportController.name, () => {
 					status: job.status,
 					sourceType: job.source.type,
 					createdAt: job.createdAt,
+					expiresAt: job.expiresAt,
+					sourceLink: job.source.link,
 					notes: [],
 				});
 			});
@@ -107,6 +109,8 @@ describe(BoardImportController.name, () => {
 					status: job.status,
 					sourceType: job.source.type,
 					createdAt: job.createdAt,
+					expiresAt: job.expiresAt,
+					sourceLink: job.source.link,
 					notes: [],
 				});
 			});
@@ -224,6 +228,8 @@ describe(BoardImportController.name, () => {
 					status: job.status,
 					sourceType: job.source.type,
 					createdAt: job.createdAt,
+					expiresAt: job.expiresAt,
+					sourceLink: job.source.link,
 					notes: [],
 				});
 			});
@@ -267,6 +273,25 @@ describe(BoardImportController.name, () => {
 				const response = await controller.getJobs(queryParams, currentUser);
 
 				expect(response).toEqual(expect.objectContaining({ total, ...pagination }));
+			});
+		});
+	});
+
+	describe('hideJob', () => {
+		describe('when the use case resolves', () => {
+			const setup = () => {
+				const currentUser = currentUserFactory.build();
+				const job = boardImportJobFactory.build({ userId: currentUser.userId });
+
+				return { currentUser, job };
+			};
+
+			it('should hide the job for the current user', async () => {
+				const { currentUser, job } = setup();
+
+				await controller.hideJob({ jobId: job.id }, currentUser);
+
+				expect(boardImportUc.hideJob).toHaveBeenCalledWith(currentUser.userId, job.id);
 			});
 		});
 	});

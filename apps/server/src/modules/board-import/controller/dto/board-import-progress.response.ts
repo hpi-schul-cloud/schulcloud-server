@@ -1,10 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 export class BoardImportProgressResponse {
-	@ApiProperty({ description: 'The number of sections, cards and files that the import processes.' })
+	@ApiProperty({ description: 'The number of cards of the board that the import creates.' })
 	total: number;
 
-	@ApiProperty({ description: 'The number of sections, cards and files that the import has processed.' })
+	@ApiProperty({ description: 'The number of cards that the import has created with all their elements and files.' })
 	imported: number;
 
 	constructor(props: BoardImportProgressResponse) {

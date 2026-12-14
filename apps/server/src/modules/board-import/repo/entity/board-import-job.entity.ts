@@ -28,9 +28,13 @@ export interface BoardImportJobEntityProps {
 
 	startedAt?: Date;
 
+	endedAt?: Date;
+
 	boardId?: ObjectId;
 
 	failureReason?: BoardImportJobLogReason;
+
+	isHidden?: boolean;
 
 	plan?: BoardPlan;
 
@@ -74,10 +78,16 @@ export class BoardImportJobEntity extends BaseEntityWithTimestamps {
 	startedAt?: Date;
 
 	@Property({ nullable: true })
+	endedAt?: Date;
+
+	@Property({ nullable: true })
 	boardId?: ObjectId;
 
 	@Enum({ items: () => BoardImportJobLogReason, nullable: true })
 	failureReason?: BoardImportJobLogReason;
+
+	@Property({ nullable: true })
+	isHidden?: boolean;
 
 	@Property({ type: 'json', nullable: true })
 	plan?: BoardPlan;
@@ -100,8 +110,10 @@ export class BoardImportJobEntity extends BaseEntityWithTimestamps {
 		this.expiresAt = props.expiresAt;
 		this.attempts = props.attempts;
 		this.startedAt = props.startedAt;
+		this.endedAt = props.endedAt;
 		this.boardId = props.boardId;
 		this.failureReason = props.failureReason;
+		this.isHidden = props.isHidden;
 		this.plan = props.plan;
 		this.checkpoints = props.checkpoints;
 	}

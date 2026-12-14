@@ -87,6 +87,7 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				const job = boardImportJobFactory.build({
 					attempts: 2,
 					startedAt: new Date(),
+					endedAt: new Date(),
 					boardId,
 					plan: planWithNotes,
 					checkpoints,
@@ -113,6 +114,7 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 					expiresAt: job.expiresAt,
 					attempts: job.attempts,
 					startedAt: job.startedAt,
+					endedAt: job.endedAt,
 					boardId: new ObjectId(boardId),
 				});
 			});
@@ -154,7 +156,12 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 		describe('when the job exists', () => {
 			const setup = async () => {
 				const boardId = new ObjectId();
-				const entity = boardImportJobEntityFactory.build({ attempts: 2, startedAt: new Date(), boardId });
+				const entity = boardImportJobEntityFactory.build({
+					attempts: 2,
+					startedAt: new Date(),
+					endedAt: new Date(),
+					boardId,
+				});
 				await em.persist(entity).flush();
 				em.clear();
 
@@ -168,6 +175,7 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 					attempts: entity.attempts,
 					createdAt: entity.createdAt,
 					startedAt: entity.startedAt,
+					endedAt: entity.endedAt,
 					boardId: boardId.toHexString(),
 					checkpoints: [],
 				};
@@ -540,6 +548,15 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				expect(entity.updatedAt.getTime()).toBeGreaterThan(updatedAt.getTime());
 			});
 
+			it('should store the end time', async () => {
+				const { id, attempts, updatedAt } = await setup();
+
+				await repo.finishAttempt(id, attempts);
+
+				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
+				expect(entity.endedAt?.getTime()).toBeGreaterThan(updatedAt.getTime());
+			});
+
 			it('should store no failure reason field', async () => {
 				const { id, attempts } = await setup();
 
@@ -624,6 +641,15 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
 				expect(entity.updatedAt.getTime()).toBeGreaterThan(updatedAt.getTime());
 			});
+
+			it('should store the end time', async () => {
+				const { id, attempts, updatedAt, reason } = await setup();
+
+				await repo.failAttempt(id, attempts, reason);
+
+				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
+				expect(entity.endedAt?.getTime()).toBeGreaterThan(updatedAt.getTime());
+			});
 		});
 
 		describe('when the job is running in a later attempt', () => {
@@ -702,6 +728,15 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
 				expect(entity.updatedAt.getTime()).toBeGreaterThan(updatedAt.getTime());
 			});
+
+			it('should store the end time', async () => {
+				const { id, updatedAt } = await setup();
+
+				await repo.failIfWaiting(id);
+
+				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
+				expect(entity.endedAt?.getTime()).toBeGreaterThan(updatedAt.getTime());
+			});
 		});
 
 		describe('when a worker took the job', () => {
@@ -772,6 +807,35 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 			});
 		});
 
+		describe('when the user has a hidden job for the target', () => {
+			const setup = async () => {
+				const userId = new ObjectId();
+				const targetId = new ObjectId();
+				const shownJob = boardImportJobEntityFactory.build({ userId, targetId });
+				const hiddenJob = boardImportJobEntityFactory.build({
+					userId,
+					targetId,
+					status: BoardImportJobStatus.FAILED,
+					isHidden: true,
+				});
+				await em.persist([shownJob, hiddenJob]).flush();
+				em.clear();
+
+				const target = { type: shownJob.targetType, id: targetId.toHexString() };
+
+				return { userId: userId.toHexString(), target, shownJob };
+			};
+
+			it('should leave out the hidden job and not count it', async () => {
+				const { userId, target, shownJob } = await setup();
+
+				const page = await repo.findByUserAndTarget(userId, target, {});
+
+				expect(page.data.map((job) => job.id)).toEqual([shownJob.id]);
+				expect(page.total).toEqual(1);
+			});
+		});
+
 		describe('when a job of the user for the target is unreadable', () => {
 			const setup = async () => {
 				const userId = new ObjectId();
@@ -809,6 +873,61 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				});
 			});
 		});
+	});
+
+	describe('hideIfFailed', () => {
+		describe('when the job is failed', () => {
+			const setup = async () => {
+				const entity = boardImportJobEntityFactory.build({ status: BoardImportJobStatus.FAILED });
+				const otherEntity = boardImportJobEntityFactory.build({ status: BoardImportJobStatus.FAILED });
+				await em.persist([entity, otherEntity]).flush();
+				em.clear();
+
+				return { entity, otherEntity };
+			};
+
+			it('should mark the job as hidden and return true', async () => {
+				const { entity } = await setup();
+
+				const result = await repo.hideIfFailed(entity.id);
+
+				const job = await repo.findById(entity.id);
+				expect(result).toEqual(true);
+				expect(job?.isHidden).toEqual(true);
+			});
+
+			it('should not change another job', async () => {
+				const { entity, otherEntity } = await setup();
+
+				await repo.hideIfFailed(entity.id);
+
+				const otherJob = await repo.findById(otherEntity.id);
+				expect(otherJob?.isHidden).toEqual(false);
+			});
+		});
+
+		describe.each([BoardImportJobStatus.WAITING, BoardImportJobStatus.RUNNING, BoardImportJobStatus.FINISHED])(
+			'when the job is %s',
+			(status) => {
+				const setup = async () => {
+					const entity = boardImportJobEntityFactory.build({ status });
+					await em.persist(entity).flush();
+					em.clear();
+
+					return { entity };
+				};
+
+				it('should not hide the job and return false', async () => {
+					const { entity } = await setup();
+
+					const result = await repo.hideIfFailed(entity.id);
+
+					const job = await repo.findById(entity.id);
+					expect(result).toEqual(false);
+					expect(job?.isHidden).toEqual(false);
+				});
+			}
+		);
 	});
 
 	describe('countOpenByUser', () => {
@@ -887,6 +1006,15 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				expect(result).toEqual(true);
 				expect(document?.status).toEqual(expectedStatus);
 			});
+
+			it('should store the end time', async () => {
+				const { id } = await setup();
+
+				await repo.failIfOpen(id);
+
+				const document = await em.getCollection(BoardImportJobEntity).findOne({ _id: new ObjectId(id) });
+				expect(document?.endedAt).toEqual(expect.any(Date));
+			});
 		});
 
 		describe.each([BoardImportJobStatus.FINISHED, BoardImportJobStatus.FAILED])('when the job is %s', (status) => {
@@ -902,6 +1030,64 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				const { id, status } = await setup();
 
 				const result = await repo.failIfOpen(id);
+
+				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
+				expect(result).toEqual(false);
+				expect(entity.status).toEqual(status);
+			});
+		});
+	});
+
+	describe('failIfOverdue', () => {
+		const createdBefore = new Date('2026-01-01T06:00:00.000Z');
+		const startedBefore = new Date('2026-01-01T11:35:00.000Z');
+		const before = (date: Date): Date => new Date(date.getTime() - 1);
+		const after = (date: Date): Date => new Date(date.getTime() + 1);
+
+		const setup = async (status: BoardImportJobStatus, createdAt: Date, startedAt?: Date) => {
+			const entity = boardImportJobEntityFactory.build({ status, startedAt });
+			await em.persist(entity).flush();
+			await em.getCollection(BoardImportJobEntity).updateOne({ _id: new ObjectId(entity.id) }, { $set: { createdAt } });
+			em.clear();
+
+			return { id: entity.id, status };
+		};
+
+		describe.each([
+			['a waiting job that did not start and was created before the date', BoardImportJobStatus.WAITING, undefined],
+			['a running job that started before the date', BoardImportJobStatus.RUNNING, before(startedBefore)],
+			['a waiting job that started before the date', BoardImportJobStatus.WAITING, before(startedBefore)],
+		])('when it is %s', (_, status, startedAt) => {
+			it('should set the job to failed and return true', async () => {
+				const { id } = await setup(status, before(createdBefore), startedAt);
+
+				const result = await repo.failIfOverdue(id, createdBefore, startedBefore);
+
+				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
+				expect(result).toEqual(true);
+				expect(entity.status).toEqual(BoardImportJobStatus.FAILED);
+			});
+		});
+
+		describe.each([
+			[
+				'a waiting job that did not start and was created after the date',
+				BoardImportJobStatus.WAITING,
+				after(createdBefore),
+				undefined,
+			],
+			[
+				'a running job that was created before the date but started after the date',
+				BoardImportJobStatus.RUNNING,
+				before(createdBefore),
+				after(startedBefore),
+			],
+			['a finished job', BoardImportJobStatus.FINISHED, before(createdBefore), before(startedBefore)],
+		])('when it is %s', (_, status, createdAt, startedAt) => {
+			it('should not change the job and return false', async () => {
+				const { id } = await setup(status, createdAt, startedAt);
+
+				const result = await repo.failIfOverdue(id, createdBefore, startedBefore);
 
 				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
 				expect(result).toEqual(false);

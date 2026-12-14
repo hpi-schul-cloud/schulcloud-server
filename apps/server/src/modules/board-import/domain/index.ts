@@ -24,6 +24,7 @@ export {
 	isVisibleCssColor,
 } from './service';
 export {
+	INTERMEDIATE_CARD_REFERENCE_ATTRIBUTE,
 	BoardImportCheckpoint,
 	BoardImportInput,
 	BoardImportJobCount,

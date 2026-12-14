@@ -10,9 +10,7 @@ import {
 	type BoardImportSource,
 	type BoardImportTarget,
 	type BoardPlan,
-	type PlannedCard,
-	type PlannedElement,
-	PlannedElementType,
+	type PlannedColumn,
 } from '../type';
 
 export interface BoardImportJobProps extends AuthorizableObject {
@@ -32,20 +30,21 @@ export interface BoardImportJobProps extends AuthorizableObject {
 
 	startedAt?: Date;
 
+	endedAt?: Date;
+
 	boardId?: EntityId;
 
 	failureReason?: BoardImportJobLogReason;
+
+	isHidden?: boolean;
 
 	plan?: BoardPlan;
 
 	checkpoints: BoardImportCheckpoint[];
 }
 
-const countFiles = (elements: PlannedElement[]): number =>
-	elements.filter((element) => element.type === PlannedElementType.FILE).length;
-
-const countCardsAndFiles = (cards: PlannedCard[]): number =>
-	cards.reduce((count, card) => count + 1 + countFiles(card.elements), 0);
+const countCards = (columns: PlannedColumn[]): number =>
+	columns.reduce((count, column) => count + column.cards.length, 0);
 
 export class BoardImportJob extends DomainObject<BoardImportJobProps> {
 	get status(): BoardImportJobStatus {
@@ -80,12 +79,20 @@ export class BoardImportJob extends DomainObject<BoardImportJobProps> {
 		return this.props.startedAt;
 	}
 
+	get endedAt(): Date | undefined {
+		return this.props.endedAt;
+	}
+
 	get boardId(): EntityId | undefined {
 		return this.props.boardId;
 	}
 
 	get failureReason(): BoardImportJobLogReason | undefined {
 		return this.props.failureReason;
+	}
+
+	get isHidden(): boolean {
+		return this.props.isHidden ?? false;
 	}
 
 	get plan(): BoardPlan | undefined {
@@ -111,16 +118,9 @@ export class BoardImportJob extends DomainObject<BoardImportJobProps> {
 			return undefined;
 		}
 
-		const total = plan.columns.reduce((count, column) => count + 1 + countCardsAndFiles(column.cards), 0);
-		// The position links a checkpoint to its column of the plan.
-		const imported = plan.columns.slice(0, checkpoints.length).reduce((count, column, columnIndex) => {
-			const { cardIds, openCard } = checkpoints[columnIndex];
-			const closedCards = column.cards.slice(0, cardIds.length);
-			const openCardElements = column.cards.at(cardIds.length)?.elements ?? [];
-			const openCardFiles = countFiles(openCardElements.slice(0, openCard?.writtenElements ?? 0));
-
-			return count + 1 + countCardsAndFiles(closedCards) + openCardFiles;
-		}, 0);
+		const total = countCards(plan.columns);
+		// A card counts when it has all its elements, so the open card of a checkpoint does not count.
+		const imported = checkpoints.reduce((count, checkpoint) => count + checkpoint.cardIds.length, 0);
 
 		return { total, imported };
 	}

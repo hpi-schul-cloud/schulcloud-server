@@ -26,7 +26,7 @@ const VISITOR_QUERY = 'mutation { createVisitor { id noActive } }';
 const BOARD_QUERY =
 	'query ($id: String!) { board(id: $id) { id name description type ' +
 	'lists { id name position color } ' +
-	'cards { id title description link videoConference color enableContract ' +
+	'cards { id title description link videoConference color enableContract mode ' +
 	'attachments { id filename length mimetype downloadLink } ' +
 	'kanbanPosition { listId position } worldMapPosition { lat lng } ' +
 	'timeLinePosition { position } storyPosition { position } ' +

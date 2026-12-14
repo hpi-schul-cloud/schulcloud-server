@@ -8,6 +8,8 @@ const MAP_IMAGE_PLACE_PARAM = 'center';
 const PAGE_CONTENT_TYPE_PATTERN = /^(text\/html|application\/xhtml\+xml)\b/i;
 const PATH_SEPARATORS = /[\\/]/g;
 const FILE_NAME_FALLBACK = 'file';
+// Padlet shows a page in the post when it has a frame for the page, for example for a video of a video site.
+const FRAME_PATTERN = /<iframe\b/i;
 
 const toNameOfAddress = (url: URL): string => {
 	const lastSegment = url.pathname.split('/').pop() ?? '';
@@ -80,7 +82,11 @@ export const mapPadletAttachment = (
 		return file;
 	}
 
-	const linkElement: IntermediateElement = { type: IntermediateElementType.LINK, url: address };
+	const linkElement: IntermediateElement = {
+		type: IntermediateElementType.LINK,
+		url: address,
+		...(FRAME_PATTERN.test(toText(link.embed_code)) && { embedded: true }),
+	};
 
 	return linkElement;
 };
