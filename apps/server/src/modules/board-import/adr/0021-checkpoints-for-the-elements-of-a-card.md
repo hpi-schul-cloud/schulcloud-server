@@ -6,6 +6,8 @@ Accepted (2026-12-01)
 
 Changes the checkpoint of a card in [0016](0016-checkpoints-and-board-plan-in-the-import-job.md) and the new attempt for files in [0019](0019-worker-streams-files-to-the-regular-upload.md).
 
+The progress of a job counts only the complete cards. Columns and files are not steps of the progress (2026-12-10).
+
 ## Context
 
 A card is complete only when all its files are transferred ([0019](0019-worker-streams-files-to-the-regular-upload.md)). The job stored a checkpoint only for a complete card ([0016](0016-checkpoints-and-board-plan-in-the-import-job.md)). When the worker stopped during a card, the new attempt created the card again and transferred all its files again. The board then had the card two times.

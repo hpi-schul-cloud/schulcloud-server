@@ -1088,13 +1088,13 @@ describe('Board Import Controller (API)', () => {
 				});
 				await em.persist(entity).flush();
 				em.clear();
-				// 2 sections, 2 cards and 2 files. The second card is not complete, but its first file is.
-				const progress = { total: 6, imported: 4 };
+				// 2 cards. The second card is not complete: one of its files is not transferred.
+				const progress = { total: 2, imported: 1 };
 
 				return { loggedInClient, entity, note, progress };
 			};
 
-			it('should return the progress with the files and the notes of the checkpoints', async () => {
+			it('should return the progress in cards and the notes of the checkpoints', async () => {
 				const { loggedInClient, entity, note, progress } = await setup();
 
 				const response = await loggedInClient.get(entity.id);
