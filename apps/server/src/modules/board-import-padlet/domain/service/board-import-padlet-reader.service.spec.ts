@@ -753,6 +753,65 @@ describe(BoardImportPadletReaderService.name, () => {
 			});
 		});
 
+		describe('when the posts have more than one page', () => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				const { data: posts } = JSON.parse(postsBody) as { data: unknown[] };
+				const firstPage = JSON.stringify({ data: posts, meta: { next: 2 } });
+				mockBodies(pageBody, startingStateBody, firstPage, postsBody, sectionsBody);
+				const nextUrl = postsUrl.replace('page_start=', 'page_start=2');
+				const requestCount = 5;
+
+				return { source: job.source, signal, nextUrl, requestCount, cardCount: posts.length * 2 };
+			};
+
+			it('should count the posts of all pages', async () => {
+				const { source, signal, cardCount } = setup();
+
+				const result = await service.readSummary(source, signal);
+
+				expect(result).toHaveProperty('cardCount', cardCount);
+			});
+
+			it('should send a request for each page', async () => {
+				const { source, signal, nextUrl, requestCount } = setup();
+
+				await service.readSummary(source, signal);
+
+				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
+				expectRequest(3, postsUrl);
+				expectRequest(4, nextUrl);
+				expectRequest(5, sectionsUrl, signal);
+			});
+		});
+
+		describe('when the signal is aborted after the first page of the posts', () => {
+			const setup = () => {
+				const { job } = setupJob();
+				const controller = new AbortController();
+				const reason = new Error('aborted');
+				const firstPage = JSON.stringify({ data: [], meta: { next: 2 } });
+				mockBodies(pageBody, startingStateBody);
+				httpClient.request.mockImplementationOnce((request) => {
+					controller.abort(reason);
+
+					return Promise.resolve({ status: 200, body: firstPage, url: request.url });
+				});
+				const requestCount = 3;
+
+				return { source: job.source, signal: controller.signal, reason, requestCount };
+			};
+
+			it('should reject with the reason and not read the next page', async () => {
+				const { source, signal, reason, requestCount } = setup();
+
+				const error: unknown = await service.readSummary(source, signal).catch((e: unknown) => e);
+
+				expect(error).toBe(reason);
+				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
+			});
+		});
+
 		describe('when the Padlet has no sections', () => {
 			const setup = () => {
 				const { job, signal } = setupJob();
