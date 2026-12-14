@@ -111,6 +111,11 @@ describe(BoardImportPadletReaderService.name, () => {
 		expect(error).toHaveProperty('reason', BoardImportJobLogReason.SOURCE_NOT_READABLE);
 	};
 
+	const expectNotABoard = (error: unknown): void => {
+		expect(error).toBeInstanceOf(BoardImportJobRejectedError);
+		expect(error).toHaveProperty('reason', BoardImportJobLogReason.SOURCE_LINK_NOT_A_BOARD);
+	};
+
 	const expectTemporaryError = (error: unknown, expected: { detail: string; status?: number }): void => {
 		expect(error).toBeInstanceOf(BoardImportSourceTemporaryError);
 		expect(error).toMatchObject(expected);
@@ -380,13 +385,10 @@ describe(BoardImportPadletReaderService.name, () => {
 			});
 		});
 
-		describe.each([
-			{ name: 'has no link', jobLink: undefined },
-			{ name: 'has a link that is not the link of a Padlet', jobLink: 'https://padlet.com/api/10/wishes' },
-		])('when the job $name', ({ jobLink }) => {
+		describe('when the job has no link', () => {
 			const setup = () => {
-				const { signal } = setupJob();
-				const job = boardImportJobFactory.build({ source: { type: BOARD_IMPORT_PADLET_SOURCE_TYPE, link: jobLink } });
+				const job = boardImportJobFactory.build({ source: { type: BOARD_IMPORT_PADLET_SOURCE_TYPE, link: undefined } });
+				const { signal } = new AbortController();
 
 				return { job, signal };
 			};
@@ -397,6 +399,30 @@ describe(BoardImportPadletReaderService.name, () => {
 				const error = await readBoardError(job, signal);
 
 				expectNotReadable(error);
+				expect(httpClient.request).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the link has not the format of a board link', () => {
+			const setup = () => {
+				const { job, signal } = setupJob('https://padlet.com/api/10/wishes');
+
+				return { job, signal };
+			};
+
+			it('should reject with the reason SOURCE_LINK_NOT_A_BOARD', async () => {
+				const { job, signal } = setup();
+
+				const error = await readBoardError(job, signal);
+
+				expectNotABoard(error);
+			});
+
+			it('should send no request', async () => {
+				const { job, signal } = setup();
+
+				await readBoardError(job, signal);
+
 				expect(httpClient.request).not.toHaveBeenCalled();
 			});
 		});
@@ -685,6 +711,111 @@ describe(BoardImportPadletReaderService.name, () => {
 
 				expect(error).toBe(reason);
 				expect(httpClient.request).not.toHaveBeenCalled();
+			});
+		});
+	});
+
+	describe('readSummary', () => {
+		describe('when the Padlet shows sections', () => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				mockBodies(...shelfBodies);
+				const { data: sections } = JSON.parse(sectionsBody) as { data: unknown[] };
+				const { data: posts } = JSON.parse(postsBody) as { data: unknown[] };
+				const { wall } = JSON.parse(startingStateBody) as { wall: { title: string } };
+				const requestCount = shelfBodies.length;
+
+				return {
+					source: job.source,
+					signal,
+					requestCount,
+					title: wall.title,
+					sectionCount: sections.length,
+					cardCount: posts.length,
+				};
+			};
+
+			it('should return the title and the numbers of the fixture', async () => {
+				const { source, signal, title, sectionCount, cardCount } = setup();
+
+				const result = await service.readSummary(source, signal);
+
+				expect(result).toEqual({ title, sectionCount, cardCount });
+			});
+
+			it('should read the page, the starting state, the posts and the sections', async () => {
+				const { source, signal, requestCount } = setup();
+
+				await service.readSummary(source, signal);
+
+				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
+				expectRequest(4, sectionsUrl, signal);
+			});
+		});
+
+		describe('when the Padlet has no sections', () => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				mockBodies(
+					readPadletFixture('page-grid.html'),
+					readPadletFixture('starting-state-grid.json'),
+					readPadletFixture('posts-grid.json')
+				);
+				const { data: posts } = JSON.parse(readPadletFixture('posts-grid.json')) as { data: unknown[] };
+				const { wall } = JSON.parse(readPadletFixture('starting-state-grid.json')) as { wall: { title: string } };
+				const requestCount = 3;
+
+				return { source: job.source, signal, requestCount, title: wall.title, cardCount: posts.length };
+			};
+
+			it('should return one section and send no request for sections', async () => {
+				const { source, signal, requestCount, title, cardCount } = setup();
+
+				const result = await service.readSummary(source, signal);
+
+				expect(result).toEqual({ title, sectionCount: 1, cardCount });
+				expect(httpClient.request).toHaveBeenCalledTimes(requestCount);
+			});
+		});
+
+		describe('when the link has not the format of a board link', () => {
+			const setup = () => {
+				const { job, signal } = setupJob('https://padlet.com/api/10/wishes');
+
+				return { source: job.source, signal };
+			};
+
+			it('should reject with the reason SOURCE_LINK_NOT_A_BOARD', async () => {
+				const { source, signal } = setup();
+
+				const error: unknown = await service.readSummary(source, signal).catch((e: unknown) => e);
+
+				expectNotABoard(error);
+			});
+
+			it('should send no request', async () => {
+				const { source, signal } = setup();
+
+				await service.readSummary(source, signal).catch(() => undefined);
+
+				expect(httpClient.request).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the source does not give the page', () => {
+			const setup = () => {
+				const { job, signal } = setupJob();
+				mockResponses({ status: 404, body: pageBody });
+
+				return { source: job.source, signal };
+			};
+
+			it('should reject with the reason that the source is not readable', async () => {
+				const { source, signal } = setup();
+
+				const error: unknown = await service.readSummary(source, signal).catch((e: unknown) => e);
+
+				expectNotReadable(error);
 			});
 		});
 	});

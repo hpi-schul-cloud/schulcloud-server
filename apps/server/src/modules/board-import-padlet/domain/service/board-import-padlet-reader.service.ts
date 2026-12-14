@@ -3,10 +3,12 @@ import {
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
 	BoardImportSourceHttpClientService,
+	type BoardImportSource,
 	type BoardImportSourceReader,
 	BoardImportSourceReaderRegistryService,
 	type BoardImportSourceResponse,
 	BoardImportSourceService,
+	type BoardImportSourceSummary,
 	BoardImportSourceTemporaryError,
 	type IntermediateBoard,
 } from '@modules/board-import';
@@ -15,7 +17,7 @@ import { BOARD_IMPORT_PADLET_SOURCE_TYPE } from '../../board-import-padlet.const
 import { hasPadletSections, mapPadletBoard } from './board-import-padlet-board';
 import { parsePadletLink } from './board-import-padlet-link';
 import { findPadletPreloadLinks, type PadletPreloadLinks } from './board-import-padlet-page';
-import { isJsonObject, type JsonObject, toJsonObjects } from './padlet-json';
+import { isJsonObject, type JsonObject, toJsonObjects, toText } from './padlet-json';
 
 // The page of a Padlet names no address for the sections. The import tries the API version of the posts, and the
 // known version when the address of the posts has none.
@@ -43,9 +45,36 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 	// Rejects with BoardImportJobRejectedError when a visitor cannot read the Padlet with the link, and with another
 	// error when a new attempt can help.
 	public async readBoard(job: BoardImportJob, signal: AbortSignal): Promise<IntermediateBoard> {
-		const link = job.source.link === undefined ? undefined : parsePadletLink(job.source.link);
-		if (link === undefined) {
+		const { wall, posts, sections } = await this.readParts(job.source, signal);
+		// The files of a Padlet are on its file hosts. An address on another host is a link that the user added.
+		const isFileOfSource = (url: string): boolean => this.boardImportSourceService.isFileLinkOfSource(url, this.type);
+		const intermediateBoard = mapPadletBoard({ wall, sections, posts }, job.source, isFileOfSource);
+
+		return intermediateBoard;
+	}
+
+	// Rejects like readBoard. The numbers need the list of the posts, but not the content of a post.
+	public async readSummary(source: BoardImportSource, signal: AbortSignal): Promise<BoardImportSourceSummary> {
+		const { wall, posts, sections } = await this.readParts(source, signal);
+		const summary: BoardImportSourceSummary = {
+			title: toText(wall.title),
+			sectionCount: Math.max(sections.length, 1),
+			cardCount: posts.length,
+		};
+
+		return summary;
+	}
+
+	private async readParts(
+		source: BoardImportSource,
+		signal: AbortSignal
+	): Promise<{ wall: JsonObject; posts: JsonObject[]; sections: JsonObject[] }> {
+		if (source.link === undefined) {
 			throw this.notReadable();
+		}
+		const link = parsePadletLink(source.link);
+		if (link === undefined) {
+			throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_LINK_NOT_A_BOARD);
 		}
 
 		const page = await this.get(link, signal);
@@ -58,11 +87,8 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 		const sections = hasPadletSections(wall)
 			? await this.readSections(wall, preloadLinks.postsUrl, page.url, signal)
 			: [];
-		// The files of a Padlet are on its file hosts. An address on another host is a link that the user added.
-		const isFileOfSource = (url: string): boolean => this.boardImportSourceService.isFileLinkOfSource(url, this.type);
-		const intermediateBoard = mapPadletBoard({ wall, sections, posts }, job.source, isFileOfSource);
 
-		return intermediateBoard;
+		return { wall, posts, sections };
 	}
 
 	// Reads the starting state and the posts at the same time, as the page of the Padlet does. The error of the board

@@ -394,4 +394,54 @@ describe(BoardImportEdumapsReaderService.name, () => {
 			});
 		});
 	});
+
+	describe('readSummary', () => {
+		describe('when the board is readable', () => {
+			const setup = () => {
+				const content = readEdumapsFixture('export-pinboard.json');
+				const { job, signal } = setupJob(content);
+				const { paths } = JSON.parse(content) as { paths: { boxes: unknown[] }[] };
+				const sectionCount = paths.length;
+				const cardCount = paths.reduce((count, path) => count + path.boxes.length, 0);
+
+				return { source: job.source, signal, sectionCount, cardCount };
+			};
+
+			it('should return the title and the numbers of the fixture', async () => {
+				const { source, signal, sectionCount, cardCount } = setup();
+
+				const result = await service.readSummary(source, signal);
+
+				expect(result).toEqual({ title: boardTitle, sectionCount, cardCount });
+			});
+
+			it('should send no request', async () => {
+				const { source, signal } = setup();
+
+				await service.readSummary(source, signal);
+
+				expect(httpClient.requestFilePage).not.toHaveBeenCalled();
+				expect(httpClient.request).not.toHaveBeenCalled();
+			});
+		});
+
+		describe.each([
+			['has no content', undefined],
+			['is no export', 'no export'],
+		])('when the content %s', (_name, content) => {
+			const setup = () => {
+				const { job, signal } = setupJob(content);
+
+				return { source: job.source, signal };
+			};
+
+			it('should reject with the reason that the source is not readable', async () => {
+				const { source, signal } = setup();
+
+				const error: unknown = await service.readSummary(source, signal).catch((e: unknown) => e);
+
+				expectNotReadable(error);
+			});
+		});
+	});
 });

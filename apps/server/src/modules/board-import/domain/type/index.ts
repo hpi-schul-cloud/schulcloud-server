@@ -19,6 +19,7 @@ export {
 } from './board-plan';
 export { BoardImportInput } from './board-import-input';
 export { BoardImportSource } from './board-import-source';
+export { BoardImportSourceSummary } from './board-import-source-summary';
 export { BoardImportTarget, BoardImportTargetType } from './board-import-target';
 export {
 	IntermediateAnnotation,

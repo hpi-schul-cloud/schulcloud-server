@@ -34,6 +34,7 @@ export {
 	BoardImportNoteType,
 	BoardImportOpenCard,
 	BoardImportSource,
+	BoardImportSourceSummary,
 	BoardImportTarget,
 	BoardImportTargetType,
 	BoardPlan,
