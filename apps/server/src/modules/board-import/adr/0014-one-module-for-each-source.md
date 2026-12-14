@@ -6,7 +6,7 @@ Accepted (2026-11-26)
 
 A source definition can also contain a part for an export file, see [0020](0020-export-file-as-the-input-of-a-source.md) (2026-11-30).
 
-The rule "The import API must not load the reader code" is changed by [0028](0028-import-api-reads-the-source-for-a-check.md) (2026-12-14): the import API loads the readers for a check.
+The rule that the import API does not load the reader code is changed by [0028](0028-import-api-reads-the-source-for-a-check.md) (2026-12-14): the import API loads the readers for a check.
 
 ## Context
 
