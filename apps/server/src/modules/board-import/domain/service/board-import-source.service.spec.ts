@@ -395,6 +395,56 @@ describe(BoardImportSourceService.name, () => {
 		});
 	});
 
+	describe('findBoardHostEntry', () => {
+		describe('when the link matches a wildcard entry of the board hosts', () => {
+			it.each(['https://first.source.example/graphql', 'https://second.source.example/graphql'])(
+				'should return the wildcard entry for "%s"',
+				(link: string) => {
+					const result = service.findBoardHostEntry(link, definition.type);
+
+					expect(result).toEqual('*.source.example');
+				}
+			);
+		});
+
+		describe('when the link matches an exact entry of the board hosts', () => {
+			it('should return the exact entry', () => {
+				const result = service.findBoardHostEntry('https://source.test/graphql', definition.type);
+
+				expect(result).toEqual('source.test');
+			});
+		});
+
+		describe('when the link is not a valid link to a host of the source', () => {
+			it.each(['http://www.source.example/graphql', 'https://evil.example/graphql', 'not a link'])(
+				'should return undefined for "%s"',
+				(link: string) => {
+					const result = service.findBoardHostEntry(link, definition.type);
+
+					expect(result).toBeUndefined();
+				}
+			);
+		});
+	});
+
+	describe('findFileHostEntry', () => {
+		describe('when the link matches a wildcard entry of the file hosts', () => {
+			it('should return the wildcard entry', () => {
+				const result = service.findFileHostEntry('https://eu.cdn.example/file.pdf', definition.type);
+
+				expect(result).toEqual('*.cdn.example');
+			});
+		});
+
+		describe('when the link is a link to a board host of the source', () => {
+			it('should return undefined', () => {
+				const result = service.findFileHostEntry('https://www.source.example/attachments/1', definition.type);
+
+				expect(result).toBeUndefined();
+			});
+		});
+	});
+
 	describe('findFileSourceOfLink', () => {
 		describe('when the link points to a link host of a source with an import file', () => {
 			it.each(['https://files.example/x', 'https://www.files.example/x'])(

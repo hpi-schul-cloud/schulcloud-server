@@ -92,7 +92,8 @@ const ADDRESS_NOT_ALLOWED_MESSAGE_PART = 'is not allowed';
 export class BoardImportSourceHttpClientService {
 	private readonly httpsAgent = new RequestFilteringHttpsAgent();
 
-	// The earliest time of the next request of this worker to each host, in milliseconds. See ADR 0024.
+	// The earliest time of the next request of this process to the hosts of each host entry of a source, in
+	// milliseconds. All subdomains of a wildcard entry share one time. See ADR 0024.
 	private readonly nextRequestTimes = new Map<string, number>();
 
 	constructor(
@@ -110,9 +111,10 @@ export class BoardImportSourceHttpClientService {
 			headers: request.headers ?? {},
 			body: request.body,
 		};
-		const isPermitted = (url: string): boolean => this.boardImportSourceService.isLinkOfSource(url, request.sourceType);
+		const findHostEntry = (url: string): string | undefined =>
+			this.boardImportSourceService.findBoardHostEntry(url, request.sourceType);
 
-		const { response, url } = await this.followRedirects(firstHop, request.signal, isPermitted, (hop) =>
+		const { response, url } = await this.followRedirects(firstHop, request.signal, findHostEntry, (hop) =>
 			this.send(hop, request.signal)
 		);
 		const result = { status: response.status, body: response.data, url: url.href };
@@ -128,10 +130,10 @@ export class BoardImportSourceHttpClientService {
 	// when the source does not name the size.
 	public async requestFile(request: BoardImportSourceFileRequest): Promise<Readable> {
 		const firstHop: Hop = { method: 'GET', url: this.parseUrl(request.url), headers: {} };
-		const isPermitted = (url: string): boolean =>
-			this.boardImportSourceService.isFileLinkOfSource(url, request.sourceType);
+		const findHostEntry = (url: string): string | undefined =>
+			this.boardImportSourceService.findFileHostEntry(url, request.sourceType);
 
-		const { response } = await this.followRedirects(firstHop, request.signal, isPermitted, (hop) =>
+		const { response } = await this.followRedirects(firstHop, request.signal, findHostEntry, (hop) =>
 			this.sendFileRequest(hop, request.signal)
 		);
 		if (response.status !== STATUS_OK) {
@@ -152,10 +154,10 @@ export class BoardImportSourceHttpClientService {
 	// headers and no body of the caller. Rejects in the same way as request.
 	public async requestFilePage(request: BoardImportSourceFilePageRequest): Promise<BoardImportSourceFilePageResponse> {
 		const firstHop: Hop = { method: 'GET', url: this.parseUrl(request.url), headers: {} };
-		const isPermitted = (url: string): boolean =>
-			this.boardImportSourceService.isFileLinkOfSource(url, request.sourceType);
+		const findHostEntry = (url: string): string | undefined =>
+			this.boardImportSourceService.findFileHostEntry(url, request.sourceType);
 
-		const { response, url: lastUrl } = await this.followRedirects(firstHop, request.signal, isPermitted, (hop) =>
+		const { response, url: lastUrl } = await this.followRedirects(firstHop, request.signal, findHostEntry, (hop) =>
 			this.sendFileRequest(hop, request.signal)
 		);
 		const { status } = response;
@@ -213,18 +215,19 @@ export class BoardImportSourceHttpClientService {
 	private async followRedirects<T extends string | Readable>(
 		firstHop: Hop,
 		signal: AbortSignal,
-		isPermitted: (url: string) => boolean,
+		findHostEntry: (url: string) => string | undefined,
 		send: (hop: Hop) => Promise<AxiosResponse<T>>
 	): Promise<{ response: AxiosResponse<T>; url: URL }> {
 		let hop = firstHop;
 
 		for (let redirects = 0; ; redirects += 1) {
 			signal.throwIfAborted();
-			if (!isPermitted(hop.url.href)) {
+			const hostEntry = findHostEntry(hop.url.href);
+			if (hostEntry === undefined) {
 				throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_LINK_REJECTED);
 			}
 
-			const response = await this.sendWithRetries(hop, signal, send);
+			const response = await this.sendWithRetries(hop, hostEntry, signal, send);
 			const location = this.getRedirectLocation(response);
 			if (location === undefined) {
 				return { response, url: hop.url };
@@ -239,10 +242,11 @@ export class BoardImportSourceHttpClientService {
 	}
 
 	// Resolves with the first answer that has no status for a temporary error. Each request waits for the next free
-	// time of its host. Rejects with an error that permits a new attempt of the job when the retries are used up, or
+	// time of its host entry. Rejects with an error that permits a new attempt of the job when the retries are used up, or
 	// when the source names a wait time above the maximum retry delay.
 	private async sendWithRetries<T extends string | Readable>(
 		hop: Hop,
+		hostEntry: string,
 		signal: AbortSignal,
 		send: (hop: Hop) => Promise<AxiosResponse<T>>
 	): Promise<AxiosResponse<T>> {
@@ -250,7 +254,7 @@ export class BoardImportSourceHttpClientService {
 		const maxRetryDelayInMs = this.config.maxRetryDelayInSeconds * MILLISECONDS_PER_SECOND;
 
 		for (let retries = 0; ; retries += 1) {
-			await this.waitForHost(host, signal);
+			await this.waitForHost(hostEntry, host, signal);
 
 			const response = await send(hop);
 			if (!this.isTemporaryError(response.status)) {
@@ -260,30 +264,30 @@ export class BoardImportSourceHttpClientService {
 			this.discard(response);
 			const exponentialDelayInMs = Math.min(this.config.retryDelayInMilliseconds * 2 ** retries, maxRetryDelayInMs);
 			const delayInMs = this.getRetryAfterInMs(response) ?? exponentialDelayInMs;
-			this.delayHost(host, Math.min(delayInMs, MAX_TIMER_DELAY_IN_MILLISECONDS));
+			this.delayHost(hostEntry, Math.min(delayInMs, MAX_TIMER_DELAY_IN_MILLISECONDS));
 			if (retries >= this.config.maxRetries || delayInMs > maxRetryDelayInMs) {
 				throw this.temporaryError('temporary status after all retries', response.status);
 			}
 		}
 	}
 
-	// Takes the next free time of the host and waits for it. The time after it is free for the next caller.
-	private async waitForHost(host: string, signal: AbortSignal): Promise<void> {
+	// Takes the next free time of the host entry and waits for it. The interval after it is the interval of the host.
+	private async waitForHost(hostEntry: string, host: string, signal: AbortSignal): Promise<void> {
 		const now = Date.now();
-		const requestTime = Math.max(now, this.nextRequestTimes.get(host) ?? 0);
-		this.nextRequestTimes.set(host, requestTime + this.config.getMinIntervalInMilliseconds(host));
+		const requestTime = Math.max(now, this.nextRequestTimes.get(hostEntry) ?? 0);
+		this.nextRequestTimes.set(hostEntry, requestTime + this.config.getMinIntervalInMilliseconds(host));
 
 		if (requestTime > now) {
 			await this.wait(requestTime - now, signal);
 		}
 	}
 
-	// The wait time after a temporary error applies to the requests of this worker to the host that do not wait for a
-	// time yet, also when the attempt fails.
-	private delayHost(host: string, delayInMs: number): void {
-		const requestTime = Math.max(Date.now() + delayInMs, this.nextRequestTimes.get(host) ?? 0);
+	// The wait time after a temporary error applies to the requests of this process to the host entry that do not wait
+	// for a time yet, also when the attempt fails.
+	private delayHost(hostEntry: string, delayInMs: number): void {
+		const requestTime = Math.max(Date.now() + delayInMs, this.nextRequestTimes.get(hostEntry) ?? 0);
 
-		this.nextRequestTimes.set(host, requestTime);
+		this.nextRequestTimes.set(hostEntry, requestTime);
 	}
 
 	// The header has a number of seconds or a date.

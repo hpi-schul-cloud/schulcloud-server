@@ -31,7 +31,7 @@ Rejected alternatives:
 - The answer has the source type, a status, the title of the board, and the number of sections and the number of cards of the summary.
 - A check has a time limit.
 - Each user has a maximum number of checks in a time window. The import API counts them in its memory.
-- The import API keeps its own minimum interval for each host ([0024](0024-limits-for-users-and-for-requests-to-the-sources.md)).
+- The import API keeps its own minimum interval for each entry of the permitted hosts ([0024](0024-limits-for-users-and-for-requests-to-the-sources.md)).
 - A check that cannot finish does not block the start of an import.
 
 ## Consequences

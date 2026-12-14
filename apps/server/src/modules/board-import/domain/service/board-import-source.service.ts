@@ -48,18 +48,31 @@ export class BoardImportSourceService {
 
 	// Applies the same rules as resolveSource, for a URL that the worker gets from a source, for example a redirect.
 	public isLinkOfSource(link: string, sourceType: string): boolean {
-		const boardHosts = this.boardImportSourceRegistryService.findByType(sourceType)?.boardHosts ?? [];
-		const isLinkOfSource = this.isLinkToHosts(link, boardHosts);
+		const isLinkOfSource = this.findBoardHostEntry(link, sourceType) !== undefined;
 
 		return isLinkOfSource;
 	}
 
 	// Applies the same rules to the URL of a file. The files of a source can be on other hosts than its boards.
 	public isFileLinkOfSource(link: string, sourceType: string): boolean {
-		const fileHosts = this.boardImportSourceRegistryService.findByType(sourceType)?.fileHosts ?? [];
-		const isFileLinkOfSource = this.isLinkToHosts(link, fileHosts);
+		const isFileLinkOfSource = this.findFileHostEntry(link, sourceType) !== undefined;
 
 		return isFileLinkOfSource;
+	}
+
+	// Gives the entry of the board hosts that the link matches, for example "*.source.example".
+	public findBoardHostEntry(link: string, sourceType: string): string | undefined {
+		const boardHosts = this.boardImportSourceRegistryService.findByType(sourceType)?.boardHosts ?? [];
+		const entry = this.findHostEntry(link, boardHosts);
+
+		return entry;
+	}
+
+	public findFileHostEntry(link: string, sourceType: string): string | undefined {
+		const fileHosts = this.boardImportSourceRegistryService.findByType(sourceType)?.fileHosts ?? [];
+		const entry = this.findHostEntry(link, fileHosts);
+
+		return entry;
 	}
 
 	// The link of a source that accepts only an export file. The import reads no board from such a link.
@@ -76,11 +89,11 @@ export class BoardImportSourceService {
 		return definition?.type;
 	}
 
-	private isLinkToHosts(link: string, hosts: readonly string[]): boolean {
+	private findHostEntry(link: string, hosts: readonly string[]): string | undefined {
 		const parsedLink = this.parseLink(link);
-		const isLinkToHosts = parsedLink !== undefined && hosts.some((entry) => this.isHostInEntry(parsedLink.host, entry));
+		const entry = parsedLink && hosts.find((hostEntry) => this.isHostInEntry(parsedLink.host, hostEntry));
 
-		return isLinkToHosts;
+		return entry;
 	}
 
 	public getSwitchKey(sourceType: string): string {

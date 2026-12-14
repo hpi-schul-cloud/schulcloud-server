@@ -166,7 +166,8 @@ export class BoardImportSourceRequestConfig {
 	@Min(0)
 	public maxRedirects = 3;
 
-	// The minimum time between two requests of one worker to the same host. See ADR 0024.
+	// The minimum time between two requests of one process to the hosts of one entry of the permitted hosts of a
+	// source. See ADR 0024.
 	@ConfigProperty('BOARD_IMPORT_SOURCE_REQUEST_MIN_INTERVAL_IN_MILLISECONDS')
 	@StringToNumber()
 	@IsInt()
