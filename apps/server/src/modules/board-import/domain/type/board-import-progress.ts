@@ -1,4 +1,4 @@
-// Counted in columns, cards and files.
+// Counted in cards.
 export interface BoardImportProgress {
 	total: number;
 	imported: number;
