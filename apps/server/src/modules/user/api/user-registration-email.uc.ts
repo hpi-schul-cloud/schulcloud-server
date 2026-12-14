@@ -100,7 +100,8 @@ export class UserRegistrationEmailUc {
 		}
 
 		const suffix = role === RoleName.STUDENT ? '' : '/byemployee';
-		const url = new URL(`${this.config.host.replace(/\/+$/, '')}/registration/${user.school.id}${suffix}`);
+		const host = this.config.host.endsWith('/') ? this.config.host.slice(0, -1) : this.config.host;
+		const url = new URL(`${host}/registration/${user.school.id}${suffix}`);
 		url.searchParams.set('importHash', importHash);
 		const { title } = this.config;
 		await this.mailService.send(
