@@ -35,7 +35,7 @@ export class BoardImportSourceCheckUc {
 		}
 
 		const source = await this.boardImportSourceResolver.resolveEnabledSource(input);
-		// A rejected input and a link to a file source do not count. Each check that reads a board or a file counts.
+		// A rejected input and a link to a file source do not count against the limit.
 		this.boardImportSourceCheckLimitService.checkLimit(userId);
 		const result = await this.boardImportSourceCheckService.check(source);
 

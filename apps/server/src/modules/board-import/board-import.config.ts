@@ -232,7 +232,6 @@ export class BoardImportFileConfig {
 	public maxTransferDurationInMinutes = 10;
 }
 
-// The check of a source before the start of an import. The limit counts the checks of one user in a fixed window.
 @Configuration()
 export class BoardImportSourceCheckConfig {
 	@ConfigProperty('BOARD_IMPORT_SOURCE_CHECK_TIMEOUT_IN_SECONDS')

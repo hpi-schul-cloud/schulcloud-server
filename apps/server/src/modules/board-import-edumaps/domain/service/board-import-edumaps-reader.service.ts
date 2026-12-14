@@ -48,8 +48,8 @@ export class BoardImportEdumapsReaderService implements BoardImportSourceReader 
 	}
 
 	// Rejects like readBoard. The summary needs no request, because the export holds all of it.
-	public readSummary(source: BoardImportSource, _signal: AbortSignal): Promise<BoardImportSourceSummary> {
-		const summary = Promise.resolve().then(() => this.summarize(source));
+	public async readSummary(source: BoardImportSource, _signal: AbortSignal): Promise<BoardImportSourceSummary> {
+		const summary = await Promise.resolve(this.summarize(source));
 
 		return summary;
 	}

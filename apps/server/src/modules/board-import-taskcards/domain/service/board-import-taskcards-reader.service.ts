@@ -73,7 +73,7 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 		return intermediateBoard;
 	}
 
-	// Rejects like readBoard. The query asks only for the ids, the name and the type.
+	// Rejects like readBoard.
 	public async readSummary(source: BoardImportSource, signal: AbortSignal): Promise<BoardImportSourceSummary> {
 		const board = await this.readBoardFields(source, SUMMARY_QUERY, signal);
 		const summary = summarizeTaskcardsBoard(board);
