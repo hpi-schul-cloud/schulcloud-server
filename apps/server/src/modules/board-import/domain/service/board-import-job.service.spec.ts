@@ -307,4 +307,61 @@ describe(BoardImportJobService.name, () => {
 			});
 		});
 	});
+
+	describe('hideIfFailedOrOverdue', () => {
+		describe('when the repo hides the job', () => {
+			const setup = () => {
+				const now = new Date('2026-01-01T12:00:00.000Z');
+				jest.useFakeTimers({ now });
+
+				const job = boardImportJobFactory.build({ status: BoardImportJobStatus.RUNNING });
+				const createdBefore = new Date(now.getTime() - config.openJobMaxAgeInHours * 60 * 60 * 1000);
+				const startedBefore = new Date(now.getTime() - config.jobMaxDurationInMinutes * 60 * 1000);
+
+				repo.failIfOverdue.mockResolvedValueOnce(true);
+				repo.hideIfFailed.mockResolvedValueOnce(true);
+
+				return { job, createdBefore, startedBefore };
+			};
+
+			it('should fail the job if it is overdue before it hides it', async () => {
+				const { job, createdBefore, startedBefore } = setup();
+
+				await service.hideIfFailedOrOverdue(job.id);
+
+				expect(repo.failIfOverdue).toHaveBeenCalledWith(job.id, createdBefore, startedBefore);
+				expect(repo.failIfOverdue.mock.invocationCallOrder[0]).toBeLessThan(
+					repo.hideIfFailed.mock.invocationCallOrder[0]
+				);
+			});
+
+			it('should hide the job and return true', async () => {
+				const { job } = setup();
+
+				const result = await service.hideIfFailedOrOverdue(job.id);
+
+				expect(repo.hideIfFailed).toHaveBeenCalledWith(job.id);
+				expect(result).toEqual(true);
+			});
+		});
+
+		describe('when the repo does not hide the job', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build({ status: BoardImportJobStatus.FINISHED });
+
+				repo.failIfOverdue.mockResolvedValueOnce(false);
+				repo.hideIfFailed.mockResolvedValueOnce(false);
+
+				return { job };
+			};
+
+			it('should return false', async () => {
+				const { job } = setup();
+
+				const result = await service.hideIfFailedOrOverdue(job.id);
+
+				expect(result).toEqual(false);
+			});
+		});
+	});
 });

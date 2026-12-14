@@ -11,7 +11,8 @@ import { BoardImportJobLimitReachedLoggableException } from '../error';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import { BoardImportJobStatus, type BoardImportSource, type BoardImportTarget } from '../type';
 
-const MILLISECONDS_PER_HOUR = 60 * 60 * 1000;
+const MILLISECONDS_PER_MINUTE = 60 * 1000;
+const MILLISECONDS_PER_HOUR = 60 * MILLISECONDS_PER_MINUTE;
 const MILLISECONDS_PER_DAY = 24 * MILLISECONDS_PER_HOUR;
 
 @Injectable()
@@ -26,7 +27,7 @@ export class BoardImportJobService {
 	// Two requests at the same time can both pass the check, so a user can go above the limit by the number of
 	// parallel requests.
 	public async checkOpenJobLimit(userId: EntityId): Promise<void> {
-		const createdAfter = new Date(Date.now() - this.config.openJobMaxAgeInHours * MILLISECONDS_PER_HOUR);
+		const createdAfter = this.getOpenJobMinCreatedAt();
 		const openJobs = await this.boardImportJobRepo.countOpenByUser(userId, createdAfter);
 		if (openJobs >= this.config.maxOpenJobsPerUser) {
 			throw new BoardImportJobLimitReachedLoggableException(userId);
@@ -84,5 +85,22 @@ export class BoardImportJobService {
 		const jobs = await this.boardImportJobRepo.findByUserAndTarget(userId, target, pagination);
 
 		return jobs;
+	}
+
+	// An overdue open job fails first, because it will not get an end status. A started job is overdue only after its
+	// maximum duration, so that the user cannot stop an import that a worker still runs.
+	// Returns false when the job is neither failed nor overdue.
+	public async hideIfFailedOrOverdue(jobId: EntityId): Promise<boolean> {
+		const startedBefore = new Date(Date.now() - this.config.jobMaxDurationInMinutes * MILLISECONDS_PER_MINUTE);
+		await this.boardImportJobRepo.failIfOverdue(jobId, this.getOpenJobMinCreatedAt(), startedBefore);
+		const isHidden = await this.boardImportJobRepo.hideIfFailed(jobId);
+
+		return isHidden;
+	}
+
+	private getOpenJobMinCreatedAt(): Date {
+		const minCreatedAt = new Date(Date.now() - this.config.openJobMaxAgeInHours * MILLISECONDS_PER_HOUR);
+
+		return minCreatedAt;
 	}
 }

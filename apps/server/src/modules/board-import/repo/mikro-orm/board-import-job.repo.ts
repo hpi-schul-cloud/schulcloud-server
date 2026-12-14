@@ -77,13 +77,29 @@ export class BoardImportJobMikroOrmRepo
 	): Promise<Page<BoardImportJob>> {
 		const [entities, total] = await this.em.findAndCount(
 			BoardImportJobEntity,
-			{ userId: new ObjectId(userId), targetType: target.type, targetId: new ObjectId(target.id) },
+			{
+				userId: new ObjectId(userId),
+				targetType: target.type,
+				targetId: new ObjectId(target.id),
+				isHidden: { $ne: true },
+			},
 			{ orderBy: { createdAt: QueryOrder.DESC }, offset: pagination.skip, limit: pagination.limit, refresh: true }
 		);
 		const domainObjects = entities.flatMap((entity) => this.mapReadableEntityToDO(entity));
 		const page = new Page(domainObjects, total);
 
 		return page;
+	}
+
+	public async hideIfFailed(id: EntityId): Promise<boolean> {
+		const updatedCount = await this.em.nativeUpdate(
+			BoardImportJobEntity,
+			{ id, status: BoardImportJobStatus.FAILED },
+			{ isHidden: true, updatedAt: new Date() }
+		);
+		const isHidden = updatedCount > 0;
+
+		return isHidden;
 	}
 
 	public async countOpenByUser(userId: EntityId, createdAfter: Date): Promise<number> {
@@ -155,6 +171,21 @@ export class BoardImportJobMikroOrmRepo
 		const updatedCount = await this.em.nativeUpdate(
 			BoardImportJobEntity,
 			{ id, status: { $in: OPEN_STATUSES } },
+			{ status: BoardImportJobStatus.FAILED, updatedAt: new Date() }
+		);
+		const isFailed = updatedCount > 0;
+
+		return isFailed;
+	}
+
+	public async failIfOverdue(id: EntityId, createdBefore: Date, startedBefore: Date): Promise<boolean> {
+		const updatedCount = await this.em.nativeUpdate(
+			BoardImportJobEntity,
+			{
+				id,
+				status: { $in: OPEN_STATUSES },
+				$or: [{ startedAt: null, createdAt: { $lt: createdBefore } }, { startedAt: { $lt: startedBefore } }],
+			},
 			{ status: BoardImportJobStatus.FAILED, updatedAt: new Date() }
 		);
 		const isFailed = updatedCount > 0;
