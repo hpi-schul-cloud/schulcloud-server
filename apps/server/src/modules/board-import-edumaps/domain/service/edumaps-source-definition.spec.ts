@@ -1,34 +1,18 @@
-import { BoardImportFileRejectedLoggableException, BoardImportSourceRegistryService } from '@modules/board-import';
-import { Test, type TestingModule } from '@nestjs/testing';
+import { BoardImportFileRejectedLoggableException } from '@modules/board-import';
 import {
 	BOARD_IMPORT_EDUMAPS_EXPORT_MAX_SIZE_IN_BYTES,
 	BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
 	BOARD_IMPORT_EDUMAPS_SWITCH_KEY,
 } from '../../board-import-edumaps.constants';
 import { readEdumapsFixture } from '../../testing';
-import { BoardImportEdumapsSourceService } from './board-import-edumaps-source.service';
+import { EDUMAPS_SOURCE_DEFINITION } from './edumaps-source-definition';
 
-describe(BoardImportEdumapsSourceService.name, () => {
-	let module: TestingModule;
-	let service: BoardImportEdumapsSourceService;
-	let registry: BoardImportSourceRegistryService;
-
-	beforeAll(async () => {
-		module = await Test.createTestingModule({
-			providers: [BoardImportEdumapsSourceService, BoardImportSourceRegistryService],
-		}).compile();
-
-		service = module.get(BoardImportEdumapsSourceService);
-		registry = module.get(BoardImportSourceRegistryService);
-	});
-
-	afterAll(async () => {
-		await module.close();
-	});
+describe('EDUMAPS_SOURCE_DEFINITION', () => {
+	const { importFile } = EDUMAPS_SOURCE_DEFINITION;
 
 	const checkError = (content: string): unknown => {
 		try {
-			service.importFile.check(content);
+			importFile?.check(content);
 		} catch (error: unknown) {
 			return error;
 		}
@@ -36,40 +20,26 @@ describe(BoardImportEdumapsSourceService.name, () => {
 		return undefined;
 	};
 
-	describe('when the service is created', () => {
-		const expectedFileHosts = ['www.edumaps.de', 'playout.edumaps.de', 'team.edumaps.de'];
-
-		it('should register itself as the source Edumaps', () => {
-			const result = registry.findByType(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE);
-
-			expect(result).toEqual({
-				type: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
-				boardHosts: [],
-				fileHosts: expectedFileHosts,
-				switchKey: BOARD_IMPORT_EDUMAPS_SWITCH_KEY,
-				importFile: {
-					maxSizeInBytes: service.importFile.maxSizeInBytes,
-					linkHosts: ['edumaps.de', '*.edumaps.de'],
-					check: expect.any(Function),
-				},
-			});
-		});
-
+	describe('the definition', () => {
 		it('should have the type and the switch key of Edumaps', () => {
-			expect(service.type).toEqual(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE);
-			expect(service.switchKey).toEqual(BOARD_IMPORT_EDUMAPS_SWITCH_KEY);
+			expect(EDUMAPS_SOURCE_DEFINITION.type).toEqual(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE);
+			expect(EDUMAPS_SOURCE_DEFINITION.switchKey).toEqual(BOARD_IMPORT_EDUMAPS_SWITCH_KEY);
 		});
 
 		it('should have no board hosts and the file hosts of Edumaps', () => {
-			expect(service.boardHosts).toEqual([]);
-			expect(service.fileHosts).toEqual(expectedFileHosts);
+			expect(EDUMAPS_SOURCE_DEFINITION.boardHosts).toEqual([]);
+			expect(EDUMAPS_SOURCE_DEFINITION.fileHosts).toEqual(['www.edumaps.de', 'playout.edumaps.de', 'team.edumaps.de']);
+		});
+
+		it('should name the hosts of Edumaps for the hint to use the export file', () => {
+			expect(importFile?.linkHosts).toEqual(['edumaps.de', '*.edumaps.de']);
 		});
 
 		it('should limit the export file to 2 MB', () => {
 			const twoMegabytes = 2 * 1024 * 1024;
 
 			expect(BOARD_IMPORT_EDUMAPS_EXPORT_MAX_SIZE_IN_BYTES).toEqual(twoMegabytes);
-			expect(service.importFile.maxSizeInBytes).toEqual(twoMegabytes);
+			expect(importFile?.maxSizeInBytes).toEqual(twoMegabytes);
 		});
 	});
 
@@ -84,25 +54,19 @@ describe(BoardImportEdumapsSourceService.name, () => {
 			it('should not throw for the sticker wall of the test boards', () => {
 				const content = readEdumapsFixture('export-sticker-wall.json');
 
-				expect(() => service.importFile.check(content)).not.toThrow();
+				expect(() => importFile?.check(content)).not.toThrow();
 			});
 
 			it.each(['1', '2', '3', '4', '17'])('should not throw for the map format %j', (mapformat) => {
 				const content = JSON.stringify({ formatversion: 3, mapdata: { title: 'Map', mapformat } });
 
-				expect(() => service.importFile.check(content)).not.toThrow();
+				expect(() => importFile?.check(content)).not.toThrow();
 			});
 
 			it('should not throw', () => {
 				const { content } = setup();
 
-				expect(() => service.importFile.check(content)).not.toThrow();
-			});
-
-			it('should not throw through the registered definition', () => {
-				const { content } = setup();
-
-				expect(() => registry.findByType(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE)?.importFile?.check(content)).not.toThrow();
+				expect(() => importFile?.check(content)).not.toThrow();
 			});
 		});
 
@@ -140,12 +104,6 @@ describe(BoardImportEdumapsSourceService.name, () => {
 				const error = checkError(JSON.stringify({ formatversion: 1, mapdata: { title: 'Map' } }));
 
 				expect(error).toHaveProperty('message', 'The file is not an Edumaps export of a supported format version.');
-			});
-
-			it('should throw the same exception through the registered definition', () => {
-				const definition = registry.findByType(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE);
-
-				expect(() => definition?.importFile?.check('not json')).toThrow(BoardImportFileRejectedLoggableException);
 			});
 		});
 	});

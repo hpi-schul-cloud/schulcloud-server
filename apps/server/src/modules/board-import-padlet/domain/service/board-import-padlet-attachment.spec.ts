@@ -1,7 +1,6 @@
-import { IntermediateElementType } from '@modules/board-import';
+import { IntermediateElementType, isJsonObject, type JsonObject, toJsonObjects } from '@modules/board-import';
 import { readPadletFixture } from '../../testing';
 import { mapPadletAttachment } from './board-import-padlet-attachment';
-import { isJsonObject, type JsonObject, toJsonObjects } from './padlet-json';
 
 describe('mapPadletAttachment', () => {
 	const isFileOfSource = (): boolean => true;

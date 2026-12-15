@@ -1,4 +1,11 @@
-import { type BoardImportSource, type IntermediateCard, IntermediateElementType } from '@modules/board-import';
+import {
+	type BoardImportSource,
+	type IntermediateCard,
+	IntermediateElementType,
+	isJsonObject,
+	type JsonObject,
+	toJsonObjects,
+} from '@modules/board-import';
 import { BOARD_IMPORT_PADLET_SOURCE_TYPE } from '../../board-import-padlet.constants';
 import { readPadletFixture } from '../../testing';
 import {
@@ -7,7 +14,6 @@ import {
 	PADLET_NOT_SUPPORTED_KIND_CUSTOM_FIELD,
 	type PadletBoardData,
 } from './board-import-padlet-board';
-import { isJsonObject, type JsonObject, toJsonObjects } from './padlet-json';
 
 describe('mapPadletBoard', () => {
 	const isFileOfSource = (): boolean => true;

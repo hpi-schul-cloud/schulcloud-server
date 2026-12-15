@@ -8,9 +8,14 @@ import {
 	IntermediateElementType,
 	type IntermediatePosition,
 	type IntermediateSection,
+	isJsonObject,
+	type JsonObject,
+	toJsonObject,
+	toOptionalNumber,
+	toOptionalText,
+	toText,
 } from '@modules/board-import';
 import { mapPadletAttachment } from './board-import-padlet-attachment';
-import { isJsonObject, type JsonObject, toObject, toOptionalText, toText } from './padlet-json';
 
 export interface PadletBoardData {
 	wall: JsonObject;
@@ -73,14 +78,11 @@ const mapElements = (post: JsonObject, isFileOfSource: (url: string) => boolean)
 	return elements;
 };
 
-const toNumber = (value: unknown): number | undefined =>
-	typeof value === 'number' && Number.isFinite(value) ? value : undefined;
-
 // Padlet gives the place of a post without one as an empty object. The planner leaves out a place outside the map.
 const toCoordinates = (value: unknown): IntermediateCoordinates | undefined => {
-	const place = toObject(value);
-	const latitude = toNumber(place.latitude);
-	const longitude = toNumber(place.longitude);
+	const place = toJsonObject(value);
+	const latitude = toOptionalNumber(place.latitude);
+	const longitude = toOptionalNumber(place.longitude);
 	const coordinates = latitude === undefined || longitude === undefined ? undefined : { latitude, longitude };
 
 	return coordinates;
@@ -97,10 +99,10 @@ const mapLocationName = (post: JsonObject, title: string): IntermediateElement[]
 
 // Each post of a canvas has a free place, also when Padlet gives no numbers for it.
 const toPosition = (post: JsonObject): IntermediatePosition => {
-	const place = toObject(post.position);
+	const place = toJsonObject(post.position);
 	const position: IntermediatePosition = {
-		top: toNumber(post.top) ?? toNumber(place.top) ?? 0,
-		left: toNumber(post.left) ?? toNumber(place.left) ?? 0,
+		top: toOptionalNumber(post.top) ?? toOptionalNumber(place.top) ?? 0,
+		left: toOptionalNumber(post.left) ?? toOptionalNumber(place.left) ?? 0,
 	};
 
 	return position;

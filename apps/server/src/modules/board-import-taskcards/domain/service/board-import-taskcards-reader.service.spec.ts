@@ -7,10 +7,15 @@ import {
 	BoardImportSourceHttpClientService,
 	BoardImportSourceTemporaryError,
 	BoardImportSourceReaderRegistryService,
+	BoardImportSourceRegistryService,
 	type IntermediateBoard,
 } from '@modules/board-import';
 import { boardImportJobFactory } from '@modules/board-import/testing';
-import { BOARD_IMPORT_TASKCARDS_SOURCE_TYPE } from '../../board-import-taskcards.constants';
+import { BOARD_IMPORT_TASKCARDS_CONFIG_TOKEN, BoardImportTaskcardsConfig } from '../../board-import-taskcards.config';
+import {
+	BOARD_IMPORT_TASKCARDS_SOURCE_TYPE,
+	BOARD_IMPORT_TASKCARDS_SWITCH_KEY,
+} from '../../board-import-taskcards.constants';
 import { readTaskcardsFixture } from '../../testing';
 import { BoardImportTaskcardsReaderService } from './board-import-taskcards-reader.service';
 
@@ -34,6 +39,8 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 			providers: [
 				BoardImportTaskcardsReaderService,
 				BoardImportSourceReaderRegistryService,
+				BoardImportSourceRegistryService,
+				{ provide: BOARD_IMPORT_TASKCARDS_CONFIG_TOKEN, useValue: new BoardImportTaskcardsConfig() },
 				{ provide: BoardImportSourceHttpClientService, useValue: createMock<BoardImportSourceHttpClientService>() },
 			],
 		}).compile();
@@ -58,6 +65,20 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 			const result = registry.findByType(BOARD_IMPORT_TASKCARDS_SOURCE_TYPE);
 
 			expect(result).toBe(service);
+		});
+
+		it('should register the source TaskCards with the hosts of the config', () => {
+			const registry = module.get(BoardImportSourceRegistryService);
+			const config = module.get<BoardImportTaskcardsConfig>(BOARD_IMPORT_TASKCARDS_CONFIG_TOKEN);
+
+			const result = registry.findByType(BOARD_IMPORT_TASKCARDS_SOURCE_TYPE);
+
+			expect(result).toEqual({
+				type: BOARD_IMPORT_TASKCARDS_SOURCE_TYPE,
+				switchKey: BOARD_IMPORT_TASKCARDS_SWITCH_KEY,
+				boardHosts: config.boardHosts,
+				fileHosts: config.fileHosts,
+			});
 		});
 	});
 
