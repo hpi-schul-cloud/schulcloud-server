@@ -1,7 +1,7 @@
 /* istanbul ignore file */
 
 import { createRequestLoggerMiddleware, Logger, LOGGER_CONFIG_TOKEN, type LoggerConfig } from '@infra/logger';
-import { BoardImportApiInternalAppModule } from '@modules/board-import/board-import-api-internal.app.module';
+import { InternalServerModule } from '@modules/internal-server/internal-server.app.module';
 import {
 	BoardImportApiAppModule,
 	useBoardImportApiBodyParser,
@@ -33,7 +33,7 @@ async function bootstrap(): Promise<void> {
 
 	const internalServerExpress = express();
 	const internalServerExpressAdapter = new ExpressAdapter(internalServerExpress);
-	const internalServerApp = await createNestApp(BoardImportApiInternalAppModule, internalServerExpressAdapter);
+	const internalServerApp = await createNestApp(InternalServerModule.register(nestApp), internalServerExpressAdapter);
 	await internalServerApp.init();
 
 	const basePath = '/api/v3';

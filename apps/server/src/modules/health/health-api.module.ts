@@ -2,11 +2,8 @@ import { Module, type DynamicModule } from '@nestjs/common';
 
 import { ConfigurationModule } from '@infra/configuration';
 import { LoggerModule } from '@infra/logger';
-import {
-	SESSION_VALKEY_CLIENT_CONFIG_TOKEN,
-	ValkeyClientModule,
-	ValkeyClientSessionConfig,
-} from '@infra/valkey-client';
+import { JWT_WHITELIST_VALKEY_CLIENT, JwtWhitelistStorageModule } from '@infra/jwt-whitelist';
+import { type StorageClient } from '@infra/valkey-client';
 import { HealthController } from './controller';
 import { HEALTH_SESSION_STORAGE_CLIENT } from './health.constants';
 import { HEALTH_CONFIG_TOKEN, HealthConfig } from './health.config';
@@ -20,16 +17,18 @@ import { HealthUC } from './uc';
 	providers: [HealthCheckRepo, HealthService, HealthUC],
 })
 export class HealthApiModule {
-	public static registerWithSessionStorage(): DynamicModule {
+	public static registerWithSessionStorage(client: StorageClient): DynamicModule {
 		return {
 			module: HealthApiModule,
-			imports: [
-				ValkeyClientModule.register({
-					clientInjectionToken: HEALTH_SESSION_STORAGE_CLIENT,
-					configInjectionToken: SESSION_VALKEY_CLIENT_CONFIG_TOKEN,
-					configConstructor: ValkeyClientSessionConfig,
-				}),
-			],
+			providers: [{ provide: HEALTH_SESSION_STORAGE_CLIENT, useValue: client }],
+		};
+	}
+
+	public static registerWithJwtWhitelist(): DynamicModule {
+		return {
+			module: HealthApiModule,
+			imports: [JwtWhitelistStorageModule],
+			providers: [{ provide: HEALTH_SESSION_STORAGE_CLIENT, useExisting: JWT_WHITELIST_VALKEY_CLIENT }],
 		};
 	}
 }
