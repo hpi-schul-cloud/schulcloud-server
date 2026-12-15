@@ -334,10 +334,6 @@ export class BoardImportExporterService {
 		isContinued: boolean,
 		session: BoardImportUserSession
 	): Promise<boolean> {
-		if (!this.h5pImportService.canImport(job, file)) {
-			return false;
-		}
-
 		// An attempt before can stop after it created the H5P element or a link for the file.
 		const elementBefore = isContinued ? await this.findElementBefore(openCard, fileElementId, session) : undefined;
 		const h5pFromBefore = elementBefore?.type === ContentElementType.H5P ? elementBefore : undefined;
@@ -345,6 +341,14 @@ export class BoardImportExporterService {
 			h5pFromBefore !== undefined && 'contentId' in h5pFromBefore.content && !!h5pFromBefore.content.contentId;
 		if (hasContent) {
 			return true;
+		}
+		// The limits can stop a new attempt that an attempt before did not stop.
+		if (!this.h5pImportService.canImport(job, file)) {
+			if (h5pFromBefore !== undefined) {
+				await session.call((token) => this.cardClient.deleteCardElement(token, h5pFromBefore.id));
+			}
+
+			return false;
 		}
 		// The link would not be next to the file element anymore, so a later attempt could not find it.
 		if (elementBefore !== undefined && this.isLinkTo(elementBefore, file.url)) {
