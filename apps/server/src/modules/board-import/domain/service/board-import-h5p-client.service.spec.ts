@@ -157,7 +157,7 @@ describe(BoardImportH5pClientService.name, () => {
 					name: 'no dependency for the main library',
 					build: (params: unknown) => {
 						return {
-							data: { content: params, h5p: { mainLibrary: 'H5P.Flashcards', preloadedDependencies: [] } },
+							data: { content: params, h5p: { mainLibrary: 'H5P.Flashcards' } },
 						};
 					},
 				},

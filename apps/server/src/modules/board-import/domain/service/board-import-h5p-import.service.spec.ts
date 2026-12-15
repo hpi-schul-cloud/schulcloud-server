@@ -55,10 +55,10 @@ describe(BoardImportH5pImportService.name, () => {
 	afterEach(() => {
 		jest.useRealTimers();
 		jest.resetAllMocks();
-		h5pConfig.featureH5pEnabled = false;
 	});
 
 	const setupImport = (props: { startedAt?: Date; sizeInBytes?: number } = {}) => {
+		h5pConfig.featureH5pEnabled = true;
 		const job = boardImportJobFactory.build({ attempts: 1, startedAt: props.startedAt ?? new Date() });
 		const token = 'token';
 		const jobAbortController = new AbortController();
@@ -79,19 +79,39 @@ describe(BoardImportH5pImportService.name, () => {
 		return { job, token, session, jobAbortController, elementId, contentId, file, data, h5pPackage };
 	};
 
-	describe('isEnabled', () => {
+	describe('canImport', () => {
 		it('should return false when the feature is off', () => {
-			const result = service.isEnabled();
+			const { job, file } = setupImport();
+			h5pConfig.featureH5pEnabled = false;
+
+			const result = service.canImport(job, file);
 
 			expect(result).toBe(false);
 		});
 
 		it('should return true when the feature is on', () => {
-			h5pConfig.featureH5pEnabled = true;
+			const { job, file } = setupImport();
 
-			const result = service.isEnabled();
+			const result = service.canImport(job, file);
 
 			expect(result).toBe(true);
+		});
+
+		it('should return false when the source names a size above the limit', () => {
+			const { job, file } = setupImport({ sizeInBytes: h5pConfig.maxSizeInBytes + 1 });
+
+			const result = service.canImport(job, file);
+
+			expect(result).toBe(false);
+		});
+
+		it('should return false when the time for the files of the job is over', () => {
+			const startedAt = new Date(Date.now() - config.jobFileTransferTimeInMinutes * MILLISECONDS_PER_MINUTE);
+			const { job, file } = setupImport({ startedAt });
+
+			const result = service.canImport(job, file);
+
+			expect(result).toBe(false);
 		});
 	});
 

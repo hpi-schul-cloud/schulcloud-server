@@ -253,7 +253,7 @@ export class BoardImportExporterService {
 				continue;
 			}
 
-			// An H5P file that the board has is only a file there, see ADR 0026.
+			// An H5P file that the board has as a file is only a file there, see ADR 0026.
 			const isH5p = isH5pFile(plannedElement) && !isH5pContent;
 			const storedNoteType = noteType ?? (isH5p ? BoardImportNoteType.ELEMENT_SIMPLIFIED : undefined);
 			const notes: BoardImportNote[] = storedNoteType
@@ -334,7 +334,7 @@ export class BoardImportExporterService {
 		isContinued: boolean,
 		session: BoardImportUserSession
 	): Promise<boolean> {
-		if (!this.h5pImportService.isEnabled()) {
+		if (!this.h5pImportService.canImport(job, file)) {
 			return false;
 		}
 

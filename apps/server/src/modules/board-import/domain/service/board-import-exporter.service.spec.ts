@@ -1109,7 +1109,7 @@ describe(BoardImportExporterService.name, () => {
 				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
 				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
 				columnClient.createCard.mockResolvedValueOnce(card);
-				h5pImportService.isEnabled.mockReturnValueOnce(false);
+				h5pImportService.canImport.mockReturnValueOnce(false);
 				fileTransferService.transfer.mockResolvedValueOnce(title === undefined ? {} : { title });
 
 				return { token, session, job, planWithFile, file, fileElement, expectedNote };
@@ -1191,7 +1191,7 @@ describe(BoardImportExporterService.name, () => {
 				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
 				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
 				columnClient.createCard.mockResolvedValueOnce(card);
-				h5pImportService.isEnabled.mockReturnValueOnce(true);
+				h5pImportService.canImport.mockReturnValueOnce(true);
 				cardClient.getAllBoardCardsByIds.mockResolvedValueOnce({ data: [card] });
 				cardClient.createCardElement.mockResolvedValueOnce(
 					createMock<CardControllerCreateElement201Response>({ id: h5pElementId })
@@ -1307,7 +1307,7 @@ describe(BoardImportExporterService.name, () => {
 				const contentId = newId();
 
 				boardsClient.getBoardSkeletonById.mockResolvedValueOnce(createMock<BoardResponse>());
-				h5pImportService.isEnabled.mockReturnValueOnce(true);
+				h5pImportService.canImport.mockReturnValueOnce(true);
 				cardClient.getAllBoardCardsByIds.mockResolvedValue({ data: [card] });
 				cardClient.createCardElement.mockResolvedValueOnce(
 					createMock<CardControllerCreateElement201Response>({ id: newH5pElementId })
@@ -1408,7 +1408,7 @@ describe(BoardImportExporterService.name, () => {
 				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
 				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
 				columnClient.createCard.mockResolvedValueOnce(card);
-				h5pImportService.isEnabled.mockReturnValueOnce(false);
+				h5pImportService.canImport.mockReturnValueOnce(false);
 				fileTransferService.transfer.mockResolvedValueOnce({ failure: BoardImportFileTransferFailure.NOT_AVAILABLE });
 
 				return { token, session, job, planWithFile, fileElement, expectedNote };
