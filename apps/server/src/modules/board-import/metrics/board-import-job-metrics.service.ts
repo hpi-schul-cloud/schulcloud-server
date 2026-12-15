@@ -3,8 +3,7 @@ import { Counter, Histogram } from 'prom-client';
 import { type BoardImportJob } from '../domain/do';
 import { BoardImportSourceRegistryService } from '../domain/service/board-import-source-registry.service';
 import { BoardImportJobLogReason, BoardImportJobStatus } from '../domain/type';
-
-const MILLISECONDS_PER_SECOND = 1000;
+import { MILLISECONDS_PER_SECOND } from '../board-import.constants';
 
 const UNKNOWN_SOURCE = 'unknown';
 

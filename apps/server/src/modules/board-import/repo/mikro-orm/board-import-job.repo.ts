@@ -7,6 +7,7 @@ import { type Pagination } from '@shared/domain/interface';
 import { type EntityId } from '@shared/domain/types';
 import { BaseDomainObjectRepo } from '@shared/repo/base-domain-object.repo';
 import {
+	BOARD_IMPORT_OPEN_JOB_STATUSES,
 	type BoardImportJob,
 	type BoardImportJobCount,
 	BoardImportJobLogReason,
@@ -27,8 +28,6 @@ interface AttemptUpdate {
 	$unset?: Record<string, ''>;
 	$push?: Record<string, unknown>;
 }
-
-const OPEN_STATUSES = [BoardImportJobStatus.WAITING, BoardImportJobStatus.RUNNING];
 
 interface JobCountGroup {
 	_id: { sourceType: string; status: BoardImportJobStatus };
@@ -105,7 +104,7 @@ export class BoardImportJobMikroOrmRepo
 	public async countOpenByUser(userId: EntityId, createdAfter: Date): Promise<number> {
 		const count = await this.em.count(BoardImportJobEntity, {
 			userId: new ObjectId(userId),
-			status: { $in: OPEN_STATUSES },
+			status: { $in: BOARD_IMPORT_OPEN_JOB_STATUSES },
 			createdAt: { $gt: createdAfter },
 		});
 
@@ -116,7 +115,7 @@ export class BoardImportJobMikroOrmRepo
 		const document = await this.em.getCollection(BoardImportJobEntity).findOneAndUpdate(
 			{
 				_id: new ObjectId(id),
-				status: { $in: OPEN_STATUSES },
+				status: { $in: BOARD_IMPORT_OPEN_JOB_STATUSES },
 			},
 			[
 				{
@@ -172,7 +171,7 @@ export class BoardImportJobMikroOrmRepo
 		const now = new Date();
 		const updatedCount = await this.em.nativeUpdate(
 			BoardImportJobEntity,
-			{ id, status: { $in: OPEN_STATUSES } },
+			{ id, status: { $in: BOARD_IMPORT_OPEN_JOB_STATUSES } },
 			{ status: BoardImportJobStatus.FAILED, endedAt: now, updatedAt: now }
 		);
 		const isFailed = updatedCount > 0;
@@ -185,7 +184,7 @@ export class BoardImportJobMikroOrmRepo
 			BoardImportJobEntity,
 			{
 				id,
-				status: { $in: OPEN_STATUSES },
+				status: { $in: BOARD_IMPORT_OPEN_JOB_STATUSES },
 				$or: [{ startedAt: null, createdAt: { $lt: createdBefore } }, { startedAt: { $lt: startedBefore } }],
 			},
 			{ status: BoardImportJobStatus.FAILED, updatedAt: new Date() }
