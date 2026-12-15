@@ -103,6 +103,27 @@ describe(BoardImportH5pImportService.name, () => {
 
 			expect(result).toBe(false);
 		});
+
+		describe('when the board has no H5P elements', () => {
+			const setup = () => {
+				const result = setupImport();
+				h5pConfig.featureColumnBoardH5pEnabled = false;
+
+				return result;
+			};
+
+			afterEach(() => {
+				h5pConfig.featureColumnBoardH5pEnabled = true;
+			});
+
+			it('should return false', () => {
+				const { job, file } = setup();
+
+				const result = service.canImport(job, file);
+
+				expect(result).toBe(false);
+			});
+		});
 	});
 
 	describe('import', () => {

@@ -245,7 +245,16 @@ export class BoardImportExporterService {
 
 			const isH5pContent =
 				isH5pFile(plannedElement) &&
-				(await this.writeH5pElement(job, openCard, elementId, plannedElement, isContinued, session));
+				(await this.writeH5pElement(
+					job,
+					columnIndex,
+					openCard,
+					index,
+					elementId,
+					plannedElement,
+					isContinued,
+					session
+				));
 			const noteType = isH5pContent
 				? undefined
 				: await this.writeElement(job, openCard, elementId, plannedElement, isContinued, session);
@@ -328,7 +337,9 @@ export class BoardImportExporterService {
 	// stay a file. The card then has no H5P element for it. See ADR 0029.
 	private async writeH5pElement(
 		job: BoardImportJob,
+		columnIndex: number,
 		openCard: BoardImportOpenCard,
+		elementIndex: number,
 		fileElementId: EntityId,
 		file: PlannedFileElement,
 		isContinued: boolean,
@@ -336,10 +347,14 @@ export class BoardImportExporterService {
 	): Promise<boolean> {
 		// An attempt before can stop after it created the H5P element or a link for the file.
 		const elementBefore = isContinued ? await this.findElementBefore(openCard, fileElementId, session) : undefined;
-		const h5pFromBefore = elementBefore?.type === ContentElementType.H5P ? elementBefore : undefined;
-		const hasContent =
-			h5pFromBefore !== undefined && 'contentId' in h5pFromBefore.content && !!h5pFromBefore.content.contentId;
-		if (hasContent) {
+		const hasContent = elementBefore !== undefined && this.hasH5pContent(elementBefore);
+		// When the file element of an H5P file before this one is deleted, the H5P element with the content of that
+		// file is directly before this file element. Thus only the stored H5P element of this file counts as its own.
+		const isOwnH5p =
+			elementBefore?.type === ContentElementType.H5P &&
+			(!hasContent || this.isStoredH5pElement(openCard, elementIndex, elementBefore.id));
+		const h5pFromBefore = isOwnH5p ? elementBefore : undefined;
+		if (h5pFromBefore !== undefined && hasContent) {
 			return true;
 		}
 		// The limits can stop a new attempt that an attempt before did not stop.
@@ -357,7 +372,7 @@ export class BoardImportExporterService {
 
 		const h5pElementId =
 			h5pFromBefore?.id ??
-			(await this.createElementBefore(openCard.cardId, fileElementId, ContentElementType.H5P, session));
+			(await this.createH5pElement(job, columnIndex, openCard.cardId, elementIndex, fileElementId, session));
 		const contentId = await this.h5pImportService.import(job, h5pElementId, file, session);
 		if (contentId === undefined) {
 			await session.call((token) => this.cardClient.deleteCardElement(token, h5pElementId));
@@ -369,6 +384,33 @@ export class BoardImportExporterService {
 		await session.call((token) => this.cardClient.updateCardElement(token, h5pElementId, { data }));
 
 		return true;
+	}
+
+	private async createH5pElement(
+		job: BoardImportJob,
+		columnIndex: number,
+		cardId: EntityId,
+		elementIndex: number,
+		fileElementId: EntityId,
+		session: BoardImportUserSession
+	): Promise<EntityId> {
+		const elementId = await this.createElementBefore(cardId, fileElementId, ContentElementType.H5P, session);
+		await this.boardImportJobRepo.setOpenCardH5pElement(job.id, job.attempts, columnIndex, { elementIndex, elementId });
+
+		return elementId;
+	}
+
+	private isStoredH5pElement(openCard: BoardImportOpenCard, elementIndex: number, elementId: EntityId): boolean {
+		const isStored = openCard.h5pElement?.elementIndex === elementIndex && openCard.h5pElement.elementId === elementId;
+
+		return isStored;
+	}
+
+	private hasH5pContent(element: CardResponseElementsInner): boolean {
+		const hasContent =
+			element.type === ContentElementType.H5P && 'contentId' in element.content && !!element.content.contentId;
+
+		return hasContent;
 	}
 
 	// Resolves with the type of the note when the board does not get the content of the element. The card must then

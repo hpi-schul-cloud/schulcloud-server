@@ -31,7 +31,7 @@ export class BoardImportH5pImportService {
 	// Gives false when an import cannot succeed, so that the caller needs no H5P element.
 	public canImport(job: BoardImportJob, file: PlannedFileElement): boolean {
 		const isTooLarge = file.sizeInBytes !== undefined && file.sizeInBytes > this.h5pConfig.maxSizeInBytes;
-		const canImport = !isTooLarge && this.getTimeLimitInMs(job) > 0;
+		const canImport = this.h5pConfig.featureColumnBoardH5pEnabled && !isTooLarge && this.getTimeLimitInMs(job) > 0;
 
 		return canImport;
 	}

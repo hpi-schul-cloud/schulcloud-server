@@ -270,6 +270,12 @@ export class BoardImportH5pConfig {
 	@IsUrl({ require_tld: false })
 	public serviceBaseUrl!: string;
 
+	// The flag of the board app. The client shows no H5P element while it is off, so an H5P file then stays a file.
+	@ConfigProperty('FEATURE_COLUMN_BOARD_H5P_ENABLED')
+	@StringToBoolean()
+	@IsBoolean()
+	public featureColumnBoardH5pEnabled = true;
+
 	// The H5P service keeps an uploaded file in its memory. A larger H5P file stays a file.
 	@ConfigProperty('BOARD_IMPORT_H5P_MAX_SIZE_IN_BYTES')
 	@StringToNumber()

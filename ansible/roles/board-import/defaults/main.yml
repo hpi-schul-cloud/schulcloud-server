@@ -12,4 +12,5 @@ BOARD_IMPORT_WORKER_CPU_LIMITS: "2000m"
 BOARD_IMPORT_WORKER_CPU_REQUESTS: "100m"
 BOARD_IMPORT_WORKER_MEMORY_LIMITS: "2Gi"
 BOARD_IMPORT_WORKER_MEMORY_REQUESTS: "150Mi"
-BOARD_IMPORT_H5P_SERVICE_BASE_URL: "http://api-h5p-svc:4448"
+# Clammit scans the uploads of the H5P editor, so the worker sends its uploads through it also.
+BOARD_IMPORT_H5P_SERVICE_BASE_URL: "{{ 'http://clammit-svc:8438' if WITH_CLAMMIT | default(false) | bool else 'http://api-h5p-svc:4448' }}"
