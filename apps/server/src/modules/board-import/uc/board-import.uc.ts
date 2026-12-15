@@ -52,7 +52,7 @@ export class BoardImportUc {
 		const job = await this.getJob(userId, jobId);
 
 		// The tile of a job without an end status is the only place that shows its progress.
-		const isHidden = await this.boardImportJobService.hideIfFailedOrOverdue(job.id);
+		const isHidden = await this.boardImportJobService.hideIfFailedOrOverdue(job);
 		if (!isHidden) {
 			throw new ConflictException('Only a failed job or an overdue open job can be hidden.');
 		}

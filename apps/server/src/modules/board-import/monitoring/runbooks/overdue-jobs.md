@@ -34,4 +34,4 @@ The labels of the alert give the cluster (`source`), the namespace and the sourc
 
 When the cause is corrected and the message is still in the queue, the next worker takes the job. It sets the job to `failed`, because the maximum duration or the maximum number of attempts is over. The alert then ends. The user can start the import again.
 
-When the message is lost, the job keeps the status `running` until its deletion period ends. The alert stays active for this time. The development team must set the status of such a job.
+When the message is lost, the job keeps the status `running` until its deletion period ends. The alert stays active for this time, or until the user removes the job from the list of imports. This sets the job to `failed`, and the user can start the import again. The log then has the message `Board import job failed` with the ID of the job and the reason `max-duration`.
