@@ -21,15 +21,20 @@ const { redactSecretsInText } = require('../../dist/apps/server/infra/logger/url
 
 const MAX_LEVEL_FILTER = 12;
 
-// The same lookup as the authentication (CustomJwtStrategy): the jwt cookie first, then the Authorization header.
-// The browser sends the cookie, the legacy client sends the header.
+// The schemes of the authentication (Feathers JWTStrategy), without regard to case.
+const AUTHORIZATION_SCHEME = /^(?:Bearer|JWT)\s+/i;
+
+// The jwt cookie first, then the Authorization header: the order of the authentication (CustomJwtStrategy).
+// The browser sends the cookie, the legacy client sends the header. A header without a scheme is taken as the token.
 const getJwtFromRequest = (req) => {
 	const cookies = cookie.parse(req.headers.cookie || '');
 	if (cookies.jwt) {
 		return cookies.jwt;
 	}
-	if (req.headers.authorization) {
-		return req.headers.authorization.replace('Bearer ', '');
+	const { authorization } = req.headers;
+	// Not a text for a repeated header of a hand-built request; the authentication finds no token then either.
+	if (typeof authorization === 'string' && authorization !== '') {
+		return authorization.replace(AUTHORIZATION_SCHEME, '');
 	}
 
 	return undefined;
@@ -46,7 +51,7 @@ const getRequestInfo = (req) => {
 		const token = getJwtFromRequest(req);
 		const decodedJWT = token ? jwt.decode(token) : undefined;
 
-		// user is always an object: a field that is sometimes a text and sometimes an object cannot be indexed in Loki.
+		// user is always an object, so that a log query can rely on one type of the field.
 		if (decodedJWT && decodedJWT.accountId) {
 			info.user = {
 				accountId: decodedJWT.accountId,
@@ -72,35 +77,118 @@ const getRequestInfo = (req) => {
 	return info;
 };
 
-// The logger sets these fields of a log line itself. The same fields of an error are logged under another name,
-// otherwise the logger would overwrite them.
+// Fields of a log line that belong to the logger: it overwrites level and type of an entry, and a timestamp of the
+// entry would replace the time of the line. The same fields of an error are logged under another name.
 const LOGGER_FIELDS = { level: 'errorLevel', type: 'errorType', timestamp: 'errorTimestamp' };
 
 const FALLBACK_MESSAGE = 'Error without a message';
 
 const isNonEmptyText = (value) => typeof value === 'string' && value !== '';
 
+// A number, boolean or bigint as text, so that such a thrown value or message is not lost.
+const toText = (value) => (['number', 'boolean', 'bigint'].includes(typeof value) ? String(value) : value);
+
+const MAX_MESSAGE_LENGTH = 10000;
+
+// Where a long message may be cut. A token, hash or e-mail address contains none of these characters.
+const MESSAGE_SEPARATOR = /[\s,;]/;
+
+// A quoted name, a colon and a quoted or numeric value, as in JSON that was put into a message.
+// The closing quote may be missing at the end of the text (a cut message).
+const JSON_PAIR_IN_TEXT = /"([^"\\]{1,100})"(\s*:\s*)(?:"(?:[^"\\]|\\[\s\S]|\\$)*(?:"|$)|-?\d[\d.eE+-]*)/g;
+// A JSON web token or the start of one: base64url parts joined by dots, the first one a JSON object
+// ("eyJ" is the encoded '{"'). Also matches an encrypted token with five parts, and a token inside a longer word.
+const JWT_IN_TEXT = /eyJ[A-Za-z0-9_-]{1,2000}(?:\.[A-Za-z0-9_-]*){1,4}/g;
+const BCRYPT_HASH_IN_TEXT = /\$2[abxy]?\$\d{2}\$[./A-Za-z0-9]{1,53}/g;
+// Everything around an "@" up to a blank or a punctuation mark that ends an address, so that addresses with
+// letters of any alphabet are found. The last part has letters only: lodash@4.17.21 is not an address.
+const EMAIL_IN_TEXT =
+	/[^\s@"'<>()[\]{},;:\\]{1,64}@[^\s@"'<>()[\]{},;:\\.]{1,63}(?:\.[^\s@"'<>()[\]{},;:\\.]{1,63}){0,7}\.\p{L}{2,63}/gu;
+
+// Replaces the text and number values of secret keys. After a pair with another key the search goes on inside
+// that pair: its value can hold the next pair ("data":"{"password":"..."}").
+const maskJsonPairsInText = (text) => {
+	let result = '';
+	let position = 0;
+	JSON_PAIR_IN_TEXT.lastIndex = 0;
+	let match = JSON_PAIR_IN_TEXT.exec(text);
+	while (match !== null) {
+		const [pair, key, separator] = match;
+		if (isSecretDataKey(key)) {
+			result += `${text.slice(position, match.index)}"${key}"${separator}"<secret>"`;
+			position = match.index + pair.length;
+		} else {
+			JSON_PAIR_IN_TEXT.lastIndex = match.index + 1;
+		}
+		match = JSON_PAIR_IN_TEXT.exec(text);
+	}
+
+	return result + text.slice(position);
+};
+
+/**
+ * Masks secrets and e-mail addresses in the text of an error message. Field values of the entry are masked by their
+ * key (filterSecretValue), a text has no key. Messages are built from request data in places,
+ * so the text is masked by what can be recognized in it:
+ * - text and number values of secret keys in embedded JSON ("password":"...", "cookie":"..."). An object or array
+ *   under a secret key is not replaced as a whole, its values only where their own keys are secret.
+ * - JSON web tokens and bcrypt hashes by their shape,
+ * - e-mail addresses, like the values of the email keys.
+ * Not recognized: other secrets in a free text, other notations such as key=value, and the keys of JSON that is
+ * escaped inside a JSON string (tokens, hashes and addresses in it are still found by their shape).
+ * Only this text is masked: texts in nested fields of the entry are masked by their key as before,
+ * and the response to the client keeps the message.
+ *
+ * A text above the maximum length is cut after the last blank, comma or semicolon before the limit, so the cut
+ * never leaves a part of a token, hash or address at the end. Without such a character only the length is logged.
+ * The limit also bounds the time of the patterns.
+ */
+const maskSecretsInMessage = (text) => {
+	let shown = text;
+	let rest = '';
+	if (text.length > MAX_MESSAGE_LENGTH) {
+		let end = MAX_MESSAGE_LENGTH;
+		while (end > 0 && !MESSAGE_SEPARATOR.test(text[end - 1])) {
+			end -= 1;
+		}
+		shown = text.slice(0, end);
+		rest = `[cut, ${text.length} characters]`;
+	}
+
+	const masked = maskJsonPairsInText(shown)
+		.replace(JWT_IN_TEXT, '<secret>')
+		.replace(BCRYPT_HASH_IN_TEXT, '<secret>')
+		.replace(EMAIL_IN_TEXT, (email) => maskEmail(email));
+
+	return masked + rest;
+};
+
 /**
  * The text for the "message" field of the log line. It is never empty and never an object:
  * the logger writes an entry without a message text as { message: <whole entry> }, i.e. as JSON inside JSON.
  */
 const getLogMessage = (error) => {
-	if (isNonEmptyText(error)) {
-		return error;
+	const thrownText = toText(error);
+	if (isNonEmptyText(thrownText)) {
+		return maskSecretsInMessage(thrownText);
 	}
 
-	const message = getMessageFromUnhandledError(error || {});
+	const message = toText(getMessageFromUnhandledError(error || {}));
 	if (isNonEmptyText(message)) {
-		return message;
+		return maskSecretsInMessage(message);
 	}
 
 	return isNonEmptyText((error || {}).name) ? error.name : FALLBACK_MESSAGE;
 };
 
-// Application errors carry no status code, the log gets the one the response is sent with.
+// An application error without a code gets the one its response is sent with (getErrorResponse).
 const getLogCode = (error) => {
 	if (typeof error !== 'object' || error === null) {
 		return undefined;
+	}
+	if (isSilentError(error)) {
+		// Answered with 200, the client must not see that something failed.
+		return 200;
 	}
 	if (error.code === undefined && isApplicationError(error)) {
 		return getErrorResponseFromBusinessError(error).code;
@@ -111,8 +199,8 @@ const getLogCode = (error) => {
 
 /**
  * The fields of the error for the log line, on the root level of the entry.
- * The message and name of most errors (Feathers, application and built-in errors) are not enumerable,
- * so the spread does not copy them and they are set here.
+ * The spread does not copy what is not enumerable: the message of Feathers, application and built-in errors
+ * and the name of built-in errors. Both are set here.
  */
 const getErrorLogData = (error) => {
 	// Something else than an error was thrown or passed to next(), e.g. a text.
@@ -131,8 +219,9 @@ const getErrorLogData = (error) => {
 	}
 
 	const { message } = error || {};
-	if (typeof message === 'object' && message !== null) {
-		// Kept as data, the message field itself has to be a text.
+	if (typeof message === 'object' && message !== null && !(message instanceof Error)) {
+		// Kept as data and masked by its keys like the other fields, the message field itself has to be a text.
+		// Not for an Error as message: its text is the message of the line, and it would add a stack.
 		fields.errorMessage = message;
 	}
 	fields.message = getLogMessage(error);

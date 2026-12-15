@@ -5,7 +5,6 @@ const { expect } = chai;
 
 const appPromise = require('../../../src/app');
 
-
 describe('sync service', () => {
 	let app;
 	let syncService;
@@ -26,5 +25,17 @@ describe('sync service', () => {
 		for (const method of ['get', 'update', 'patch', 'remove']) {
 			expect(syncService[method]).to.not.exist;
 		}
+	});
+
+	it('does not put the params into the error for invalid params', async () => {
+		const params = { query: { target: 'csv' }, headers: { cookie: 'jwt=secretTokenValue' } };
+
+		const error = await syncService.find(params).then(
+			() => undefined,
+			(err) => err
+		);
+
+		expect(error).to.be.instanceOf(Error);
+		expect(error.message).to.equal('Invalid params for CSVSyncer');
 	});
 });
