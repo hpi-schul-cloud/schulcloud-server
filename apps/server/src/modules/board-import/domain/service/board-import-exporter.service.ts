@@ -85,6 +85,13 @@ const CARD_COLORS: Record<PlannedCardColor, Colors> = {
 	[PlannedCardColor.GREY]: Colors.GREY,
 };
 
+interface H5pElementPlace {
+	columnIndex: number;
+	openCard: BoardImportOpenCard;
+	elementIndex: number;
+	fileElementId: EntityId;
+}
+
 // Creates the board of a board plan through the API of the board, and continues it from the checkpoints of the job.
 // See ADR 0015, ADR 0016, ADR 0018, ADR 0019, ADR 0021, ADR 0022, ADR 0023, ADR 0026 and ADR 0029.
 @Injectable()
@@ -230,12 +237,7 @@ export class BoardImportExporterService {
 		session: BoardImportUserSession
 	): Promise<void> {
 		const { cardId } = openCard;
-		if (plannedCard.title !== '') {
-			await session.call((token) => this.cardClient.updateCardTitle(token, cardId, { title: plannedCard.title }));
-		}
-		if (plannedCard.color !== undefined) {
-			await this.setCardColor(cardId, plannedCard.color, session);
-		}
+		await this.writeCardTitleAndColor(cardId, plannedCard, session);
 
 		for (const [index, plannedElement] of plannedCard.elements.entries()) {
 			const elementId = openCard.elementIds.at(index);
@@ -243,18 +245,9 @@ export class BoardImportExporterService {
 				continue;
 			}
 
+			const h5pPlace: H5pElementPlace = { columnIndex, openCard, elementIndex: index, fileElementId: elementId };
 			const isH5pContent =
-				isH5pFile(plannedElement) &&
-				(await this.writeH5pElement(
-					job,
-					columnIndex,
-					openCard,
-					index,
-					elementId,
-					plannedElement,
-					isContinued,
-					session
-				));
+				isH5pFile(plannedElement) && (await this.writeH5pElement(job, h5pPlace, plannedElement, isContinued, session));
 			const noteType = isH5pContent
 				? undefined
 				: await this.writeElement(job, openCard, elementId, plannedElement, isContinued, session);
@@ -262,20 +255,7 @@ export class BoardImportExporterService {
 				continue;
 			}
 
-			// An H5P file that the board has as a file is only a file there, see ADR 0026.
-			const isH5p = isH5pFile(plannedElement) && !isH5pContent;
-			const storedNoteType = noteType ?? (isH5p ? BoardImportNoteType.ELEMENT_SIMPLIFIED : undefined);
-			const notes: BoardImportNote[] = storedNoteType
-				? [
-						{
-							type: storedNoteType,
-							sectionTitle: plannedColumn.title,
-							cardTitle: plannedCard.title,
-							elementType: toNoteElementType(plannedElement.type),
-							...(isH5p && { elementKind: H5P_ELEMENT_KIND }),
-						},
-					]
-				: [];
+			const notes = this.buildElementNotes(plannedColumn, plannedCard, plannedElement, noteType, isH5pContent);
 			await this.boardImportJobRepo.setWrittenElements(job.id, job.attempts, columnIndex, index + 1, notes);
 			// The note is stored first. Thus a new attempt does not need the element that is deleted here.
 			if ((noteType || isH5pContent) && plannedElement.type === PlannedElementType.FILE) {
@@ -284,6 +264,44 @@ export class BoardImportExporterService {
 		}
 
 		await this.boardImportJobRepo.closeOpenCard(job.id, job.attempts, columnIndex, cardId);
+	}
+
+	private async writeCardTitleAndColor(
+		cardId: EntityId,
+		plannedCard: PlannedCard,
+		session: BoardImportUserSession
+	): Promise<void> {
+		if (plannedCard.title !== '') {
+			await session.call((token) => this.cardClient.updateCardTitle(token, cardId, { title: plannedCard.title }));
+		}
+		if (plannedCard.color !== undefined) {
+			await this.setCardColor(cardId, plannedCard.color, session);
+		}
+	}
+
+	// An H5P file that the board has as a file is only a file there, see ADR 0026.
+	private buildElementNotes(
+		plannedColumn: PlannedColumn,
+		plannedCard: PlannedCard,
+		plannedElement: PlannedElement,
+		noteType: BoardImportNoteType | undefined,
+		isH5pContent: boolean
+	): BoardImportNote[] {
+		const isH5p = isH5pFile(plannedElement) && !isH5pContent;
+		const storedNoteType = noteType ?? (isH5p ? BoardImportNoteType.ELEMENT_SIMPLIFIED : undefined);
+		const notes: BoardImportNote[] = storedNoteType
+			? [
+					{
+						type: storedNoteType,
+						sectionTitle: plannedColumn.title,
+						cardTitle: plannedCard.title,
+						elementType: toNoteElementType(plannedElement.type),
+						...(isH5p && { elementKind: H5P_ELEMENT_KIND }),
+					},
+				]
+			: [];
+
+		return notes;
 	}
 
 	// The colour is optional: a card without it is complete. A 401 is not optional, see ADR 0011.
@@ -337,14 +355,12 @@ export class BoardImportExporterService {
 	// stay a file. The card then has no H5P element for it. See ADR 0029.
 	private async writeH5pElement(
 		job: BoardImportJob,
-		columnIndex: number,
-		openCard: BoardImportOpenCard,
-		elementIndex: number,
-		fileElementId: EntityId,
+		place: H5pElementPlace,
 		file: PlannedFileElement,
 		isContinued: boolean,
 		session: BoardImportUserSession
 	): Promise<boolean> {
+		const { openCard, elementIndex, fileElementId } = place;
 		// An attempt before can stop after it created the H5P element or a link for the file.
 		const elementBefore = isContinued ? await this.findElementBefore(openCard, fileElementId, session) : undefined;
 		const hasContent = elementBefore !== undefined && this.hasH5pContent(elementBefore);
@@ -370,9 +386,7 @@ export class BoardImportExporterService {
 			await session.call((token) => this.cardClient.deleteCardElement(token, elementBefore.id));
 		}
 
-		const h5pElementId =
-			h5pFromBefore?.id ??
-			(await this.createH5pElement(job, columnIndex, openCard.cardId, elementIndex, fileElementId, session));
+		const h5pElementId = h5pFromBefore?.id ?? (await this.createH5pElement(job, place, session));
 		const contentId = await this.h5pImportService.import(job, h5pElementId, file, session);
 		if (contentId === undefined) {
 			await session.call((token) => this.cardClient.deleteCardElement(token, h5pElementId));
@@ -388,13 +402,11 @@ export class BoardImportExporterService {
 
 	private async createH5pElement(
 		job: BoardImportJob,
-		columnIndex: number,
-		cardId: EntityId,
-		elementIndex: number,
-		fileElementId: EntityId,
+		place: H5pElementPlace,
 		session: BoardImportUserSession
 	): Promise<EntityId> {
-		const elementId = await this.createElementBefore(cardId, fileElementId, ContentElementType.H5P, session);
+		const { columnIndex, openCard, elementIndex, fileElementId } = place;
+		const elementId = await this.createElementBefore(openCard.cardId, fileElementId, ContentElementType.H5P, session);
 		await this.boardImportJobRepo.setOpenCardH5pElement(job.id, job.attempts, columnIndex, { elementIndex, elementId });
 
 		return elementId;

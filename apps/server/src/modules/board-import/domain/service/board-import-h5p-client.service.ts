@@ -93,7 +93,7 @@ export class BoardImportH5pClientService {
 		});
 		const contentId = isRecord(response.data) ? response.data.contentId : undefined;
 		if (typeof contentId !== 'string') {
-			throw new Error('The H5P service gave no content ID');
+			throw new TypeError('The H5P service gave no content ID');
 		}
 
 		return contentId;

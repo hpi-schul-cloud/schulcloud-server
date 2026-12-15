@@ -236,9 +236,10 @@ describe(BoardImportH5pClientService.name, () => {
 				async ({ responseData }) => {
 					const { jwt, elementId, abortController, h5pPackage } = setup(responseData);
 
-					await expect(service.createContent(jwt, elementId, h5pPackage, abortController.signal)).rejects.toThrow(
-						'The H5P service gave no content ID'
-					);
+					const promise = service.createContent(jwt, elementId, h5pPackage, abortController.signal);
+
+					await expect(promise).rejects.toThrow(TypeError);
+					await expect(promise).rejects.toThrow('The H5P service gave no content ID');
 				}
 			);
 		});
