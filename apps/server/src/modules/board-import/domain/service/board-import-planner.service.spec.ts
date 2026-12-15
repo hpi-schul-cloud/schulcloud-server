@@ -399,33 +399,34 @@ describe(BoardImportPlannerService.name, () => {
 			});
 		});
 
-		describe('when a card has a text', () => {
-			const setup = (html: string) => {
-				const board = buildBoardWithElements([toText(html)]);
+		describe('when a card has two texts', () => {
+			const setup = (html: string, plannedText: PlannedElement[]) => {
+				const board = buildBoardWithElements([toText(html), toText(html)]);
+				const expectedColumns = toColumns([...plannedText, ...plannedText]);
 
-				return { board };
+				return { board, expectedColumns };
 			};
 
 			it.each<[string, string, PlannedElement[], BoardImportNote[]]>([
 				[
-					'plan the converted text with a note for a format that the text element does not know',
+					'plan the converted texts with one note for a format that the text element does not know',
 					'<div style="text-align:center">Centre</div>',
 					[toPlannedText('<p>Centre</p>')],
 					[{ type: BoardImportNoteType.TEXT_FORMATTING_LOST }],
 				],
 				[
-					'plan visible text with a note for content that the source hides until a click',
+					'plan visible texts with one note for content that the source hides until a click',
 					'<details><p>Solution</p></details>',
 					[toPlannedText('<p>Solution</p>')],
 					[{ type: BoardImportNoteType.HIDDEN_CONTENT_VISIBLE }],
 				],
-				['plan no text element for a text without content after the conversion', '<div><br></div>', [], []],
-			])('should %s', (_name, html, expectedElements, expectedNotes) => {
-				const { board } = setup(html);
+				['plan no text element for texts without content after the conversion', '<div><br></div>', [], []],
+			])('should %s', (_name, html, plannedText, expectedNotes) => {
+				const { board, expectedColumns } = setup(html, plannedText);
 
 				const { columns, notes } = service.plan(board);
 
-				expect({ columns, notes }).toEqual({ columns: toColumns(expectedElements), notes: expectedNotes });
+				expect({ columns, notes }).toEqual({ columns: expectedColumns, notes: expectedNotes });
 			});
 		});
 

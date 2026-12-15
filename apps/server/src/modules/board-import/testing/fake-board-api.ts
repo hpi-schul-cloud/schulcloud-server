@@ -264,13 +264,20 @@ export class FakeBoardApi {
 
 			return Promise.resolve();
 		});
-		cardClient.updateCardElement.mockImplementation((_token, elementId, params: { data: { content: object } }) => {
-			this.journal.push('updateCardElement');
-			const { card, index } = this.findElement(elementId);
-			card.elements[index].content = params.data.content;
+		cardClient.updateCardElement.mockImplementation(
+			(_token, elementId, params: { data: { type: ContentElementType; content: object } }) => {
+				this.journal.push('updateCardElement');
+				const { card, index } = this.findElement(elementId);
+				const element = card.elements[index];
+				// The board API refuses content of another type than the element.
+				if (params.data.type !== element.type) {
+					throw new Error(`The fake board API has no ${params.data.type} element ${elementId}`);
+				}
+				element.content = params.data.content;
 
-			return Promise.resolve(createMock());
-		});
+				return Promise.resolve(createMock());
+			}
+		);
 		cardClient.deleteCardElement.mockImplementation((_token, elementId) => {
 			this.journal.push('deleteCardElement');
 			const { card, index } = this.findElement(elementId);
