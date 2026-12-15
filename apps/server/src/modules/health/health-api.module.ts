@@ -11,15 +11,24 @@ import { HealthCheckRepo } from './repo';
 import { HealthService } from './service';
 import { HealthUC } from './uc';
 
+const imports = [LoggerModule, ConfigurationModule.register(HEALTH_CONFIG_TOKEN, HealthConfig)];
+
 @Module({
-	imports: [LoggerModule, ConfigurationModule.register(HEALTH_CONFIG_TOKEN, HealthConfig)],
+	imports,
+	controllers: [HealthController],
+	providers: [HealthUC, { provide: HealthService, useValue: null }],
+})
+class SessionOnlyHealthModule {}
+
+@Module({
+	imports,
 	controllers: [HealthController],
 	providers: [HealthCheckRepo, HealthService, HealthUC],
 })
 export class HealthApiModule {
-	public static registerWithSessionStorage(client: StorageClient): DynamicModule {
+	public static registerWithSessionStorage(client: StorageClient, withMongoDB = true): DynamicModule {
 		return {
-			module: HealthApiModule,
+			module: withMongoDB ? HealthApiModule : SessionOnlyHealthModule,
 			providers: [{ provide: HEALTH_SESSION_STORAGE_CLIENT, useValue: client }],
 		};
 	}
