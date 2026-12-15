@@ -28,9 +28,9 @@ An element of the type "not supported" can contain the part of its content that 
 
 An H5P file of a source stays a file element in the two models (2026-12-07). The planner marks it in the board plan and adds no other element for it. The exporter writes its import note, which tells the user that the content is only a file ([0026](0026-worker-reads-the-title-of-an-h5p-file-from-the-stream.md)).
 
-When a card has a converted colour, the planner writes the import note for lost formats, one time for the board (2026-12-14). This replaces the rule of 2026-12-01 that a converted colour gets no import note. There is still no note for each card.
+A converted card colour gets the import note for lost formats, one time for the board (2026-12-14).
 
-A source module can use a rule of the worker to select the type of a content (2026-12-15). The worker loads files only with HTTPS. Thus the Edumaps module maps a file or a team text with an HTTP address to a link, not to a file or a collaborative text.
+The Edumaps module maps a file or a team text with an HTTP address to a link, because the worker loads files only with HTTPS (2026-12-15).
 
 ## Context
 

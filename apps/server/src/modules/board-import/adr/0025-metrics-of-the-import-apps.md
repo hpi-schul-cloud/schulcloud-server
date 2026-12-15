@@ -4,7 +4,7 @@
 
 Accepted (2026-12-07)
 
-The import apps also give metrics of the jobs (2026-12-07). The worker counts the finished jobs, the failed jobs and the attempts that get a new attempt, and it measures the duration and the wait time of a job. The import API counts the created jobs and gives the number of open jobs and of overdue jobs. Thus the last consequence no longer holds.
+The import apps also give metrics of the jobs: the created, finished, failed, open and overdue jobs, the repeated attempts, the duration and the wait time (2026-12-07).
 
 ## Context
 

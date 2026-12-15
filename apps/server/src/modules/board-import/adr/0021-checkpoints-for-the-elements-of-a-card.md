@@ -8,7 +8,7 @@ Changes the checkpoint of a card in [0016](0016-checkpoints-and-board-plan-in-th
 
 The progress of a job counts only the complete cards. Columns and files are not steps of the progress (2026-12-10).
 
-The job also stores the number of written elements after a collaborative text editor that gets a text of the source ([0023](0023-board-api-sets-the-first-text-of-a-collaborative-text-editor.md), 2026-12-09). A second write of this text is refused. A new attempt writes an editor without such a text again.
+The job also stores the number of written elements after a collaborative text editor that gets a text of the source ([0023](0023-board-api-sets-the-first-text-of-a-collaborative-text-editor.md), 2026-12-09).
 
 ## Context
 
