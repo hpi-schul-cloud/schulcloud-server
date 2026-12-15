@@ -1152,7 +1152,7 @@ describe(BoardImportExporterService.name, () => {
 				expect(cardClient.deleteCardElement).not.toHaveBeenCalled();
 			});
 
-			it('should not use the H5P service while the import through it is off', async () => {
+			it('should not use the H5P service when it cannot import the file', async () => {
 				const { session, job, planWithFile } = setup();
 
 				await service.export(job, session, planWithFile);
@@ -1162,7 +1162,7 @@ describe(BoardImportExporterService.name, () => {
 			});
 		});
 
-		describe('when the import through the H5P service is on and a card of the plan has an H5P file', () => {
+		describe('when the H5P service can import an H5P file of a card', () => {
 			const setup = (contentId: string | undefined) => {
 				const { token, session } = setupSession();
 				const job = boardImportJobFactory.build();
@@ -1270,7 +1270,7 @@ describe(BoardImportExporterService.name, () => {
 			});
 		});
 
-		describe('when the import through the H5P service is on and an open card has an H5P file', () => {
+		describe('when the H5P service can import an H5P file of an open card', () => {
 			const file: PlannedFileElement = {
 				type: PlannedElementType.FILE,
 				url: 'https://files.example/1',

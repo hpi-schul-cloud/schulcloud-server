@@ -58,7 +58,6 @@ describe(BoardImportH5pImportService.name, () => {
 	});
 
 	const setupImport = (props: { startedAt?: Date; sizeInBytes?: number } = {}) => {
-		h5pConfig.featureH5pEnabled = true;
 		const job = boardImportJobFactory.build({ attempts: 1, startedAt: props.startedAt ?? new Date() });
 		const token = 'token';
 		const jobAbortController = new AbortController();
@@ -80,16 +79,7 @@ describe(BoardImportH5pImportService.name, () => {
 	};
 
 	describe('canImport', () => {
-		it('should return false when the feature is off', () => {
-			const { job, file } = setupImport();
-			h5pConfig.featureH5pEnabled = false;
-
-			const result = service.canImport(job, file);
-
-			expect(result).toBe(false);
-		});
-
-		it('should return true when the feature is on', () => {
+		it('should return true for a file within the limits', () => {
 			const { job, file } = setupImport();
 
 			const result = service.canImport(job, file);

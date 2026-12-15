@@ -353,38 +353,29 @@ describe(BoardImportSourceCheckConfig.name, () => {
 describe(BoardImportH5pConfig.name, () => {
 	const setup = (props: Partial<BoardImportH5pConfig> = {}) => {
 		const config = new BoardImportH5pConfig();
-		Object.assign(config, props);
+		Object.assign(config, { serviceBaseUrl: 'http://api-h5p-svc:4448' }, props);
 
 		return { config };
 	};
 
-	describe('when no value is set', () => {
-		it('should be valid, with the feature off', () => {
+	describe('when only the address of the H5P service is set', () => {
+		it('should be valid, also for an address without a top-level domain', () => {
 			const { config } = setup();
 
 			const errors = validateSync(config);
 
 			expect(errors).toHaveLength(0);
-			expect(config.featureH5pEnabled).toBe(false);
 		});
 	});
 
-	describe('when the feature is on', () => {
-		it('should be invalid without the address of the H5P service', () => {
-			const { config } = setup({ featureH5pEnabled: true });
+	describe('when the address of the H5P service is not set', () => {
+		it('should be invalid', () => {
+			const { config } = setup({ serviceBaseUrl: undefined });
 
 			const errors = validateSync(config);
 
 			expect(errors).toHaveLength(1);
 			expect(errors[0].property).toBe('serviceBaseUrl');
-		});
-
-		it('should be valid with an address without a top-level domain', () => {
-			const { config } = setup({ featureH5pEnabled: true, serviceBaseUrl: 'http://api-h5p-svc:4448' });
-
-			const errors = validateSync(config);
-
-			expect(errors).toHaveLength(0);
 		});
 	});
 

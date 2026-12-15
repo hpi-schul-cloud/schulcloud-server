@@ -13,7 +13,6 @@ import {
 	Min,
 	type ValidationArguments,
 	ValidateBy,
-	ValidateIf,
 } from 'class-validator';
 
 export const BOARD_IMPORT_CONFIG_TOKEN = 'BOARD_IMPORT_CONFIG_TOKEN';
@@ -267,15 +266,9 @@ export class BoardImportSourceCheckConfig {
 // The import of an H5P file through the H5P service. See ADR 0029.
 @Configuration()
 export class BoardImportH5pConfig {
-	@ConfigProperty('FEATURE_BOARD_IMPORT_H5P_ENABLED')
-	@StringToBoolean()
-	@IsBoolean()
-	public featureH5pEnabled = false;
-
 	@ConfigProperty('H5P_EDITOR__SERVICE_BASE_URL')
-	@ValidateIf((config: BoardImportH5pConfig) => config.featureH5pEnabled)
 	@IsUrl({ require_tld: false })
-	public serviceBaseUrl?: string;
+	public serviceBaseUrl!: string;
 
 	// The H5P service keeps an uploaded file in its memory. A larger H5P file stays a file.
 	@ConfigProperty('BOARD_IMPORT_H5P_MAX_SIZE_IN_BYTES')

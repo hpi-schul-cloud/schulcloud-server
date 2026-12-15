@@ -27,7 +27,6 @@ Rejected alternatives:
 - The exporter creates an H5P element before the file element of the plan. The H5P element is the parent of the content. When the content is saved, the H5P element gets the ID of the content, and the exporter deletes the file element after it stored the written element ([0021](0021-checkpoints-for-the-elements-of-a-card.md)). Such a file gets no import note.
 - When a request fails or takes too long, the exporter deletes the H5P element and transfers the file as before ([0019](0019-worker-streams-files-to-the-regular-upload.md), [0026](0026-worker-reads-the-title-of-an-h5p-file-from-the-stream.md)). The cause does not matter. Exceptions are an answer that the token is not valid and the end of the job. They end the attempt.
 - An H5P file has a size limit and a time limit of its own for the H5P service. The time counts against the time for the files of the job ([0022](0022-limits-for-the-files-of-a-job.md)).
-- A switch in the configuration of the worker turns the import through the H5P service on.
 - The egress policy of the worker permits the H5P service in the same namespace.
 
 ## Consequences
