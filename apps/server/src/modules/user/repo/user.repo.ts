@@ -173,6 +173,35 @@ export class UserMikroOrmRepo extends BaseRepo<User> {
 		return foundUsers.map((user) => user.id);
 	}
 
+	public async getOrSetRegistrationHash(user: User, candidate: string): Promise<string | null> {
+		const document = await this._em.getCollection(User).findOneAndUpdate(
+			{ _id: user._id, email: user.email, schoolId: new ObjectId(user.school.id) },
+			[
+				{
+					$set: {
+						importHash: {
+							$cond: [{ $eq: [{ $ifNull: ['$importHash', ''] }, ''] }, candidate, '$importHash'],
+						},
+					},
+				},
+			],
+			{ returnDocument: 'after', projection: { importHash: 1 } }
+		);
+
+		return document?.importHash ?? null;
+	}
+
+	public async markRegistrationMailSent(userId: EntityId): Promise<void> {
+		await this._em.getCollection(User).updateOne({ _id: new ObjectId(userId) }, [
+			{
+				$set: {
+					preferences: { $mergeObjects: ['$preferences', { registrationMailSend: true }] },
+					updatedAt: new Date(),
+				},
+			},
+		]);
+	}
+
 	public async updateUserPreferences(userId: EntityId, preferences: Record<string, unknown>): Promise<void> {
 		const update: Record<string, unknown> = {};
 		for (const [key, value] of Object.entries(preferences)) {

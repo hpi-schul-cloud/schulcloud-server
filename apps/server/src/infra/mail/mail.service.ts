@@ -1,10 +1,11 @@
 import { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { Logger } from '@infra/logger';
-import { Injectable } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { InternalMailConfig } from './interfaces';
 import { SendEmailLoggable } from './loggable';
 import { RecipientAddressesEmptyLoggable } from './loggable/recipient-addresses-empty.loggable';
 import { Mail } from './mail.interface';
+import { NoDeliverableRecipientsException } from './no-deliverable-recipients.exception';
 
 @Injectable()
 export class MailService {
@@ -14,7 +15,7 @@ export class MailService {
 		private readonly logger: Logger
 	) {}
 
-	public async send(data: Mail): Promise<void> {
+	public async send(data: Mail, { logContent = true, requireDelivery = false } = {}): Promise<void> {
 		const { recipients: originalRecipients } = data;
 		if (this.config.blocklistOfEmailDomains.length > 0) {
 			data.recipients = this.filterEmailAdresses(data.recipients) as string[];
@@ -25,6 +26,9 @@ export class MailService {
 
 		if (data.recipients.length === 0) {
 			this.logger.warning(new RecipientAddressesEmptyLoggable(originalRecipients));
+			if (requireDelivery) {
+				throw new NoDeliverableRecipientsException();
+			}
 			return;
 		}
 
@@ -32,13 +36,15 @@ export class MailService {
 			await this.amqpConnection.publish(this.config.exchangeName, this.config.mailSendRoutingKey, data, {
 				persistent: true,
 			});
+		} else if (requireDelivery) {
+			throw new ServiceUnavailableException('Email delivery is disabled');
 		} else {
 			this.logger.debug(
 				new SendEmailLoggable(
 					data.recipients,
 					(data.replyTo || []).join(', '),
 					data.mail.subject,
-					data.mail.plainTextContent || data.mail.htmlContent || '',
+					logContent ? data.mail.plainTextContent || data.mail.htmlContent || '' : '',
 					!!data.mail.attachments
 				)
 			);

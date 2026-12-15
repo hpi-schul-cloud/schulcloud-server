@@ -268,6 +268,16 @@ describe('SchoolMikroOrmRepo', () => {
 
 				expect(result).toEqual(schoolDos);
 			});
+
+			it('recognizes external user management from the stored source', async () => {
+				const { schoolId } = await setup();
+				await em.getCollection(SchoolEntity).updateOne({ _id: new ObjectId(schoolId) }, { $set: { source: 'LDAP' } });
+
+				const school = await repo.getSchoolById(schoolId);
+
+				expect(school.hasExternalUserManagement()).toBe(true);
+				expect(school.isExternal()).toBe(false);
+			});
 		});
 	});
 

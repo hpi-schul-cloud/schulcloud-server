@@ -24,6 +24,7 @@ import { StorageProviderEntity } from './storageprovider.entity';
 export interface SchoolProperties {
 	_id?: string;
 	externalId?: string;
+	source?: string;
 	inMaintenanceSince?: Date;
 	inUserMigration?: boolean;
 	previousExternalId?: string;
@@ -71,6 +72,9 @@ export class SchoolEntity extends BaseEntityWithTimestamps {
 
 	@Property({ nullable: true, fieldName: 'ldapSchoolIdentifier' })
 	externalId?: string;
+
+	@Property({ nullable: true })
+	source?: string;
 
 	@Property({ nullable: true })
 	ldapLastSync?: string;
@@ -137,6 +141,7 @@ export class SchoolEntity extends BaseEntityWithTimestamps {
 	constructor(props: SchoolProperties) {
 		super();
 		this.externalId = props.externalId;
+		this.source = props.source;
 		this.previousExternalId = props.previousExternalId;
 		this.inMaintenanceSince = props.inMaintenanceSince;
 		this.inUserMigration = props.inUserMigration;

@@ -719,6 +719,36 @@ describe('user repo', () => {
 		});
 	});
 
+	describe('school registration email persistence', () => {
+		it('keeps one token across concurrent invitations and preserves existing preferences', async () => {
+			const user = userFactory.build({ importHash: undefined, preferences: { theme: 'dark' } });
+			await em.persist(user).flush();
+
+			const [first, second] = await Promise.all([
+				repo.getOrSetRegistrationHash(user, 'first-token'),
+				repo.getOrSetRegistrationHash(user, 'second-token'),
+			]);
+			await repo.markRegistrationMailSent(user.id);
+
+			em.clear();
+			const persisted = await repo.findById(user.id);
+			expect(first).toEqual(second);
+			expect(['first-token', 'second-token']).toContain(first);
+			expect(persisted.importHash).toBe(first);
+			expect(persisted.preferences).toEqual({ theme: 'dark', registrationMailSend: true });
+		});
+
+		it('preserves a previously issued token and does not issue it for a changed email address', async () => {
+			const user = userFactory.build({ importHash: 'existing-token' });
+			await em.persist(user).flush();
+
+			await expect(repo.getOrSetRegistrationHash(user, 'candidate')).resolves.toBe('existing-token');
+
+			await em.getCollection(User).updateOne({ _id: user._id }, { $set: { email: 'new@example.org' } });
+			await expect(repo.getOrSetRegistrationHash(user, 'candidate')).resolves.toBeNull();
+		});
+	});
+
 	describe('externalId uniqueness', () => {
 		it('should fail to safe the same externalId with the same source', async () => {
 			const externalId = '123';

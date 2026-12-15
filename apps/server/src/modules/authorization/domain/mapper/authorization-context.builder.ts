@@ -19,4 +19,10 @@ export class AuthorizationContextBuilder {
 
 		return context;
 	}
+
+	public static createSchoolUser(
+		permission: Permission.STUDENT_CREATE | Permission.TEACHER_CREATE
+	): AuthorizationContext {
+		return this.build([permission], Action.createSchoolUser);
+	}
 }
