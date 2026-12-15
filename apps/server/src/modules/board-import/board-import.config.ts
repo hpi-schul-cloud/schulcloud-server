@@ -13,6 +13,7 @@ import {
 	Min,
 	type ValidationArguments,
 	ValidateBy,
+	ValidateIf,
 } from 'class-validator';
 
 export const BOARD_IMPORT_CONFIG_TOKEN = 'BOARD_IMPORT_CONFIG_TOKEN';
@@ -21,6 +22,7 @@ export const BOARD_IMPORT_SERVER_API_CONFIG_TOKEN = 'BOARD_IMPORT_SERVER_API_CON
 export const BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN = 'BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN';
 export const BOARD_IMPORT_FILE_CONFIG_TOKEN = 'BOARD_IMPORT_FILE_CONFIG_TOKEN';
 export const BOARD_IMPORT_SOURCE_CHECK_CONFIG_TOKEN = 'BOARD_IMPORT_SOURCE_CHECK_CONFIG_TOKEN';
+export const BOARD_IMPORT_H5P_CONFIG_TOKEN = 'BOARD_IMPORT_H5P_CONFIG_TOKEN';
 
 @Configuration()
 export class BoardImportPublicApiConfig {
@@ -260,4 +262,33 @@ export class BoardImportSourceCheckConfig {
 	@IsInt()
 	@Min(1)
 	public limitWindowInSeconds = 60;
+}
+
+// The import of an H5P file through the H5P service. See ADR 0029.
+@Configuration()
+export class BoardImportH5pConfig {
+	@ConfigProperty('FEATURE_BOARD_IMPORT_H5P_ENABLED')
+	@StringToBoolean()
+	@IsBoolean()
+	public featureH5pEnabled = false;
+
+	@ConfigProperty('H5P_EDITOR__SERVICE_BASE_URL')
+	@ValidateIf((config: BoardImportH5pConfig) => config.featureH5pEnabled)
+	@IsUrl({ require_tld: false })
+	public serviceBaseUrl?: string;
+
+	// The H5P service keeps an uploaded file in its memory. A larger H5P file stays a file.
+	@ConfigProperty('BOARD_IMPORT_H5P_MAX_SIZE_IN_BYTES')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	public maxSizeInBytes = 104857600;
+
+	// The time for the upload and the save of one H5P file. After it, the H5P file stays a file.
+	@ConfigProperty('BOARD_IMPORT_H5P_MAX_DURATION_IN_SECONDS')
+	@StringToNumber()
+	@IsInt()
+	@Min(1)
+	@Max(MAX_TIMER_DELAY_IN_SECONDS)
+	public maxDurationInSeconds = 120;
 }

@@ -38,6 +38,7 @@ import {
 	type PlannedFileElement,
 } from '../type';
 import { BoardImportFileTransferService } from './board-import-file-transfer.service';
+import { BoardImportH5pImportService } from './board-import-h5p-import.service';
 import { BoardImportLinkPreviewService } from './board-import-link-preview.service';
 import { toSafeLinkUrl } from './board-import-link-url';
 import { type BoardImportUserSession } from './board-import-user-session';
@@ -67,7 +68,7 @@ const isWrittenOnlyOnce = (element: PlannedElement): boolean =>
 const toNoteElementType = (type: PlannedElementType): string =>
 	type === PlannedElementType.COLLABORATIVE_TEXT_EDITOR ? IntermediateElementType.COLLABORATIVE_TEXT : type;
 
-const isH5pFile = (element: PlannedElement): boolean =>
+const isH5pFile = (element: PlannedElement): element is PlannedFileElement =>
 	element.type === PlannedElementType.FILE && element.isH5p === true;
 
 const CARD_COLORS: Record<PlannedCardColor, Colors> = {
@@ -85,7 +86,7 @@ const CARD_COLORS: Record<PlannedCardColor, Colors> = {
 };
 
 // Creates the board of a board plan through the API of the board, and continues it from the checkpoints of the job.
-// See ADR 0015, ADR 0016, ADR 0018, ADR 0019, ADR 0021, ADR 0022, ADR 0023 and ADR 0026.
+// See ADR 0015, ADR 0016, ADR 0018, ADR 0019, ADR 0021, ADR 0022, ADR 0023, ADR 0026 and ADR 0029.
 @Injectable()
 export class BoardImportExporterService {
 	constructor(
@@ -95,6 +96,7 @@ export class BoardImportExporterService {
 		private readonly cardClient: CardClientAdapter,
 		private readonly linkPreviewService: BoardImportLinkPreviewService,
 		private readonly fileTransferService: BoardImportFileTransferService,
+		private readonly h5pImportService: BoardImportH5pImportService,
 		private readonly logger: Logger
 	) {}
 
@@ -241,13 +243,18 @@ export class BoardImportExporterService {
 				continue;
 			}
 
-			const noteType = await this.writeElement(job, openCard, elementId, plannedElement, isContinued, session);
+			const isH5pContent =
+				isH5pFile(plannedElement) &&
+				(await this.writeH5pElement(job, openCard, elementId, plannedElement, isContinued, session));
+			const noteType = isH5pContent
+				? undefined
+				: await this.writeElement(job, openCard, elementId, plannedElement, isContinued, session);
 			if (!isWrittenOnlyOnce(plannedElement)) {
 				continue;
 			}
 
 			// An H5P file that the board has is only a file there, see ADR 0026.
-			const isH5p = isH5pFile(plannedElement);
+			const isH5p = isH5pFile(plannedElement) && !isH5pContent;
 			const storedNoteType = noteType ?? (isH5p ? BoardImportNoteType.ELEMENT_SIMPLIFIED : undefined);
 			const notes: BoardImportNote[] = storedNoteType
 				? [
@@ -262,7 +269,7 @@ export class BoardImportExporterService {
 				: [];
 			await this.boardImportJobRepo.setWrittenElements(job.id, job.attempts, columnIndex, index + 1, notes);
 			// The note is stored first. Thus a new attempt does not need the element that is deleted here.
-			if (noteType && plannedElement.type === PlannedElementType.FILE) {
+			if ((noteType || isH5pContent) && plannedElement.type === PlannedElementType.FILE) {
 				await session.call((token) => this.cardClient.deleteCardElement(token, elementId));
 			}
 		}
@@ -314,6 +321,50 @@ export class BoardImportExporterService {
 		);
 
 		return element.id;
+	}
+
+	// Puts an H5P element with the content of an H5P file before the file element. Resolves with true when the card
+	// has that H5P element, so the card must not keep the file element. Resolves with false when the H5P file must
+	// stay a file. The card then has no H5P element for it. See ADR 0029.
+	private async writeH5pElement(
+		job: BoardImportJob,
+		openCard: BoardImportOpenCard,
+		fileElementId: EntityId,
+		file: PlannedFileElement,
+		isContinued: boolean,
+		session: BoardImportUserSession
+	): Promise<boolean> {
+		if (!this.h5pImportService.isEnabled()) {
+			return false;
+		}
+
+		// An attempt before can stop after it created the H5P element or a link for the file.
+		const elementBefore = isContinued ? await this.findElementBefore(openCard, fileElementId, session) : undefined;
+		const h5pFromBefore = elementBefore?.type === ContentElementType.H5P ? elementBefore : undefined;
+		const hasContent =
+			h5pFromBefore !== undefined && 'contentId' in h5pFromBefore.content && !!h5pFromBefore.content.contentId;
+		if (hasContent) {
+			return true;
+		}
+		// The link would not be next to the file element anymore, so a later attempt could not find it.
+		if (elementBefore !== undefined && this.isLinkTo(elementBefore, file.url)) {
+			await session.call((token) => this.cardClient.deleteCardElement(token, elementBefore.id));
+		}
+
+		const h5pElementId =
+			h5pFromBefore?.id ??
+			(await this.createElementBefore(openCard.cardId, fileElementId, ContentElementType.H5P, session));
+		const contentId = await this.h5pImportService.import(job, h5pElementId, file, session);
+		if (contentId === undefined) {
+			await session.call((token) => this.cardClient.deleteCardElement(token, h5pElementId));
+
+			return false;
+		}
+
+		const data = { type: ContentElementType.H5P, content: { contentId } };
+		await session.call((token) => this.cardClient.updateCardElement(token, h5pElementId, { data }));
+
+		return true;
 	}
 
 	// Resolves with the type of the note when the board does not get the content of the element. The card must then
@@ -395,7 +446,9 @@ export class BoardImportExporterService {
 			this.logger.warning('Board import text not transferred', { jobId: job.id, transferFailure });
 		}
 
-		const linkElementId = linkFromBefore ?? (await this.createLinkBefore(openCard.cardId, editorElementId, session));
+		const linkElementId =
+			linkFromBefore ??
+			(await this.createElementBefore(openCard.cardId, editorElementId, ContentElementType.LINK, session));
 		await this.writeLinkToSource(linkElementId, source.url, '', session);
 
 		return BoardImportNoteType.ELEMENT_SIMPLIFIED;
@@ -428,7 +481,8 @@ export class BoardImportExporterService {
 			return BoardImportNoteType.ELEMENT_LEFT_OUT;
 		}
 
-		const linkElementId = linkFromBefore ?? (await this.createLinkBefore(cardId, fileElementId, session));
+		const linkElementId =
+			linkFromBefore ?? (await this.createElementBefore(cardId, fileElementId, ContentElementType.LINK, session));
 
 		await this.writeLinkToSource(linkElementId, url, file.caption ?? file.name, session);
 
@@ -447,18 +501,19 @@ export class BoardImportExporterService {
 		await session.call((token) => this.cardClient.updateCardElement(token, linkElementId, { data }));
 	}
 
-	private async createLinkBefore(
+	private async createElementBefore(
 		cardId: EntityId,
 		elementId: EntityId,
+		type: ContentElementType,
 		session: BoardImportUserSession
 	): Promise<EntityId> {
 		// The card can have fewer elements than the plan, so the position comes from the card.
 		const elements = await this.getCardElements(cardId, session);
 		const index = elements.findIndex((element) => element.id === elementId);
 		const toPosition = index === -1 ? undefined : index;
-		const linkElementId = await this.createElement(cardId, ContentElementType.LINK, session, toPosition);
+		const newElementId = await this.createElement(cardId, type, session, toPosition);
 
-		return linkElementId;
+		return newElementId;
 	}
 
 	// An attempt before can stop after it created the link and before it stored the note. The link is not in the plan
@@ -469,20 +524,34 @@ export class BoardImportExporterService {
 		sourceUrl: string,
 		session: BoardImportUserSession
 	): Promise<EntityId | undefined> {
+		const elementBefore = await this.findElementBefore(openCard, elementId, session);
+		const linkFromBefore =
+			elementBefore !== undefined && this.isLinkTo(elementBefore, sourceUrl) ? elementBefore.id : undefined;
+
+		return linkFromBefore;
+	}
+
+	private isLinkTo(element: CardResponseElementsInner, sourceUrl: string): boolean {
+		const linkUrl =
+			element.type === ContentElementType.LINK && 'url' in element.content ? element.content.url : undefined;
+		const isLinkTo = linkUrl === '' || (linkUrl !== undefined && linkUrl === toSafeLinkUrl(sourceUrl));
+
+		return isLinkTo;
+	}
+
+	// Gives the element directly before an element of the plan, if the plan does not have it.
+	private async findElementBefore(
+		openCard: BoardImportOpenCard,
+		elementId: EntityId,
+		session: BoardImportUserSession
+	): Promise<CardResponseElementsInner | undefined> {
 		const elements = await this.getCardElements(openCard.cardId, session);
 		const index = elements.findIndex((element) => element.id === elementId);
 		const elementBefore = index > 0 ? elements.at(index - 1) : undefined;
-		const linkUrl =
-			elementBefore?.type === ContentElementType.LINK && 'url' in elementBefore.content
-				? elementBefore.content.url
-				: undefined;
-		const isLinkOfElement =
-			elementBefore !== undefined &&
-			(linkUrl === '' || (linkUrl !== undefined && linkUrl === toSafeLinkUrl(sourceUrl))) &&
-			!openCard.elementIds.includes(elementBefore.id);
-		const linkFromBefore = isLinkOfElement ? elementBefore.id : undefined;
+		const isOutsidePlan = elementBefore !== undefined && !openCard.elementIds.includes(elementBefore.id);
+		const extraElement = isOutsidePlan ? elementBefore : undefined;
 
-		return linkFromBefore;
+		return extraElement;
 	}
 
 	private async getCardElements(

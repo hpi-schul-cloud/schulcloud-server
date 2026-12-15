@@ -35,6 +35,7 @@ import {
 } from '../type';
 import { BoardImportExporterService } from './board-import-exporter.service';
 import { BoardImportFileTransferService } from './board-import-file-transfer.service';
+import { BoardImportH5pImportService } from './board-import-h5p-import.service';
 import { BoardImportLinkPreviewService } from './board-import-link-preview.service';
 import { type BoardImportUserSession } from './board-import-user-session';
 
@@ -47,6 +48,7 @@ describe(BoardImportExporterService.name, () => {
 	let cardClient: DeepMocked<CardClientAdapter>;
 	let linkPreviewService: DeepMocked<BoardImportLinkPreviewService>;
 	let fileTransferService: DeepMocked<BoardImportFileTransferService>;
+	let h5pImportService: DeepMocked<BoardImportH5pImportService>;
 	let logger: DeepMocked<Logger>;
 
 	beforeAll(async () => {
@@ -59,6 +61,7 @@ describe(BoardImportExporterService.name, () => {
 				{ provide: CardClientAdapter, useValue: createMock<CardClientAdapter>() },
 				{ provide: BoardImportLinkPreviewService, useValue: createMock<BoardImportLinkPreviewService>() },
 				{ provide: BoardImportFileTransferService, useValue: createMock<BoardImportFileTransferService>() },
+				{ provide: BoardImportH5pImportService, useValue: createMock<BoardImportH5pImportService>() },
 				{ provide: Logger, useValue: createMock<Logger>() },
 			],
 		}).compile();
@@ -70,6 +73,7 @@ describe(BoardImportExporterService.name, () => {
 		cardClient = module.get(CardClientAdapter);
 		linkPreviewService = module.get(BoardImportLinkPreviewService);
 		fileTransferService = module.get(BoardImportFileTransferService);
+		h5pImportService = module.get(BoardImportH5pImportService);
 		logger = module.get(Logger);
 	});
 
@@ -1105,6 +1109,7 @@ describe(BoardImportExporterService.name, () => {
 				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
 				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
 				columnClient.createCard.mockResolvedValueOnce(card);
+				h5pImportService.isEnabled.mockReturnValueOnce(false);
 				fileTransferService.transfer.mockResolvedValueOnce(title === undefined ? {} : { title });
 
 				return { token, session, job, planWithFile, file, fileElement, expectedNote };
@@ -1146,6 +1151,234 @@ describe(BoardImportExporterService.name, () => {
 				expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 1, [expectedNote]]]);
 				expect(cardClient.deleteCardElement).not.toHaveBeenCalled();
 			});
+
+			it('should not use the H5P service while the import through it is off', async () => {
+				const { session, job, planWithFile } = setup();
+
+				await service.export(job, session, planWithFile);
+
+				expect(h5pImportService.import).not.toHaveBeenCalled();
+				expect(cardClient.createCardElement).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the import through the H5P service is on and a card of the plan has an H5P file', () => {
+			const setup = (contentId: string | undefined) => {
+				const { token, session } = setupSession();
+				const job = boardImportJobFactory.build();
+				const file: PlannedFileElement = {
+					type: PlannedElementType.FILE,
+					url: 'https://files.example/1',
+					name: 'exercise.h5p',
+					isH5p: true,
+				};
+				const elements: PlannedElement[] = [{ type: PlannedElementType.TEXT, html: text1 }, file];
+				const planWithFile = boardPlanFactory.build({
+					columns: [{ title: 'Column', cards: [{ title: 'Card', elements }] }],
+				});
+				const card = buildCard(undefined, [newId(), newId()]);
+				const [, fileElement] = card.elements;
+				const fileElementPosition = 1;
+				const h5pElementId = newId();
+				const expectedNote: BoardImportNote = {
+					type: BoardImportNoteType.ELEMENT_SIMPLIFIED,
+					sectionTitle: 'Column',
+					cardTitle: 'Card',
+					elementType: PlannedElementType.FILE,
+					elementKind: H5P_ELEMENT_KIND,
+				};
+
+				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
+				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
+				columnClient.createCard.mockResolvedValueOnce(card);
+				h5pImportService.isEnabled.mockReturnValueOnce(true);
+				cardClient.getAllBoardCardsByIds.mockResolvedValueOnce({ data: [card] });
+				cardClient.createCardElement.mockResolvedValueOnce(
+					createMock<CardControllerCreateElement201Response>({ id: h5pElementId })
+				);
+				h5pImportService.import.mockResolvedValueOnce(contentId);
+				fileTransferService.transfer.mockResolvedValueOnce({});
+
+				return {
+					token,
+					session,
+					job,
+					planWithFile,
+					card,
+					file,
+					fileElement,
+					fileElementPosition,
+					h5pElementId,
+					expectedNote,
+				};
+			};
+
+			describe('when the H5P service saves the content', () => {
+				it('should create an H5P element at the place of the file element and import the file for it', async () => {
+					const { token, session, job, planWithFile, card, file, fileElementPosition, h5pElementId } = setup(newId());
+
+					await service.export(job, session, planWithFile);
+
+					expect(cardClient.createCardElement.mock.calls).toEqual([
+						[token, card.id, { type: ContentElementType.H5P, toPosition: fileElementPosition }],
+					]);
+					expect(h5pImportService.import.mock.calls).toEqual([[job, h5pElementId, file, session]]);
+				});
+
+				it('should set the content of the H5P element and transfer no file', async () => {
+					const contentId = newId();
+					const { token, session, job, planWithFile, h5pElementId } = setup(contentId);
+
+					await service.export(job, session, planWithFile);
+
+					expect(cardClient.updateCardElement).toHaveBeenCalledWith(token, h5pElementId, {
+						data: { type: ContentElementType.H5P, content: { contentId } },
+					});
+					expect(fileTransferService.transfer).not.toHaveBeenCalled();
+				});
+
+				it('should store the written element without a note, then delete the file element', async () => {
+					const { token, session, job, planWithFile, fileElement } = setup(newId());
+
+					await service.export(job, session, planWithFile);
+
+					expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 2, []]]);
+					expect(cardClient.deleteCardElement.mock.calls).toEqual([[token, fileElement.id]]);
+					expect(repo.setWrittenElements.mock.invocationCallOrder[0]).toBeLessThan(
+						cardClient.deleteCardElement.mock.invocationCallOrder[0]
+					);
+				});
+			});
+
+			describe('when the H5P service does not take the file', () => {
+				it('should delete the H5P element and transfer the file to the file element', async () => {
+					const { token, session, job, planWithFile, file, fileElement, h5pElementId } = setup(undefined);
+
+					await service.export(job, session, planWithFile);
+
+					expect(cardClient.deleteCardElement.mock.calls).toEqual([[token, h5pElementId]]);
+					expect(fileTransferService.transfer.mock.calls).toEqual([[job, fileElement.id, file, session]]);
+				});
+
+				it('should store the note that the content is only a file', async () => {
+					const { session, job, planWithFile, expectedNote } = setup(undefined);
+
+					await service.export(job, session, planWithFile);
+
+					expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 2, [expectedNote]]]);
+				});
+			});
+		});
+
+		describe('when the import through the H5P service is on and an open card has an H5P file', () => {
+			const file: PlannedFileElement = {
+				type: PlannedElementType.FILE,
+				url: 'https://files.example/1',
+				name: 'exercise.h5p',
+				isH5p: true,
+			};
+			const planWithFile = boardPlanFactory.build({
+				columns: [{ title: 'Column', cards: [{ title: 'Card', elements: [file] }] }],
+			});
+
+			const setup = (elementBefore: { type: ContentElementType; content: object } | undefined) => {
+				const { token, session } = setupSession();
+				const cardId = newId();
+				const fileElementId = newId();
+				const job = boardImportJobFactory.build({
+					boardId: newId(),
+					checkpoints: [
+						{
+							columnId: newId(),
+							cardIds: [],
+							notes: [],
+							openCard: { cardId, elementIds: [fileElementId], writtenElements: 0 },
+						},
+					],
+				});
+				const card = buildCard(undefined, [fileElementId]);
+				const elementBeforeId = newId();
+				if (elementBefore !== undefined) {
+					card.elements.unshift(
+						createMock<CardResponse['elements'][number]>({ id: elementBeforeId, ...elementBefore })
+					);
+				}
+				const newH5pElementId = newId();
+				const contentId = newId();
+
+				boardsClient.getBoardSkeletonById.mockResolvedValueOnce(createMock<BoardResponse>());
+				h5pImportService.isEnabled.mockReturnValueOnce(true);
+				cardClient.getAllBoardCardsByIds.mockResolvedValue({ data: [card] });
+				cardClient.createCardElement.mockResolvedValueOnce(
+					createMock<CardControllerCreateElement201Response>({ id: newH5pElementId })
+				);
+				h5pImportService.import.mockResolvedValueOnce(contentId);
+
+				return { token, session, job, fileElementId, elementBeforeId, newH5pElementId, contentId };
+			};
+
+			describe('when an attempt before set the content of the H5P element', () => {
+				it('should not import the file again, and delete the file element', async () => {
+					const { token, session, job, fileElementId } = setup({
+						type: ContentElementType.H5P,
+						content: { contentId: newId() },
+					});
+
+					await service.export(job, session, planWithFile);
+
+					expect(h5pImportService.import).not.toHaveBeenCalled();
+					expect(cardClient.createCardElement).not.toHaveBeenCalled();
+					expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 1, []]]);
+					expect(cardClient.deleteCardElement.mock.calls).toEqual([[token, fileElementId]]);
+				});
+			});
+
+			describe('when an attempt before created the H5P element and did not set its content', () => {
+				it.each([{ contentId: null }, {}])('should import the file for that H5P element (%o)', async (content) => {
+					const { token, session, job, elementBeforeId, contentId } = setup({
+						type: ContentElementType.H5P,
+						content,
+					});
+
+					await service.export(job, session, planWithFile);
+
+					expect(cardClient.createCardElement).not.toHaveBeenCalled();
+					expect(h5pImportService.import.mock.calls).toEqual([[job, elementBeforeId, file, session]]);
+					expect(cardClient.updateCardElement).toHaveBeenCalledWith(token, elementBeforeId, {
+						data: { type: ContentElementType.H5P, content: { contentId } },
+					});
+				});
+			});
+
+			describe('when an attempt before created a link for the file', () => {
+				it('should delete the link before it creates the H5P element', async () => {
+					const { token, session, job, fileElementId, elementBeforeId, newH5pElementId } = setup({
+						type: ContentElementType.LINK,
+						content: { url: '', title: '' },
+					});
+
+					await service.export(job, session, planWithFile);
+
+					expect(cardClient.deleteCardElement.mock.calls).toEqual([
+						[token, elementBeforeId],
+						[token, fileElementId],
+					]);
+					expect(cardClient.deleteCardElement.mock.invocationCallOrder[0]).toBeLessThan(
+						cardClient.createCardElement.mock.invocationCallOrder[0]
+					);
+					expect(h5pImportService.import.mock.calls).toEqual([[job, newH5pElementId, file, session]]);
+				});
+			});
+
+			describe('when the card has no element of an attempt before', () => {
+				it('should create the H5P element and import the file for it', async () => {
+					const { session, job, newH5pElementId } = setup(undefined);
+
+					await service.export(job, session, planWithFile);
+
+					expect(h5pImportService.import.mock.calls).toEqual([[job, newH5pElementId, file, session]]);
+				});
+			});
 		});
 
 		describe('when an H5P file is not transferred', () => {
@@ -1175,6 +1408,7 @@ describe(BoardImportExporterService.name, () => {
 				boardsClient.createBoard.mockResolvedValueOnce({ id: newId() });
 				boardsClient.createBoardColumn.mockResolvedValueOnce(buildColumn());
 				columnClient.createCard.mockResolvedValueOnce(card);
+				h5pImportService.isEnabled.mockReturnValueOnce(false);
 				fileTransferService.transfer.mockResolvedValueOnce({ failure: BoardImportFileTransferFailure.NOT_AVAILABLE });
 
 				return { token, session, job, planWithFile, fileElement, expectedNote };
