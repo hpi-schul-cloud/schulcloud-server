@@ -58,6 +58,7 @@ import {
 } from '../../domain';
 import { BoardImportSourceReaderRegistryService } from '../../domain/service/board-import-source-reader-registry.service';
 import { H5P_ELEMENT_KIND, PlannedCardColor } from '../../domain/type';
+import { BoardImportH5pImportService } from '../../domain/service/board-import-h5p-import.service';
 import { BoardImportRunnerService } from '../../domain/service/board-import-runner.service';
 import { BoardImportSourceHttpClientService } from '../../domain/service/board-import-source-http-client.service';
 import { BoardImportJobEntity } from '../../repo/entity';
@@ -1601,6 +1602,9 @@ describe('Board Import Worker (import as the user)', () => {
 			.useValue(createMock<MetaTagsClientAdapter>())
 			.overrideProvider(FilesStorageClientAdapter)
 			.useValue(createMock<FilesStorageClientAdapter>())
+			// No H5P service runs in the test, so each H5P file stays a file. A plain function survives jest.resetAllMocks.
+			.overrideProvider(BoardImportH5pImportService)
+			.useValue({ canImport: (): boolean => false })
 			.compile();
 
 		app = module.createNestApplication();

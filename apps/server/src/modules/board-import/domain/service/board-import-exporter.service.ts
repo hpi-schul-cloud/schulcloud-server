@@ -358,7 +358,7 @@ export class BoardImportExporterService {
 			return true;
 		}
 		// The limits can stop a new attempt that an attempt before did not stop.
-		if (!this.h5pImportService.canImport(job, file)) {
+		if (!this.h5pImportService.canImport(job, file, session)) {
 			if (h5pFromBefore !== undefined) {
 				await session.call((token) => this.cardClient.deleteCardElement(token, h5pFromBefore.id));
 			}

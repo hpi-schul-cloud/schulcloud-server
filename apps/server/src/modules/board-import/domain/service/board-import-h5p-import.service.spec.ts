@@ -80,26 +80,26 @@ describe(BoardImportH5pImportService.name, () => {
 
 	describe('canImport', () => {
 		it('should return true for a file within the limits', () => {
-			const { job, file } = setupImport();
+			const { job, file, session } = setupImport();
 
-			const result = service.canImport(job, file);
+			const result = service.canImport(job, file, session);
 
 			expect(result).toBe(true);
 		});
 
 		it('should return false when the source names a size above the limit', () => {
-			const { job, file } = setupImport({ sizeInBytes: h5pConfig.maxSizeInBytes + 1 });
+			const { job, file, session } = setupImport({ sizeInBytes: h5pConfig.maxSizeInBytes + 1 });
 
-			const result = service.canImport(job, file);
+			const result = service.canImport(job, file, session);
 
 			expect(result).toBe(false);
 		});
 
 		it('should return false when the time for the files of the job is over', () => {
 			const startedAt = new Date(Date.now() - config.jobFileTransferTimeInMinutes * MILLISECONDS_PER_MINUTE);
-			const { job, file } = setupImport({ startedAt });
+			const { job, file, session } = setupImport({ startedAt });
 
-			const result = service.canImport(job, file);
+			const result = service.canImport(job, file, session);
 
 			expect(result).toBe(false);
 		});
@@ -117,9 +117,9 @@ describe(BoardImportH5pImportService.name, () => {
 			});
 
 			it('should return false', () => {
-				const { job, file } = setup();
+				const { job, file, session } = setup();
 
-				const result = service.canImport(job, file);
+				const result = service.canImport(job, file, session);
 
 				expect(result).toBe(false);
 			});
@@ -228,6 +228,15 @@ describe(BoardImportH5pImportService.name, () => {
 				expect(data.destroyed).toBe(true);
 			});
 
+			it('should try the H5P service again for the next file', async () => {
+				const { job, session, elementId, file } = setup();
+
+				await service.import(job, elementId, file, session);
+				const result = service.canImport(job, file, session);
+
+				expect(result).toBe(true);
+			});
+
 			it('should log the status without the address of the file', async () => {
 				const { job, session, elementId, file } = setup();
 
@@ -288,6 +297,48 @@ describe(BoardImportH5pImportService.name, () => {
 					expect.any(String),
 					expect.objectContaining({ isTimeLimitReached: true })
 				);
+			});
+
+			it('should not try the H5P service again in the same attempt', async () => {
+				jest.useFakeTimers();
+				const { job, session, elementId, file, data } = setupImport({ startedAt: new Date() });
+				httpClient.requestFile.mockResolvedValueOnce(data);
+				h5pClient.uploadPackage.mockImplementationOnce(
+					(_token, _data, signal) =>
+						new Promise((_resolve, reject) => {
+							signal.addEventListener('abort', () => reject(new Error('canceled')));
+						})
+				);
+
+				const promise = service.import(job, elementId, file, session);
+				await jest.advanceTimersByTimeAsync(h5pConfig.maxDurationInSeconds * 1000);
+				await promise;
+				const canImport = service.canImport(job, file, session);
+				const result = await service.import(job, elementId, file, session);
+
+				expect(canImport).toBe(false);
+				expect(result).toBeUndefined();
+				expect(httpClient.requestFile).toHaveBeenCalledTimes(1);
+			});
+
+			it('should try the H5P service again in a new attempt', async () => {
+				jest.useFakeTimers();
+				const { job, session, elementId, file, data } = setupImport({ startedAt: new Date() });
+				const { session: newSession } = setupImport();
+				httpClient.requestFile.mockResolvedValueOnce(data);
+				h5pClient.uploadPackage.mockImplementationOnce(
+					(_token, _data, signal) =>
+						new Promise((_resolve, reject) => {
+							signal.addEventListener('abort', () => reject(new Error('canceled')));
+						})
+				);
+
+				const promise = service.import(job, elementId, file, session);
+				await jest.advanceTimersByTimeAsync(h5pConfig.maxDurationInSeconds * 1000);
+				await promise;
+				const result = service.canImport(job, file, newSession);
+
+				expect(result).toBe(true);
 			});
 		});
 

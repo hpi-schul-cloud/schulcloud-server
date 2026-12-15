@@ -20,6 +20,10 @@ const MILLISECONDS_PER_SECOND = 1000;
 // Sends an H5P file of the source to the H5P service, which saves it as the content of an H5P element. See ADR 0029.
 @Injectable()
 export class BoardImportH5pImportService {
+	// After one timeout the H5P service is not tried again in the same attempt, so that the time for the files of the
+	// job stays for the transfer of the other files.
+	private readonly sessionsWithTimeout = new WeakSet<BoardImportUserSession>();
+
 	constructor(
 		private readonly httpClient: BoardImportSourceHttpClientService,
 		private readonly h5pClient: BoardImportH5pClientService,
@@ -29,9 +33,13 @@ export class BoardImportH5pImportService {
 	) {}
 
 	// Gives false when an import cannot succeed, so that the caller needs no H5P element.
-	public canImport(job: BoardImportJob, file: PlannedFileElement): boolean {
+	public canImport(job: BoardImportJob, file: PlannedFileElement, session: BoardImportUserSession): boolean {
 		const isTooLarge = file.sizeInBytes !== undefined && file.sizeInBytes > this.h5pConfig.maxSizeInBytes;
-		const canImport = this.h5pConfig.featureColumnBoardH5pEnabled && !isTooLarge && this.getTimeLimitInMs(job) > 0;
+		const canImport =
+			this.h5pConfig.featureColumnBoardH5pEnabled &&
+			!isTooLarge &&
+			!this.sessionsWithTimeout.has(session) &&
+			this.getTimeLimitInMs(job) > 0;
 
 		return canImport;
 	}
@@ -44,7 +52,7 @@ export class BoardImportH5pImportService {
 		file: PlannedFileElement,
 		session: BoardImportUserSession
 	): Promise<EntityId | undefined> {
-		if (!this.canImport(job, file)) {
+		if (!this.canImport(job, file, session)) {
 			return undefined;
 		}
 
@@ -64,6 +72,9 @@ export class BoardImportH5pImportService {
 			const isUnauthorized = isAxiosError(error) && error.response?.status === HttpStatus.UNAUTHORIZED;
 			if (session.signal.aborted || isUnauthorized) {
 				throw error;
+			}
+			if (timeLimit.signal.aborted) {
+				this.sessionsWithTimeout.add(session);
 			}
 			// The message of the error is not logged, because it can contain the URL of the file.
 			this.logger.info('Board import H5P file not imported through the H5P service', {

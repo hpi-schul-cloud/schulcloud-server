@@ -17,6 +17,7 @@ Rejected: the worker installs the libraries of a file, a check of the libraries 
 - For an H5P file, the worker sends the two requests of the H5P editor to the H5P service, with the token of the user: the upload of the file as a stream, and the save of the content for a new H5P element.
 - When a request fails or takes too long, the exporter deletes the H5P element and transfers the file as before ([0026](0026-worker-reads-the-title-of-an-h5p-file-from-the-stream.md)). The cause does not matter.
 - An H5P file has a size limit and a time limit of its own for the H5P service.
+- After the first H5P file that takes too long, the attempt does not try the H5P service again. Thus an H5P service that does not answer cannot use all of the time for the files of the job.
 - When the namespace has clammit, the worker sends its requests through clammit, as the proxy of the H5P service does for the uploads of the H5P editor. Clammit scans the uploaded file for viruses.
 - When the board has no H5P elements (`FEATURE_COLUMN_BOARD_H5P_ENABLED`), an H5P file stays a file.
 - The open card ([0021](0021-checkpoints-for-the-elements-of-a-card.md)) stores the ID of the H5P element before its content is saved. When the file element of an H5P file is deleted, its H5P element is next to the file element of the next H5P file. A new attempt uses only the stored H5P element of a file, and an H5P element without content.
