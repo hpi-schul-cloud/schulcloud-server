@@ -77,7 +77,7 @@ async function bootstrap(): Promise<void> {
 	// create the internal server module on a separate express instance
 	const internalServerExpress = express();
 	const internalServerExpressAdapter = new ExpressAdapter(internalServerExpress);
-	const internalServerApp = await createNestApp(InternalServerModule, internalServerExpressAdapter);
+	const internalServerApp = await createNestApp(InternalServerModule.register(nestApp), internalServerExpressAdapter);
 	await internalServerApp.init();
 
 	// provide NestJS mail service to feathers app
