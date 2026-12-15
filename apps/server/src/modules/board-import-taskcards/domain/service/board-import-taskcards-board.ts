@@ -353,8 +353,7 @@ const BOARD_TYPES = new Map<unknown, { positionField: string; mapStructure: (boa
 const POSITION_FIELDS = new Set<unknown>([...BOARD_TYPES.values()].map(({ positionField }) => positionField));
 
 // The path starts after the index of the card. The mapping does not read the position fields of the other board
-// types, an error in a connection loses no more
-// than that connection, and the fields for notes are optional.
+// types, an error in a connection loses no more than that connection, and the fields for notes are optional.
 const isCardFieldNotNeeded = (board: JsonObject, pathInCard: unknown[]): boolean => {
 	const [field, subField] = pathInCard;
 	const positionField = BOARD_TYPES.get(board.type)?.positionField;
