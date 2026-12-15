@@ -2,7 +2,7 @@ import { type JwtWhitelistAdapter } from '@infra/jwt-whitelist';
 import { PassportStrategy } from '@nestjs/passport';
 import { WsException } from '@nestjs/websockets';
 import { JwtExtractor } from '@shared/common/utils';
-import { Strategy } from 'passport-jwt';
+import { ExtractJwt, Strategy } from 'passport-jwt';
 import { type ICurrentUser, type InternalJwtAuthGuardConfig, type JwtPayload, StrategyType } from '../interface';
 import { CurrentUserBuilder, JwtStrategyOptionsFactory } from '../mapper';
 
@@ -11,7 +11,10 @@ export class WsJwtStrategy extends PassportStrategy(Strategy, StrategyType.WS_JW
 		private readonly jwtWhitelistAdapter: JwtWhitelistAdapter,
 		config: InternalJwtAuthGuardConfig
 	) {
-		const strategyOptions = JwtStrategyOptionsFactory.build(JwtExtractor.fromCookie('jwt'), config);
+		const strategyOptions = JwtStrategyOptionsFactory.build(
+			ExtractJwt.fromExtractors([JwtExtractor.fromRedeemedTicket(), JwtExtractor.fromCookie('jwt')]),
+			config
+		);
 		super(strategyOptions);
 	}
 

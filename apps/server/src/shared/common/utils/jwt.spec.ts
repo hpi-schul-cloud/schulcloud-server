@@ -47,6 +47,26 @@ describe('JwtExtractor', () => {
 		});
 	});
 
+	describe('fromRedeemedTicket extractor', () => {
+		it('should return the jwt of a redeemed ticket', () => {
+			const extractor = JwtExtractor.fromRedeemedTicket();
+
+			expect(extractor({ ticketJwt: '08154711' })).toEqual('08154711');
+		});
+
+		it('should return null if no ticket was redeemed', () => {
+			const extractor = JwtExtractor.fromRedeemedTicket();
+
+			expect(extractor({})).toEqual(null);
+		});
+
+		it('should return null if the property is not a string', () => {
+			const extractor = JwtExtractor.fromRedeemedTicket();
+
+			expect(extractor({ ticketJwt: 42 })).toEqual(null);
+		});
+	});
+
 	describe('extractJwtFromRequest', () => {
 		describe('when jwt is present in the request', () => {
 			const setup = () => {

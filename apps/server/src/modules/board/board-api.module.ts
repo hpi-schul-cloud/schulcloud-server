@@ -12,6 +12,7 @@ import { RoomModule } from '../room';
 import { BOARD_CONFIG_TOKEN, BoardConfig } from './board.config';
 import { BoardModule } from './board.module';
 import {
+	BoardCollaborationTicketController,
 	BoardController,
 	BoardErrorReportController,
 	CardController,
@@ -19,6 +20,7 @@ import {
 	ElementController,
 } from './controller';
 import { CopyRoomBoardsStep } from './saga';
+import { BoardCollaborationTicketModule } from './ticket';
 import { BOARD_TIMEOUT_CONFIG_TOKEN, BoardTimeoutConfig } from './timeout.config';
 import { BoardErrorReportUc, BoardUc, CardUc, ColumnUc, ElementUc } from './uc';
 
@@ -35,8 +37,16 @@ import { BoardErrorReportUc, BoardUc, CardUc, ColumnUc, ElementUc } from './uc';
 		forwardRef(() => AuthorizationModule),
 		BoardContextApiHelperModule,
 		SagaModule,
+		BoardCollaborationTicketModule,
 	],
-	controllers: [BoardController, ColumnController, CardController, ElementController, BoardErrorReportController],
+	controllers: [
+		BoardController,
+		ColumnController,
+		CardController,
+		ElementController,
+		BoardErrorReportController,
+		BoardCollaborationTicketController,
+	],
 	providers: [BoardUc, BoardErrorReportUc, ColumnUc, CardUc, ElementUc, CopyRoomBoardsStep],
 })
 @RegisterTimeoutConfig(BOARD_TIMEOUT_CONFIG_TOKEN)
