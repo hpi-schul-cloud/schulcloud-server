@@ -13,6 +13,7 @@ import {
 	type IntermediateSection,
 	isJsonObject,
 	type JsonObject,
+	toJsonObject,
 	toJsonObjects,
 	toOptionalNumber,
 	toOptionalText,
@@ -31,7 +32,6 @@ const CHALKBOARD_POSITION_FIELD = 'chalkBoardPosition';
 const WORLD_MAP_POSITION_FIELD = 'worldMapPosition';
 const BLOG_POSITION_FIELD = 'storyPosition';
 const CONNECTIONS_FIELD = 'connections';
-const ATTACHMENTS_FIELD = 'attachments';
 // The source builds a download link for each attachment. When it fails for one attachment, the board is complete
 // without that link.
 const ATTACHMENT_LINK_FIELD = 'downloadLink';
@@ -122,7 +122,7 @@ const mapSections = (board: JsonObject): IntermediateSection[] => {
 		.sort(byPosition);
 	const cards = toJsonObjects(board.cards)
 		.map((card) => {
-			const kanbanPosition = isJsonObject(card.kanbanPosition) ? card.kanbanPosition : {};
+			const kanbanPosition = toJsonObject(card.kanbanPosition);
 
 			return { listId: toText(kanbanPosition.listId), position: toPosition(kanbanPosition.position), card };
 		})
@@ -168,7 +168,7 @@ const toLongitudeOfOneWorld = (longitude: number): number => {
 };
 
 const toCoordinates = (value: unknown): IntermediateCoordinates | undefined => {
-	const position = isJsonObject(value) ? value : {};
+	const position = toJsonObject(value);
 	const latitude = toOptionalNumber(position.lat);
 	const longitude = toOptionalNumber(position.lng);
 	const coordinates =
@@ -257,7 +257,7 @@ const mapOrderedBoard = (board: JsonObject, positionField: string): BoardStructu
 };
 
 const toChalkboardPosition = (value: unknown): IntermediatePosition | undefined => {
-	const chalkboardPosition = isJsonObject(value) ? value : {};
+	const chalkboardPosition = toJsonObject(value);
 	const top = toOptionalNumber(chalkboardPosition.top);
 	const left = toOptionalNumber(chalkboardPosition.left);
 	if (top === undefined || left === undefined) {
@@ -352,7 +352,8 @@ const BOARD_TYPES = new Map<unknown, { positionField: string; mapStructure: (boa
 
 const POSITION_FIELDS = new Set<unknown>([...BOARD_TYPES.values()].map(({ positionField }) => positionField));
 
-// The mapping does not read the position fields of the other board types, an error in a connection loses no more
+// The path starts after the index of the card. The mapping does not read the position fields of the other board
+// types, an error in a connection loses no more
 // than that connection, and the fields for notes are optional.
 const isCardFieldNotNeeded = (board: JsonObject, pathInCard: unknown[]): boolean => {
 	const [field, subField] = pathInCard;
@@ -368,15 +369,14 @@ const isAttachmentLinkPath = (pathInCard: unknown[]): boolean => {
 	const [attachments, attachmentIndex, field] = pathInCard;
 	const isAttachmentLink =
 		pathInCard.length === 3 &&
-		attachments === ATTACHMENTS_FIELD &&
+		attachments === 'attachments' &&
 		typeof attachmentIndex === 'number' &&
 		field === ATTACHMENT_LINK_FIELD;
 
 	return isAttachmentLink;
 };
 
-// Gives true when the board is complete enough for the mapping with the field error at the path of the GraphQL
-// answer.
+// The path is the one of a field error in the GraphQL answer. It starts at the board.
 export const isTaskcardsErrorAccepted = (board: JsonObject, path: unknown[]): boolean => {
 	const [boardField, cards, cardIndex, ...pathInCard] = path;
 	const isCardPath = boardField === 'board' && cards === 'cards' && typeof cardIndex === 'number';

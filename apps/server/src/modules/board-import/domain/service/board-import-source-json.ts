@@ -7,7 +7,6 @@ export const isJsonObject = (value: unknown): value is JsonObject =>
 
 export const toJsonObject = (value: unknown): JsonObject => (isJsonObject(value) ? value : {});
 
-// Entries that are not objects are left out.
 export const toJsonObjects = (value: unknown): JsonObject[] => (Array.isArray(value) ? value.filter(isJsonObject) : []);
 
 export const toText = (value: unknown): string => (typeof value === 'string' ? value : '');

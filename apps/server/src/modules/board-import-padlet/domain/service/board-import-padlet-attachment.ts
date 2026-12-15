@@ -3,6 +3,7 @@ import {
 	IntermediateElementType,
 	type JsonObject,
 	toJsonObject,
+	toOptionalNumber,
 	toOptionalText,
 	toText,
 } from '@modules/board-import';
@@ -46,7 +47,7 @@ const mapFile = (post: JsonObject, link: JsonObject, url: URL): IntermediateElem
 		name: toFileName(link, url),
 		url: url.href,
 		mimeType: toOptionalText(link.content_type),
-		sizeInBytes: typeof link.size === 'number' ? link.size : undefined,
+		sizeInBytes: toOptionalNumber(link.size),
 		caption: toOptionalText(post.attachment_caption),
 		alternativeText: toOptionalText(attachmentProps.alternative_text),
 	};

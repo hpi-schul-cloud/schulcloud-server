@@ -41,10 +41,9 @@ const toId = (value: unknown): string | undefined => {
 
 const toSortIndex = (value: unknown): number => (typeof value === 'number' ? value : 0);
 
-const toAttributes = (item: JsonObject): JsonObject => (isJsonObject(item.attributes) ? item.attributes : {});
+const toAttributes = (item: JsonObject): JsonObject => toJsonObject(item.attributes);
 
-const toArrangement = (wall: JsonObject): JsonObject =>
-	isJsonObject(wall.wish_arrangement) ? wall.wish_arrangement : {};
+const toArrangement = (wall: JsonObject): JsonObject => toJsonObject(wall.wish_arrangement);
 
 // Each Padlet has a default section, but shows its sections only with this setting. The setting does not depend on
 // the view of the Padlet.

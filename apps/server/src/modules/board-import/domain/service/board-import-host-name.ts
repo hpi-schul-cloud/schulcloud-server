@@ -10,7 +10,6 @@ export const isHostName = (host: string): boolean => {
 	return result;
 };
 
-// An entry of a host list is a host name, or "*." plus a domain for all its subdomains.
 export const isHostEntry = (entry: string): boolean => {
 	const host = entry.startsWith(SUBDOMAIN_PREFIX) ? entry.slice(SUBDOMAIN_PREFIX.length) : entry;
 	const result = isHostName(host);
