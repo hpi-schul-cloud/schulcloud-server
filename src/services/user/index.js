@@ -15,7 +15,6 @@ const {
 	RegistrationSchoolService,
 	UsersModelService,
 	UserService,
-	MailRegistrationLink,
 	RegistrationConsentService,
 	registrationConsentServiceHooks,
 	ForcePasswordChange: { ForcePasswordChangeService, ForcePasswordChangeServiceHooks },
@@ -111,11 +110,6 @@ module.exports = (app) => {
 	app.use(adminTeachersRoute, new AdminUsers.AdminUsers('teacher'));
 	const adminTeachersService = app.service(adminTeachersRoute);
 	adminTeachersService.hooks(AdminUsers.adminHookGenerator('TEACHER'));
-
-	const RegistrationLinkRoute = '/users/mail/registrationLink';
-	app.use(RegistrationLinkRoute, new MailRegistrationLink.Service());
-	const RegistrationLinkService = app.service(RegistrationLinkRoute);
-	RegistrationLinkService.hooks(MailRegistrationLink.Hooks);
 
 	const qrRegistrationLinksRoute = '/users/qrRegistrationLink';
 	app.use(qrRegistrationLinksRoute, new QrRegistrationLinks(userModel));

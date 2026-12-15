@@ -124,6 +124,10 @@ export class School extends DomainObject<SchoolProps> {
 		return result;
 	}
 
+	public hasExternalUserManagement(): boolean {
+		return this.isExternal() || Boolean(this.props.source);
+	}
+
 	public isEligibleForExternalInvite(ownSchoolId: EntityId): boolean {
 		const hasEligiblePurpose =
 			this.props.purpose !== SchoolPurpose.EXTERNAL_PERSON_SCHOOL && this.props.purpose !== SchoolPurpose.TOMBSTONE;
@@ -154,6 +158,7 @@ export interface SchoolProps extends AuthorizableObject {
 	name: string;
 	officialSchoolNumber?: string;
 	externalId?: string;
+	source?: string;
 	previousExternalId?: string;
 	inMaintenanceSince?: Date;
 	inUserMigration?: boolean;
