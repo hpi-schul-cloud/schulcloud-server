@@ -112,7 +112,7 @@ describe('mapPadletBoard', () => {
 
 	describe('when the Padlet does not show sections', () => {
 		const setup = () => {
-			const data = readData('grid');
+			const data = readData('grid', false);
 			const expectedSections = [
 				{
 					title: '',
