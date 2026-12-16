@@ -10,5 +10,9 @@ export interface ConsentDocument {
 	title: string;
 	publishedAt: Date;
 	isSchoolDocument: boolean;
-	data: string;
+}
+
+export interface ConsentDocumentFile {
+	title: string;
+	data: Buffer;
 }

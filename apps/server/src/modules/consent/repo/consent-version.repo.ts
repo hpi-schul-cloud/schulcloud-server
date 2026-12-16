@@ -13,6 +13,12 @@ export class ConsentVersionRepo extends BaseRepo<ConsentVersionEntity> {
 		return ConsentVersionEntity;
 	}
 
+	public async findVersionById(id: EntityId): Promise<ConsentVersionEntity | null> {
+		const version = await this._em.findOne(this.entityName, id);
+
+		return version;
+	}
+
 	public async findLatestBySchool(consentType: ConsentType, schoolId: EntityId): Promise<ConsentVersionEntity | null> {
 		const version = await this.findLatest(consentType, new ObjectId(schoolId));
 

@@ -2,6 +2,7 @@ import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { Logger } from '@infra/logger';
 import { ObjectId } from '@mikro-orm/mongodb';
 import { Test, type TestingModule } from '@nestjs/testing';
+import { NotFoundLoggableException } from '@shared/common/loggable-exception';
 import { Base64FileEntity, ConsentVersionEntity, type ConsentVersionEntityProps } from '../entity';
 import { Base64FileRepo, ConsentVersionRepo } from '../repo';
 import { ConsentDocumentService } from './consent-document.service';
@@ -51,7 +52,7 @@ describe(ConsentDocumentService.name, () => {
 		return version;
 	};
 
-	const buildFile = (data = 'data:application/pdf;base64,AAAA'): Base64FileEntity =>
+	const buildFile = (data: string): Base64FileEntity =>
 		new Base64FileEntity({ data, filename: 'Privacy Policy', filetype: 'pdf' });
 
 	describe('findLatestDocument', () => {
@@ -59,15 +60,14 @@ describe(ConsentDocumentService.name, () => {
 			const setup = () => {
 				const schoolId = new ObjectId().toHexString();
 				const version = buildVersion({ schoolId });
-				const file = buildFile();
 				consentVersionRepo.findLatestBySchool.mockResolvedValueOnce(version);
-				base64FileRepo.findFileById.mockResolvedValueOnce(file);
+				base64FileRepo.hasData.mockResolvedValueOnce(true);
 
-				return { schoolId, version, file };
+				return { schoolId, version };
 			};
 
 			it('should return the school document', async () => {
-				const { schoolId, version, file } = setup();
+				const { schoolId, version } = setup();
 
 				const result = await service.findLatestDocument(ConsentType.PRIVACY, schoolId);
 
@@ -76,18 +76,18 @@ describe(ConsentDocumentService.name, () => {
 					title: version.title,
 					publishedAt: version.publishedAt,
 					isSchoolDocument: true,
-					data: file.data,
 				});
 				expect(consentVersionRepo.findLatestBySchool).toHaveBeenCalledWith(ConsentType.PRIVACY, schoolId);
-				expect(base64FileRepo.findFileById).toHaveBeenCalledWith(version.consentDataId);
+				expect(base64FileRepo.hasData).toHaveBeenCalledWith(version.consentDataId);
 			});
 
-			it('should not look up the instance-wide version', async () => {
+			it('should neither look up the instance-wide version nor log a warning', async () => {
 				const { schoolId } = setup();
 
 				await service.findLatestDocument(ConsentType.PRIVACY, schoolId);
 
 				expect(consentVersionRepo.findLatestInstanceWide).not.toHaveBeenCalled();
+				expect(logger.warning).not.toHaveBeenCalled();
 			});
 		});
 
@@ -108,7 +108,7 @@ describe(ConsentDocumentService.name, () => {
 
 				expect(result).toBeNull();
 				expect(consentVersionRepo.findLatestInstanceWide).not.toHaveBeenCalled();
-				expect(base64FileRepo.findFileById).not.toHaveBeenCalled();
+				expect(base64FileRepo.hasData).not.toHaveBeenCalled();
 			});
 		});
 
@@ -116,10 +116,9 @@ describe(ConsentDocumentService.name, () => {
 			const setup = () => {
 				const schoolId = new ObjectId().toHexString();
 				const version = buildVersion();
-				const file = buildFile();
 				consentVersionRepo.findLatestBySchool.mockResolvedValueOnce(null);
 				consentVersionRepo.findLatestInstanceWide.mockResolvedValueOnce(version);
-				base64FileRepo.findFileById.mockResolvedValueOnce(file);
+				base64FileRepo.hasData.mockResolvedValueOnce(true);
 
 				return { schoolId, version };
 			};
@@ -138,7 +137,7 @@ describe(ConsentDocumentService.name, () => {
 			const setup = () => {
 				const version = buildVersion();
 				consentVersionRepo.findLatestInstanceWide.mockResolvedValueOnce(version);
-				base64FileRepo.findFileById.mockResolvedValueOnce(buildFile());
+				base64FileRepo.hasData.mockResolvedValueOnce(true);
 
 				return { version };
 			};
@@ -182,78 +181,104 @@ describe(ConsentDocumentService.name, () => {
 			});
 		});
 
-		describe('when the file of the version is missing', () => {
+		describe('when the file of the version is missing or empty', () => {
 			const setup = () => {
 				const version = buildVersion();
 				consentVersionRepo.findLatestInstanceWide.mockResolvedValueOnce(version);
-				base64FileRepo.findFileById.mockResolvedValueOnce(null);
+				base64FileRepo.hasData.mockResolvedValueOnce(false);
 
 				return { version };
 			};
 
-			it('should return null', async () => {
-				setup();
+			it('should return null and log a warning', async () => {
+				const { version } = setup();
 
 				const result = await service.findLatestDocument(ConsentType.PRIVACY);
 
 				expect(result).toBeNull();
-			});
-
-			it('should log a warning', async () => {
-				const { version } = setup();
-
-				await service.findLatestDocument(ConsentType.PRIVACY);
-
 				expect(logger.warning).toHaveBeenCalledWith(expect.any(String), {
 					consentVersionId: version.id,
 					consentDataId: version.consentDataId,
 				});
 			});
 		});
+	});
 
-		describe('when the file of the version is empty', () => {
+	describe('getDocumentFile', () => {
+		describe('when the file is stored as data url', () => {
 			const setup = () => {
-				consentVersionRepo.findLatestInstanceWide.mockResolvedValueOnce(buildVersion());
-				base64FileRepo.findFileById.mockResolvedValueOnce(buildFile(''));
+				const version = buildVersion();
+				consentVersionRepo.findVersionById.mockResolvedValueOnce(version);
+				base64FileRepo.findFileById.mockResolvedValueOnce(
+					buildFile(`data:application/pdf;base64,${Buffer.from('%PDF-1.4').toString('base64')}`)
+				);
+
+				return { version };
 			};
 
-			it('should return null and log a warning', async () => {
-				setup();
+			it('should return the decoded pdf and the title', async () => {
+				const { version } = setup();
 
-				const result = await service.findLatestDocument(ConsentType.PRIVACY);
+				const result = await service.getDocumentFile(version.id);
 
-				expect(result).toBeNull();
-				expect(logger.warning).toHaveBeenCalledTimes(1);
+				expect(result).toEqual({ title: 'title', data: Buffer.from('%PDF-1.4') });
+				expect(base64FileRepo.findFileById).toHaveBeenCalledWith(version.consentDataId);
 			});
 		});
 
 		describe('when the file is stored as plain base64', () => {
 			const setup = () => {
-				consentVersionRepo.findLatestInstanceWide.mockResolvedValueOnce(buildVersion());
-				base64FileRepo.findFileById.mockResolvedValueOnce(buildFile('AAAA'));
+				const version = buildVersion();
+				consentVersionRepo.findVersionById.mockResolvedValueOnce(version);
+				base64FileRepo.findFileById.mockResolvedValueOnce(buildFile(Buffer.from('%PDF-1.4').toString('base64')));
+
+				return { version };
 			};
 
-			it('should return it as pdf data url like the legacy download', async () => {
-				setup();
+			it('should return the decoded pdf like the legacy download', async () => {
+				const { version } = setup();
 
-				const result = await service.findLatestDocument(ConsentType.PRIVACY);
+				const result = await service.getDocumentFile(version.id);
 
-				expect(result?.data).toEqual('data:application/pdf;base64,AAAA');
+				expect(result.data).toEqual(Buffer.from('%PDF-1.4'));
 			});
 		});
 
-		describe('when a document is found', () => {
+		describe('when the version does not exist', () => {
 			const setup = () => {
-				consentVersionRepo.findLatestInstanceWide.mockResolvedValueOnce(buildVersion());
-				base64FileRepo.findFileById.mockResolvedValueOnce(buildFile());
+				consentVersionRepo.findVersionById.mockResolvedValueOnce(null);
 			};
 
-			it('should not log a warning', async () => {
+			it('should throw a not found exception', async () => {
 				setup();
 
-				await service.findLatestDocument(ConsentType.PRIVACY);
+				await expect(service.getDocumentFile(new ObjectId().toHexString())).rejects.toThrow(NotFoundLoggableException);
+			});
+		});
 
-				expect(logger.warning).not.toHaveBeenCalled();
+		describe('when the version has no document', () => {
+			const setup = () => {
+				const version = buildVersion({ consentDataId: undefined });
+				consentVersionRepo.findVersionById.mockResolvedValueOnce(version);
+
+				return { version };
+			};
+
+			it('should throw a not found exception', async () => {
+				const { version } = setup();
+
+				await expect(service.getDocumentFile(version.id)).rejects.toThrow(NotFoundLoggableException);
+				expect(base64FileRepo.findFileById).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the file is missing or empty', () => {
+			it.each([null, buildFile('')])('should throw a not found exception', async (file) => {
+				const version = buildVersion();
+				consentVersionRepo.findVersionById.mockResolvedValueOnce(version);
+				base64FileRepo.findFileById.mockResolvedValueOnce(file);
+
+				await expect(service.getDocumentFile(version.id)).rejects.toThrow(NotFoundLoggableException);
 			});
 		});
 	});

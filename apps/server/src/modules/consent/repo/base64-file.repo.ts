@@ -15,4 +15,11 @@ export class Base64FileRepo extends BaseRepo<Base64FileEntity> {
 
 		return file;
 	}
+
+	/** checks the file without loading its (large) content */
+	public async hasData(id: EntityId): Promise<boolean> {
+		const count = await this._em.count(this.entityName, { id, data: { $exists: true, $ne: '' } });
+
+		return count > 0;
+	}
 }

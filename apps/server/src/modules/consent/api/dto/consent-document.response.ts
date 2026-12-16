@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 export class ConsentDocumentResponse {
-	@ApiProperty({ description: 'The id of the consent version.' })
+	@ApiProperty({ description: 'The id of the consent version, the file is at /consent-documents/{id}/file.' })
 	id: string;
 
 	@ApiProperty()
@@ -13,14 +13,10 @@ export class ConsentDocumentResponse {
 	@ApiProperty({ description: 'True for a document of the school, false for the instance-wide document.' })
 	isSchoolDocument: boolean;
 
-	@ApiProperty({ description: 'The document as base64 data url.' })
-	data: string;
-
 	constructor(document: ConsentDocumentResponse) {
 		this.id = document.id;
 		this.title = document.title;
 		this.publishedAt = document.publishedAt;
 		this.isSchoolDocument = document.isSchoolDocument;
-		this.data = document.data;
 	}
 }

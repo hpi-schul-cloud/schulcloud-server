@@ -1,12 +1,14 @@
 import { Logger } from '@infra/logger';
 import { Injectable } from '@nestjs/common';
+import { NotFoundLoggableException } from '@shared/common/loggable-exception';
 import { EntityId } from '@shared/domain/types';
 import { Base64FileRepo, ConsentVersionRepo } from '../repo';
-import { ConsentDocument, ConsentType } from './types';
+import { ConsentDocument, ConsentDocumentFile, ConsentType } from './types';
 
 @Injectable()
 export class ConsentDocumentService {
-	private static readonly PDF_DATA_URL_PREFIX = 'data:application/pdf;base64,';
+	// the uploads store data urls, the legacy client also accepted plain base64
+	private static readonly DATA_URL_PREFIX = /^data:[^,]*;base64,/;
 
 	constructor(
 		private readonly consentVersionRepo: ConsentVersionRepo,
@@ -27,8 +29,8 @@ export class ConsentDocumentService {
 			return null;
 		}
 
-		const file = await this.base64FileRepo.findFileById(version.consentDataId);
-		if (!file?.data) {
+		const hasData = await this.base64FileRepo.hasData(version.consentDataId);
+		if (!hasData) {
 			// broken data: the version references a file that was deleted or is empty
 			this.logger.warning('Consent document file is missing or empty, the default document of the theme is shown', {
 				consentVersionId: version.id,
@@ -43,16 +45,24 @@ export class ConsentDocumentService {
 			title: version.title,
 			publishedAt: version.publishedAt,
 			isSchoolDocument: schoolVersion !== null,
-			data: this.toPdfDataUrl(file.data),
 		};
 
 		return document;
 	}
 
-	// the uploads store data urls, but the legacy client also accepted plain base64
-	private toPdfDataUrl(data: string): string {
-		const dataUrl = data.startsWith('data:') ? data : `${ConsentDocumentService.PDF_DATA_URL_PREFIX}${data}`;
+	public async getDocumentFile(consentVersionId: EntityId): Promise<ConsentDocumentFile> {
+		const version = await this.consentVersionRepo.findVersionById(consentVersionId);
+		const file = version?.consentDataId ? await this.base64FileRepo.findFileById(version.consentDataId) : null;
 
-		return dataUrl;
+		if (!version || !file?.data) {
+			throw new NotFoundLoggableException('ConsentDocumentFile', { consentVersionId });
+		}
+
+		const documentFile: ConsentDocumentFile = {
+			title: version.title,
+			data: Buffer.from(file.data.replace(ConsentDocumentService.DATA_URL_PREFIX, ''), 'base64'),
+		};
+
+		return documentFile;
 	}
 }

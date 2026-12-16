@@ -37,6 +37,35 @@ describe(ConsentVersionRepo.name, () => {
 			...props,
 		});
 
+	describe('findVersionById', () => {
+		describe('when the version exists', () => {
+			const setup = async () => {
+				const version = buildVersion();
+				await em.persist(version).flush();
+				em.clear();
+
+				return { version };
+			};
+
+			it('should return it', async () => {
+				const { version } = await setup();
+
+				const result = await repo.findVersionById(version.id);
+
+				expect(result?.id).toEqual(version.id);
+				expect(result?.consentDataId).toEqual(version.consentDataId);
+			});
+		});
+
+		describe('when the version does not exist', () => {
+			it('should return null', async () => {
+				const result = await repo.findVersionById(new ObjectId().toHexString());
+
+				expect(result).toBeNull();
+			});
+		});
+	});
+
 	describe('findLatestBySchool', () => {
 		describe('when the school has several versions', () => {
 			const setup = async () => {

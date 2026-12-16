@@ -89,7 +89,6 @@ describe('ConsentDocument Controller (API)', () => {
 						title: 'title',
 						publishedAt: '2025-01-01T00:00:00.000Z',
 						isSchoolDocument: true,
-						data: 'data:application/pdf;base64,SCHOOL',
 					},
 				});
 			});
@@ -248,6 +247,127 @@ describe('ConsentDocument Controller (API)', () => {
 
 			it('should return 400 for an invalid school id', async () => {
 				const response = await testApiClient.get('latest').query({ consentType: ConsentType.PRIVACY, schoolId: 'abc' });
+
+				expect(response.status).toBe(HttpStatus.BAD_REQUEST);
+			});
+		});
+	});
+
+	describe('GET /consent-documents/:consentVersionId/file', () => {
+		const pdf = Buffer.from('%PDF-1.4 test');
+
+		describe('when the version has a document', () => {
+			const setup = async () => {
+				const { version } = createVersion({}, `data:application/pdf;base64,${pdf.toString('base64')}`);
+				await em.flush();
+				em.clear();
+
+				return { version };
+			};
+
+			it('should return the pdf inline with the given file name', async () => {
+				const { version } = await setup();
+
+				const response = await testApiClient
+					.get(`${version.id}/file`)
+					.query({ fileName: 'Datenschutzerklärung der Schule.pdf' })
+					.buffer(true)
+					.parse((res, callback) => {
+						const chunks: Buffer[] = [];
+						res.on('data', (chunk: Buffer) => chunks.push(chunk));
+						res.on('end', () => callback(null, Buffer.concat(chunks)));
+					});
+
+				expect(response.status).toBe(HttpStatus.OK);
+				expect(response.headers['content-type']).toBe('application/pdf');
+				const encoded = encodeURIComponent('Datenschutzerklärung der Schule.pdf');
+				expect(response.headers['content-disposition']).toBe(
+					`inline; filename="${encoded}"; filename*=UTF-8''${encoded}`
+				);
+				expect(response.body).toEqual(pdf);
+			});
+
+			it('should use the title of the version without file name', async () => {
+				const { version } = await setup();
+
+				const response = await testApiClient.get(`${version.id}/file`);
+
+				expect(response.status).toBe(HttpStatus.OK);
+				expect(response.headers['content-disposition']).toContain(`filename="${encodeURIComponent('title.pdf')}"`);
+			});
+
+			it('should work for logged in users as well', async () => {
+				const { version } = await setup();
+				const { teacherAccount, teacherUser } = UserAndAccountTestFactory.buildTeacher();
+				await em.persist([teacherAccount, teacherUser]).flush();
+				const loggedInClient = await testApiClient.login(teacherAccount);
+
+				const response = await loggedInClient.get(`${version.id}/file`);
+
+				expect(response.status).toBe(HttpStatus.OK);
+			});
+		});
+
+		describe('when the version has no document', () => {
+			const setup = async () => {
+				const version = new ConsentVersionEntity({
+					consentTypes: [ConsentType.PRIVACY],
+					title: 'text only',
+					publishedAt: new Date('2025-01-01'),
+				});
+				await em.persist(version).flush();
+				em.clear();
+
+				return { version };
+			};
+
+			it('should return 404', async () => {
+				const { version } = await setup();
+
+				const response = await testApiClient.get(`${version.id}/file`);
+
+				expect(response.status).toBe(HttpStatus.NOT_FOUND);
+			});
+		});
+
+		describe('when the file was deleted', () => {
+			const setup = async () => {
+				const { version, file } = createVersion();
+				await em.flush();
+				await em.nativeDelete(Base64FileEntity, { id: file.id });
+				em.clear();
+
+				return { version };
+			};
+
+			it('should return 404', async () => {
+				const { version } = await setup();
+
+				const response = await testApiClient.get(`${version.id}/file`);
+
+				expect(response.status).toBe(HttpStatus.NOT_FOUND);
+			});
+		});
+
+		describe('when the version does not exist', () => {
+			it('should return 404', async () => {
+				const response = await testApiClient.get(`${new ObjectId().toHexString()}/file`);
+
+				expect(response.status).toBe(HttpStatus.NOT_FOUND);
+			});
+		});
+
+		describe('when the params are invalid', () => {
+			it('should return 400 for an invalid id', async () => {
+				const response = await testApiClient.get('abc/file');
+
+				expect(response.status).toBe(HttpStatus.BAD_REQUEST);
+			});
+
+			it('should return 400 for a too long file name', async () => {
+				const response = await testApiClient
+					.get(`${new ObjectId().toHexString()}/file`)
+					.query({ fileName: 'a'.repeat(101) });
 
 				expect(response.status).toBe(HttpStatus.BAD_REQUEST);
 			});

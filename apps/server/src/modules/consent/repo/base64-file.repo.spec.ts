@@ -68,4 +68,30 @@ describe(Base64FileRepo.name, () => {
 			});
 		});
 	});
+
+	describe('hasData', () => {
+		const setup = async () => {
+			const withData = new Base64FileEntity({ data: 'data:application/pdf;base64,AAAA', filename: 'a' });
+			const empty = new Base64FileEntity({ data: '', filename: 'b' });
+			await em.persist([withData, empty]).flush();
+			const { insertedId: withoutData } = await em.getCollection('base64files').insertOne({ filename: 'c' });
+			em.clear();
+
+			return { withData, empty, withoutData: withoutData.toHexString() };
+		};
+
+		it('should be true for a file with data', async () => {
+			const { withData } = await setup();
+
+			await expect(repo.hasData(withData.id)).resolves.toBe(true);
+		});
+
+		it('should be false for an empty file, a file without data and a missing file', async () => {
+			const { empty, withoutData } = await setup();
+
+			await expect(repo.hasData(empty.id)).resolves.toBe(false);
+			await expect(repo.hasData(withoutData)).resolves.toBe(false);
+			await expect(repo.hasData(new ObjectId().toHexString())).resolves.toBe(false);
+		});
+	});
 });
