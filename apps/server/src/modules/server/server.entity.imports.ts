@@ -2,6 +2,7 @@ import { RuntimeConfigEntity } from '@infra/runtime-config/repo/entity/runtime-c
 import { AccountEntity } from '@modules/account/repo';
 import { BoardNodeEntity } from '@modules/board/repo/entity';
 import { ClassEntity } from '@modules/class/entity';
+import { Base64FileEntity, ConsentVersionEntity } from '@modules/consent';
 import { CourseEntity } from '@modules/course/repo/course.entity';
 import { CourseGroupEntity } from '@modules/course/repo/coursegroup.entity';
 import { DeletionBatchEntity, DeletionLogEntity, DeletionRequestEntity } from '@modules/deletion/repo/entity';
@@ -54,9 +55,11 @@ import { ReleaseEntity, ReleaseImageEntity } from '@modules/releases/entity';
 
 export const ENTITIES = [
 	AccountEntity,
+	Base64FileEntity,
 	BoardNodeEntity,
 	ClassEntity,
 	ColumnBoardBoardElement,
+	ConsentVersionEntity,
 	DeletionRequestEntity,
 	DeletionLogEntity,
 	DeletionBatchEntity,
