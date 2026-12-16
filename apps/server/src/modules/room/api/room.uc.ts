@@ -319,7 +319,7 @@ export class RoomUc {
 			}
 		}
 
-		await this.checkAreAllUsersAccessible(user, newUserIds);
+		await this.checkAreAllUsersAccessible(user, newUserIds, roomAuthorizable.schoolId);
 
 		const roleName = await this.roomMembershipService.addMembersToRoom(roomId, newUserIds);
 		return roleName;
@@ -547,21 +547,35 @@ export class RoomUc {
 		return permissions;
 	}
 
-	private async checkAreAllUsersAccessible(currentUser: User, newUserIds: EntityId[]): Promise<void> {
+	private async checkAreAllUsersAccessible(
+		currentUser: User,
+		newUserIds: EntityId[],
+		roomSchoolId: EntityId
+	): Promise<void> {
 		const newUsers = await this.userService.findByIds(newUserIds);
 		if (newUsers.length !== newUserIds.length) {
 			throw new NotFoundException('One or more user IDs are invalid');
 		}
 
-		const areAllAccessible = newUsers.every((user) =>
-			this.authorizationService.hasPermission(currentUser, user, {
-				action: Action.read,
-				requiredPermissions: [],
-			})
+		const areAllAccessible = newUsers.every(
+			(user) =>
+				this.authorizationService.hasPermission(currentUser, user, {
+					action: Action.read,
+					requiredPermissions: [],
+				}) && this.isFromRoomSchoolOrDiscoverable(user, roomSchoolId)
 		);
 		if (areAllAccessible === false) {
 			throw new ForbiddenException();
 		}
+	}
+
+	// Users of other schools than the room's school must have opted in to be found (discoverable).
+	// This also applies when they share the school of the current user, e.g. a room admin who is a guest in the room's school.
+	private isFromRoomSchoolOrDiscoverable(user: UserDo, roomSchoolId: EntityId): boolean {
+		const isFromRoomSchool = user.schoolId === roomSchoolId;
+		const isDiscoverable = user.discoverable === true;
+
+		return isFromRoomSchool || isDiscoverable;
 	}
 
 	private async getUserByEmail(email: string): Promise<UserDo & { id: EntityId }> {
