@@ -359,6 +359,40 @@ describe(BoardImportJobMetricsService.name, () => {
 		});
 	});
 
+	describe('countRemovedOverdueJob', () => {
+		describe('when the user removes an overdue job that started', () => {
+			const setup = () => {
+				const cause = BoardImportFailureCause.SYSTEM;
+				const job = boardImportJobFactory.build({
+					status: BoardImportJobStatus.RUNNING,
+					startedAt: new Date('2026-01-01T00:00:00.000Z'),
+				});
+				const labels = { import_source: job.source.type, reason: BoardImportJobLogReason.MAX_DURATION, cause };
+				const expectedValues = [{ labels, value: 1 }];
+
+				return { job, expectedValues };
+			};
+
+			it('should count the job as failed with the reason max-duration', async () => {
+				const { job, expectedValues } = setup();
+
+				service.countRemovedOverdueJob(job);
+
+				const { values } = await BoardImportJobMetricsService.failedJobsCounter.get();
+				expect(values).toEqual(expectedValues);
+			});
+
+			it('should record no duration', async () => {
+				const { job } = setup();
+
+				service.countRemovedOverdueJob(job);
+
+				const durations = await getDurationCounts();
+				expect(durations).toEqual([]);
+			});
+		});
+	});
+
 	describe('countUnreadableJob', () => {
 		describe('when a job cannot be read', () => {
 			const setup = () => {
