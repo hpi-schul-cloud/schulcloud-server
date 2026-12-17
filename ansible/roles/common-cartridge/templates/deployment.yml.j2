@@ -64,6 +64,27 @@ spec:
         - secretRef:
             name: session-valkey-password
         command: ['/nodejs/bin/node', 'dist/apps/server/apps/common-cartridge.app']
+        readinessProbe:
+          httpGet:
+            path: /internal/health
+            port: 3350
+          timeoutSeconds: 4
+          failureThreshold: 3
+          periodSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /internal/health
+            port: 3350
+          timeoutSeconds: 4
+          failureThreshold: 3
+          periodSeconds: 15
+        startupProbe:
+          httpGet:
+            path: /internal/health
+            port: 3350
+          timeoutSeconds: 4
+          failureThreshold:  36
+          periodSeconds: 5
         resources:
           limits:
             cpu: {{ COMMON_CARTRIDGE_CPU_LIMITS|default("2000m", true) }}

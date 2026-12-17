@@ -6,6 +6,7 @@ import { ExpressAdapter, type NestExpressApplication } from '@nestjs/platform-ex
 import express from 'express';
 import { install as sourceMapInstall } from 'source-map-support';
 import { AppStartLoggable, createNestApp, enableOpenApiDocs } from './helpers';
+import { mountInternalServer } from './helpers/mount-internal-server';
 import { createMetricsServer } from './helpers/metrics.server';
 
 async function bootstrap(): Promise<void> {
@@ -31,6 +32,7 @@ async function bootstrap(): Promise<void> {
 
 	await createMetricsServer(nestAdminServerApp, 'Admin API Server App');
 
+	await mountInternalServer(nestAdminServerExpress, nestAdminServerApp, { withMongoDB: true });
 	await nestAdminServerApp.init();
 
 	const adminApiServerConfig = await nestAdminServerApp.resolve<AdminApiServerConfig>(ADMIN_API_SERVER_CONFIG_TOKEN);
