@@ -4,7 +4,7 @@
 
 Accepted (2026-12-07)
 
-The import apps also give metrics of the jobs: the created, finished, failed, open and overdue jobs, the repeated attempts, the duration and the wait time (2026-12-07).
+The import apps also give metrics of the jobs: the created, finished, failed, open and overdue jobs, the repeated attempts, the duration and the wait time (2026-12-07). The import API also gives metrics of the source checks: their number and their duration (2026-12-14). This replaces the last consequence: failed and repeated jobs are visible in the metrics.
 
 ## Context
 

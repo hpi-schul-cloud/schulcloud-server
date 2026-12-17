@@ -150,12 +150,7 @@ export class BoardImportExporterService {
 			? BoardImportNoteType.ELEMENT_SIMPLIFIED
 			: BoardImportNoteType.ELEMENT_LEFT_OUT;
 		const notes = plannedCard.elements.filter(isVideoConference).map((element): BoardImportNote => {
-			return {
-				type,
-				sectionTitle: plannedColumn.title,
-				cardTitle: plannedCard.title,
-				elementType: toNoteElementType(element.type),
-			};
+			return { type, sectionTitle: plannedColumn.title, cardTitle: plannedCard.title, elementType: element.type };
 		});
 
 		return notes;
