@@ -399,10 +399,24 @@ describe(BoardImportPlannerService.name, () => {
 			});
 		});
 
-		describe('when a card has two texts', () => {
+		describe('when two cards have a text each', () => {
 			const setup = (html: string, plannedText: PlannedElement[]) => {
-				const board = buildBoardWithElements([toText(html), toText(html)]);
-				const expectedColumns = toColumns([...plannedText, ...plannedText]);
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: sectionTitle,
+							cards: [
+								{ title: 'First', elements: [toText(html)] },
+								{ title: 'Second', elements: [toText(html)] },
+							],
+						},
+					],
+				});
+				const expectedCards: PlannedCard[] = [
+					{ title: 'First', elements: plannedText },
+					{ title: 'Second', elements: plannedText },
+				];
+				const expectedColumns: PlannedColumn[] = [{ title: sectionTitle, cards: expectedCards }];
 
 				return { board, expectedColumns };
 			};
@@ -727,6 +741,24 @@ describe(BoardImportPlannerService.name, () => {
 				const { columns, notes } = service.plan(board);
 
 				expect({ columns, notes }).toStrictEqual(expected);
+			});
+
+			it('should write one note for the board for two cards with a colour', () => {
+				const board = intermediateBoardFactory.build({
+					sections: [
+						{
+							title: sectionTitle,
+							cards: [
+								{ title: 'First', color: blue, elements: [] },
+								{ title: 'Second', color: green, elements: [] },
+							],
+						},
+					],
+				});
+
+				const { notes } = service.plan(board);
+
+				expect(notes).toEqual([{ type: BoardImportNoteType.TEXT_FORMATTING_LOST }]);
 			});
 		});
 

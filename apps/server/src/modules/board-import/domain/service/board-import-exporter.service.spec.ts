@@ -90,7 +90,7 @@ describe(BoardImportExporterService.name, () => {
 		const token = 'token';
 		const session = createMock<BoardImportUserSession>();
 		session.call.mockImplementation((request) => request(token));
-		const api = new FakeBoardApi(job);
+		const api = new FakeBoardApi(job, token);
 		api.install({ boardsClient, columnClient, cardClient, repo });
 		fileTransferService.transfer.mockResolvedValue({});
 		fileTransferService.transferIfMissing.mockResolvedValue({});
@@ -582,6 +582,10 @@ describe(BoardImportExporterService.name, () => {
 				await service.export(job, session, planWithFiles);
 
 				expect(api.checkpoints[0].notes).toEqual([expectedNote]);
+				expect(repo.setWrittenElements.mock.calls).toEqual([
+					[job.id, job.attempts, 0, 2, [expectedNote]],
+					[job.id, job.attempts, 0, 3, []],
+				]);
 				expect(api.journal).toEqual([
 					...stepsToNewCard,
 					'updateCardElement',
@@ -658,6 +662,7 @@ describe(BoardImportExporterService.name, () => {
 				expect(api.tree()).toEqual(toCardTree([]));
 				expect(cardClient.createCardElement).not.toHaveBeenCalled();
 				expect(api.checkpoints[0].notes).toEqual([expectedNote]);
+				expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 1, [expectedNote]]]);
 			});
 		});
 
@@ -709,6 +714,7 @@ describe(BoardImportExporterService.name, () => {
 				await service.export(job, session, planWithFile);
 
 				expect(api.checkpoints[0].notes).toEqual([expectedNote]);
+				expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 1, [expectedNote]]]);
 			});
 		});
 
@@ -735,6 +741,7 @@ describe(BoardImportExporterService.name, () => {
 
 				expect(api.tree()).toEqual(toCardTree([textElement(text1)]));
 				expect(api.checkpoints[0].notes).toEqual([expectedNote]);
+				expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 2, [expectedNote]]]);
 			});
 		});
 
@@ -814,6 +821,7 @@ describe(BoardImportExporterService.name, () => {
 					await service.export(job, session, planWithEditor);
 
 					expect(api.checkpoints[0].notes).toEqual([expectedNote]);
+					expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 1, [expectedNote]]]);
 				});
 
 				it('should log the failure without the address of the text', async () => {
@@ -848,6 +856,7 @@ describe(BoardImportExporterService.name, () => {
 						expect(fileTransferService.transferText).not.toHaveBeenCalled();
 						expect(toContents(elements)).toEqual([linkElement(sourceUrl), emptyEditor, textElement(text1)]);
 						expect(api.checkpoints[0].notes).toEqual([expectedNote]);
+						expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 1, [expectedNote]]]);
 					});
 				});
 

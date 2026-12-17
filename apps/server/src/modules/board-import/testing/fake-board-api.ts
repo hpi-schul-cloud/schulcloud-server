@@ -77,7 +77,10 @@ export class FakeBoardApi {
 	// A new card gets only this number of its required empty elements.
 	public maxElementsOfNewCard = Number.POSITIVE_INFINITY;
 
-	constructor(private readonly job: BoardImportJob) {
+	constructor(
+		private readonly job: BoardImportJob,
+		private readonly token: string
+	) {
 		this.boardId = job.boardId;
 		this.checkpoints = structuredClone(job.checkpoints);
 		if (job.boardId !== undefined) {
@@ -187,14 +190,20 @@ export class FakeBoardApi {
 	}
 
 	private installBoardsClient(boardsClient: DeepMocked<BoardsClientAdapter>): void {
-		boardsClient.createBoard.mockImplementation((_token, params) => {
+		boardsClient.createBoard.mockImplementation((token, params) => {
+			if (token !== this.token) {
+				return this.rejectToken();
+			}
 			this.journal.push('createBoard');
 			const board: FakeBoard = { id: newId(), params, columns: [] };
 			this.boards.push(board);
 
 			return Promise.resolve({ id: board.id });
 		});
-		boardsClient.getBoardSkeletonById.mockImplementation((_token, boardId) => {
+		boardsClient.getBoardSkeletonById.mockImplementation((token, boardId) => {
+			if (token !== this.token) {
+				return this.rejectToken();
+			}
 			const board = this.boards.find((existing) => existing.id === boardId);
 			if (board === undefined) {
 				const response = axiosResponseFactory.build({ status: HttpStatus.NOT_FOUND });
@@ -209,7 +218,10 @@ export class FakeBoardApi {
 
 			return Promise.resolve(response);
 		});
-		boardsClient.createBoardColumn.mockImplementation((_token, boardId) => {
+		boardsClient.createBoardColumn.mockImplementation((token, boardId) => {
+			if (token !== this.token) {
+				return this.rejectToken();
+			}
 			this.journal.push('createBoardColumn');
 			const column: FakeColumn = { id: newId(), cards: [] };
 			this.boards.find((board) => board.id === boardId)?.columns.push(column);
@@ -219,7 +231,10 @@ export class FakeBoardApi {
 	}
 
 	private installColumnClient(columnClient: DeepMocked<ColumnClientAdapter>): void {
-		columnClient.updateBoardColumnTitle.mockImplementation((_token, columnId, params) => {
+		columnClient.updateBoardColumnTitle.mockImplementation((token, columnId, params) => {
+			if (token !== this.token) {
+				return this.rejectToken();
+			}
 			this.journal.push('updateBoardColumnTitle');
 			const column = this.columns.find((existing) => existing.id === columnId);
 			if (column !== undefined) {
@@ -228,7 +243,10 @@ export class FakeBoardApi {
 
 			return Promise.resolve();
 		});
-		columnClient.createCard.mockImplementation((_token, columnId, params) => {
+		columnClient.createCard.mockImplementation((token, columnId, params) => {
+			if (token !== this.token) {
+				return this.rejectToken();
+			}
 			this.journal.push('createCard');
 			const types = (params.requiredEmptyElements ?? []).slice(0, this.maxElementsOfNewCard);
 			const card: FakeCard = { id: newId(), elements: types.map((type) => this.buildElement(type)) };
@@ -239,12 +257,18 @@ export class FakeBoardApi {
 	}
 
 	private installCardClient(cardClient: DeepMocked<CardClientAdapter>): void {
-		cardClient.getAllBoardCardsByIds.mockImplementation((_token, cardIds) => {
+		cardClient.getAllBoardCardsByIds.mockImplementation((token, cardIds) => {
+			if (token !== this.token) {
+				return this.rejectToken();
+			}
 			const data = cardIds.map((cardId) => this.toCardResponse(this.findCard(cardId)));
 
 			return Promise.resolve({ data });
 		});
-		cardClient.createCardElement.mockImplementation((_token, cardId, params) => {
+		cardClient.createCardElement.mockImplementation((token, cardId, params) => {
+			if (token !== this.token) {
+				return this.rejectToken();
+			}
 			this.journal.push('createCardElement');
 			const { elements } = this.findCard(cardId);
 			const element = this.buildElement(params.type);
@@ -252,20 +276,29 @@ export class FakeBoardApi {
 
 			return Promise.resolve(createMock<CardControllerCreateElement201Response>({ id: element.id }));
 		});
-		cardClient.updateCardTitle.mockImplementation((_token, cardId, params) => {
+		cardClient.updateCardTitle.mockImplementation((token, cardId, params) => {
+			if (token !== this.token) {
+				return this.rejectToken();
+			}
 			this.journal.push('updateCardTitle');
 			this.findCard(cardId).title = params.title;
 
 			return Promise.resolve();
 		});
-		cardClient.updateCardColor.mockImplementation((_token, cardId, params) => {
+		cardClient.updateCardColor.mockImplementation((token, cardId, params) => {
+			if (token !== this.token) {
+				return this.rejectToken();
+			}
 			this.journal.push('updateCardColor');
 			this.findCard(cardId).backgroundColor = params.backgroundColor;
 
 			return Promise.resolve();
 		});
 		cardClient.updateCardElement.mockImplementation(
-			(_token, elementId, params: { data: { type: ContentElementType; content: object } }) => {
+			(token, elementId, params: { data: { type: ContentElementType; content: object } }) => {
+				if (token !== this.token) {
+					return this.rejectToken();
+				}
 				this.journal.push('updateCardElement');
 				const { card, index } = this.findElement(elementId);
 				const element = card.elements[index];
@@ -278,7 +311,10 @@ export class FakeBoardApi {
 				return Promise.resolve(createMock());
 			}
 		);
-		cardClient.deleteCardElement.mockImplementation((_token, elementId) => {
+		cardClient.deleteCardElement.mockImplementation((token, elementId) => {
+			if (token !== this.token) {
+				return this.rejectToken();
+			}
 			this.journal.push('deleteCardElement');
 			const { card, index } = this.findElement(elementId);
 			card.elements.splice(index, 1);
@@ -334,6 +370,13 @@ export class FakeBoardApi {
 
 			return Promise.resolve();
 		});
+	}
+
+	// The board API refuses each request without the token of the session.
+	private rejectToken(): Promise<never> {
+		const response = axiosResponseFactory.build({ status: HttpStatus.UNAUTHORIZED });
+
+		return Promise.reject(axiosErrorFactory.build({ response }));
 	}
 
 	private write(name: string, id: EntityId, attempts: number): void {
