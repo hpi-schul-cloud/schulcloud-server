@@ -273,13 +273,16 @@ describe(ConsentDocumentService.name, () => {
 		});
 
 		describe('when the file is missing or empty', () => {
-			it.each([null, buildFile('')])('should throw a not found exception', async (file) => {
-				const version = buildVersion();
-				consentVersionRepo.findVersionById.mockResolvedValueOnce(version);
-				base64FileRepo.findFileById.mockResolvedValueOnce(file);
+			it.each([null, buildFile(''), buildFile('data:application/pdf;base64,')])(
+				'should throw a not found exception',
+				async (file) => {
+					const version = buildVersion();
+					consentVersionRepo.findVersionById.mockResolvedValueOnce(version);
+					base64FileRepo.findFileById.mockResolvedValueOnce(file);
 
-				await expect(service.getDocumentFile(version.id)).rejects.toThrow(NotFoundLoggableException);
-			});
+					await expect(service.getDocumentFile(version.id)).rejects.toThrow(NotFoundLoggableException);
+				}
+			);
 		});
 	});
 });

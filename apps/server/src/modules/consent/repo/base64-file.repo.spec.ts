@@ -71,25 +71,39 @@ describe(Base64FileRepo.name, () => {
 
 	describe('hasData', () => {
 		const setup = async () => {
-			const withData = new Base64FileEntity({ data: 'data:application/pdf;base64,AAAA', filename: 'a' });
-			const empty = new Base64FileEntity({ data: '', filename: 'b' });
-			await em.persist([withData, empty]).flush();
-			const { insertedId: withoutData } = await em.getCollection('base64files').insertOne({ filename: 'c' });
+			const dataUrl = new Base64FileEntity({ data: 'data:application/pdf;base64,AAAA', filename: 'a' });
+			const plainBase64 = new Base64FileEntity({ data: 'AAAA', filename: 'b' });
+			const empty = new Base64FileEntity({ data: '', filename: 'c' });
+			const headerOnly = new Base64FileEntity({ data: 'data:application/pdf;base64,', filename: 'd' });
+			await em.persist([dataUrl, plainBase64, empty, headerOnly]).flush();
+			const collection = em.getCollection('base64files');
+			const { insertedId: withoutData } = await collection.insertOne({ filename: 'e' });
+			const { insertedId: nullData } = await collection.insertOne({ filename: 'f', data: null });
 			em.clear();
 
-			return { withData, empty, withoutData: withoutData.toHexString() };
+			return {
+				dataUrl,
+				plainBase64,
+				empty,
+				headerOnly,
+				withoutData: withoutData.toHexString(),
+				nullData: nullData.toHexString(),
+			};
 		};
 
-		it('should be true for a file with data', async () => {
-			const { withData } = await setup();
+		it('should be true for a data url and for plain base64 with content', async () => {
+			const { dataUrl, plainBase64 } = await setup();
 
-			await expect(repo.hasData(withData.id)).resolves.toBe(true);
+			await expect(repo.hasData(dataUrl.id)).resolves.toBe(true);
+			await expect(repo.hasData(plainBase64.id)).resolves.toBe(true);
 		});
 
-		it('should be false for an empty file, a file without data and a missing file', async () => {
-			const { empty, withoutData } = await setup();
+		it('should be false for empty, header-only, null and missing data and a missing file', async () => {
+			const { empty, headerOnly, withoutData, nullData } = await setup();
 
 			await expect(repo.hasData(empty.id)).resolves.toBe(false);
+			await expect(repo.hasData(headerOnly.id)).resolves.toBe(false);
+			await expect(repo.hasData(nullData)).resolves.toBe(false);
 			await expect(repo.hasData(withoutData)).resolves.toBe(false);
 			await expect(repo.hasData(new ObjectId().toHexString())).resolves.toBe(false);
 		});

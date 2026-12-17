@@ -54,13 +54,18 @@ export class ConsentDocumentService {
 		const version = await this.consentVersionRepo.findVersionById(consentVersionId);
 		const file = version?.consentDataId ? await this.base64FileRepo.findFileById(version.consentDataId) : null;
 
-		if (!version || !file?.data) {
+		const data = file?.data
+			? Buffer.from(file.data.replace(ConsentDocumentService.DATA_URL_PREFIX, ''), 'base64')
+			: null;
+
+		// also a data url without content: an empty pdf must not be served
+		if (!version || !data?.length) {
 			throw new NotFoundLoggableException('ConsentDocumentFile', { consentVersionId });
 		}
 
 		const documentFile: ConsentDocumentFile = {
 			title: version.title,
-			data: Buffer.from(file.data.replace(ConsentDocumentService.DATA_URL_PREFIX, ''), 'base64'),
+			data,
 		};
 
 		return documentFile;

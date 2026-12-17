@@ -330,6 +330,32 @@ describe('ConsentDocument Controller (API)', () => {
 			});
 		});
 
+		describe('when the file is a data url without content', () => {
+			const setup = async () => {
+				const { version } = createVersion({}, 'data:application/pdf;base64,');
+				await em.flush();
+				em.clear();
+
+				return { version };
+			};
+
+			it('should return 404 instead of an empty pdf', async () => {
+				const { version } = await setup();
+
+				const response = await testApiClient.get(`${version.id}/file`);
+
+				expect(response.status).toBe(HttpStatus.NOT_FOUND);
+			});
+
+			it('should not return it as latest document', async () => {
+				await setup();
+
+				const response = await testApiClient.get('latest').query({ consentType: ConsentType.PRIVACY });
+
+				expect(response.body).toEqual({ document: null });
+			});
+		});
+
 		describe('when the file was deleted', () => {
 			const setup = async () => {
 				const { version, file } = createVersion();

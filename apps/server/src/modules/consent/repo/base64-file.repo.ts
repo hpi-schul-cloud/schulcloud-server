@@ -16,9 +16,15 @@ export class Base64FileRepo extends BaseRepo<Base64FileEntity> {
 		return file;
 	}
 
-	/** checks the file without loading its (large) content */
+	/**
+	 * Checks the file without loading its (large) content: a data url with content after the comma, or plain base64.
+	 * The regex also excludes null, missing and empty data and a data url without content.
+	 */
 	public async hasData(id: EntityId): Promise<boolean> {
-		const count = await this._em.count(this.entityName, { id, data: { $exists: true, $ne: '' } });
+		const count = await this._em.count(this.entityName, {
+			id,
+			data: /^data:[^,]*;base64,[A-Za-z0-9+/]|^(?!data:)[A-Za-z0-9+/]/,
+		});
 
 		return count > 0;
 	}
