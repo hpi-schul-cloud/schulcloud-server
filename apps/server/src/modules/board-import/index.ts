@@ -7,20 +7,22 @@
 
 export { BoardImportSourceModule } from './board-import-source.module';
 export { BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN, BoardImportPublicApiConfig } from './board-import.config';
-export { BoardImportModule } from './board-import.module';
+// The main server loads this facade for the public config. The exports come from the files that do not load the job
+// services, because these services register the metrics of the import in each app that loads them.
+export { BoardImportJob } from './domain/do';
 export {
-	BoardImportFileDefinition,
 	BoardImportFileRejectedLoggableException,
-	BoardImportJob,
-	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
-	BoardImportSource,
-	BoardImportSourceDefinition,
-	BoardImportSourceReader,
-	BoardImportSourceRegistryService,
-	BoardImportSourceService,
-	BoardImportSourceSummary,
 	BoardImportSourceTemporaryError,
+} from './domain/error';
+export { BoardImportFileDefinition, BoardImportSourceDefinition, BoardImportSourceReader } from './domain/interface';
+export { isVisibleCssColor } from './domain/service/board-import-color';
+export { BoardImportSourceRegistryService } from './domain/service/board-import-source-registry.service';
+export { BoardImportSourceService } from './domain/service/board-import-source.service';
+export {
+	BoardImportJobLogReason,
+	BoardImportSource,
+	BoardImportSourceSummary,
 	IntermediateAnnotation,
 	IntermediateAnnotationType,
 	IntermediateBackground,
@@ -35,8 +37,7 @@ export {
 	IntermediateSection,
 	IntermediateSectionWidth,
 	INTERMEDIATE_CARD_REFERENCE_ATTRIBUTE,
-	isVisibleCssColor,
-} from './domain';
+} from './domain/type';
 export {
 	BoardImportSourceHttpClientService,
 	BoardImportSourceResponse,

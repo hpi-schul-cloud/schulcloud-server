@@ -4,6 +4,7 @@ import { type AxiosRequestConfig, type AxiosResponse, isAxiosError } from 'axios
 import { addAbortSignal, pipeline, type Readable, Transform } from 'node:stream';
 import { RequestFilteringHttpsAgent } from 'request-filtering-agent';
 import { BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN, BoardImportSourceRequestConfig } from '../../board-import.config';
+import { MILLISECONDS_PER_SECOND } from '../../board-import.constants';
 import {
 	BoardImportJobRejectedError,
 	BoardImportSourceFileTooLargeError,
@@ -61,7 +62,6 @@ interface Hop {
 	body?: string;
 }
 
-const MILLISECONDS_PER_SECOND = 1000;
 const CONTENT_TYPE_HEADER = 'content-type';
 const CONTENT_LENGTH_HEADER = 'content-length';
 const RETRY_AFTER_HEADER = 'retry-after';
