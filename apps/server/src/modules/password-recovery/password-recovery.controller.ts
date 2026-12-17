@@ -51,11 +51,17 @@ export class PasswordRecoveryController {
 				return { valid: false };
 			}
 			const recoveryDetails = recovery as Record<string, unknown>;
-			if (typeof recoveryDetails.createdAt !== 'string') {
-				return { valid: false };
-			}
-			const age = Date.now() - Date.parse(recoveryDetails.createdAt);
-			return { valid: recoveryDetails.changed === false && age >= 0 && age < RECOVERY_TOKEN_LIFETIME_MS };
+			const createdAt = recoveryDetails.createdAt;
+			const createdAtTimestamp =
+				createdAt instanceof Date ? createdAt.getTime() : typeof createdAt === 'string' ? Date.parse(createdAt) : NaN;
+			const age = Date.now() - createdAtTimestamp;
+			return {
+				valid:
+					recoveryDetails.changed === false &&
+					Number.isFinite(createdAtTimestamp) &&
+					age >= 0 &&
+					age < RECOVERY_TOKEN_LIFETIME_MS,
+			};
 		} catch (error) {
 			if (getErrorDetails(error).code === 404) {
 				return { valid: false };

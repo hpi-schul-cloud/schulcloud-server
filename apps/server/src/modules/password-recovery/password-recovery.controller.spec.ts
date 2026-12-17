@@ -48,6 +48,12 @@ describe('PasswordRecoveryController', () => {
 		await expect(controller.checkToken('token')).resolves.toEqual({ valid: true });
 	});
 
+	it('marks a fresh unused token with a Date createdAt as valid', async () => {
+		get.mockResolvedValue({ changed: false, createdAt: new Date() });
+
+		await expect(controller.checkToken('token')).resolves.toEqual({ valid: true });
+	});
+
 	it('marks an expired, used, or unknown token as invalid', async () => {
 		get.mockResolvedValueOnce({ changed: false, createdAt: new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString() });
 		await expect(controller.checkToken('expired')).resolves.toEqual({ valid: false });
