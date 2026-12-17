@@ -385,16 +385,17 @@ export const mapTaskcardsBoard = (board: JsonObject, source: BoardImportSource):
 	return intermediateBoard;
 };
 
-// Rejects with BoardImportJobRejectedError when the board has a type that the import does not support. A board
-// type without lists gives one section.
+// Rejects with BoardImportJobRejectedError when the board has a type that the import does not support. The sections
+// come from the mapping of the board, so the board needs the fields that give a card its section.
 export const summarizeTaskcardsBoard = (board: JsonObject): BoardImportSourceSummary => {
-	if (!BOARD_TYPES.has(board.type)) {
+	const mapStructure = BOARD_TYPES.get(board.type)?.mapStructure;
+	if (mapStructure === undefined) {
 		throw new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_BOARD_TYPE_NOT_SUPPORTED);
 	}
 
 	const summary: BoardImportSourceSummary = {
 		title: toText(board.name),
-		sectionCount: board.type === PINBOARD_TYPE ? toObjects(board.lists).length : 1,
+		sectionCount: mapStructure(board).sections.length,
 		cardCount: toObjects(board.cards).length,
 	};
 

@@ -15,7 +15,7 @@ The labels of the alert give the cluster (`source`), the namespace and the sourc
 1. Open the dashboard `Board import` for the cluster and the namespace of the alert, and select the source of the alert.
 2. Look at the panel `Failed jobs for each cause and reason`. The cause and the reason show where the fault is.
 3. Compare with the other sources in the panel `Failure share for each source`. If all sources fail, the fault is not in one source.
-4. Search the logs of the worker for `Board import job failed`. Each log entry has the ID of the job and the reason.
+4. Search the logs of the worker and of the import API for `Board import job failed`. Each log entry has the ID of the job and the reason.
 
 ## Cause and solution
 
@@ -27,6 +27,8 @@ The labels of the alert give the cluster (`source`), the namespace and the sourc
 | `system` | Other reasons | Application | A fault in the import. Give the reasons and the IDs of some jobs to the development team |
 
 The exact names of the reasons are the values of the label `reason`.
+
+When a user removes an overdue job from the list of imports, the import API sets the job to `failed` with the reason `max-duration`. No worker ended this job, thus the cause can be a lost message and not the source (see [overdue-jobs.md](overdue-jobs.md)). Find such a job in the log of the import API before you set the switch of the source to off.
 
 A job that the worker cannot read has the source `unknown` and the reason `job-unreadable`. One such job is sufficient for the alert, because the source `unknown` has no finished jobs. Give the ID of the job from the log entry `Board import job failed` to the development team.
 
