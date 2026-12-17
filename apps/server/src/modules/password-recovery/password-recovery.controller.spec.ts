@@ -54,6 +54,12 @@ describe('PasswordRecoveryController', () => {
 
 		get.mockResolvedValueOnce(null);
 		await expect(controller.checkToken('unknown')).resolves.toEqual({ valid: false });
+
+		get.mockResolvedValueOnce({ changed: false });
+		await expect(controller.checkToken('malformed')).resolves.toEqual({ valid: false });
+
+		get.mockRejectedValueOnce({ code: 500 });
+		await expect(controller.checkToken('service-error')).rejects.toEqual({ code: 500 });
 	});
 
 	it('submits the token and password to the existing reset service', async () => {
@@ -71,5 +77,9 @@ describe('PasswordRecoveryController', () => {
 		await expect(controller.resetPassword({ token: 'token', password: 'new-password' })).rejects.toBeInstanceOf(
 			BadRequestException
 		);
+
+		const failure = new Error('service unavailable');
+		create.mockRejectedValue(failure);
+		await expect(controller.resetPassword({ token: 'token', password: 'new-password' })).rejects.toBe(failure);
 	});
 });
