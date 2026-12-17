@@ -31,6 +31,8 @@ const SECRET_PATH_ROUTES: SecretPathRoute[] = [
 	{ prefix: 'room-invitation-links', params: ['roomInvitationLinkId'] },
 	// Feathers: GET /passwordRecovery/:token. The token is the one sent by mail to reset a password.
 	{ prefix: 'passwordRecovery', params: [], notSecret: ['reset', 'api'] },
+	// Nest: GET /password-recovery/:token. The token is the one sent by mail to reset a password.
+	{ prefix: 'password-recovery', params: ['token'], notSecret: ['reset'] },
 	// Feathers: GET /users/linkImport/:importHash. The import hash lets the holder register as that user.
 	// The hash can contain "/" (bcrypt output, see UserLinkImportService.get), so the rest of the path is redacted.
 	{ prefix: 'users/linkImport', params: [], spansSlashes: true },
