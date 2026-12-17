@@ -1,4 +1,5 @@
 import { createMock, type DeepMocked } from '@golevelup/ts-jest';
+import { Logger } from '@infra/logger';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { Page } from '@shared/domain/domainobject';
 import { BoardImportJobProducer } from '../../amqp';
@@ -6,9 +7,9 @@ import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../../board-import
 import { BoardImportJobMetricsService } from '../../metrics';
 import { boardImportJobFactory } from '../../testing';
 import { type BoardImportJob } from '../do';
-import { BoardImportJobLimitReachedLoggableException } from '../error';
+import { BoardImportJobLimitReachedLoggableException, BoardImportJobUnreadableError } from '../error';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
-import { BoardImportJobStatus } from '../type';
+import { BoardImportJobLogReason, BoardImportJobStatus } from '../type';
 import { BoardImportJobService } from './board-import-job.service';
 
 describe(BoardImportJobService.name, () => {
@@ -17,6 +18,7 @@ describe(BoardImportJobService.name, () => {
 	let repo: DeepMocked<BoardImportJobRepo>;
 	let producer: DeepMocked<BoardImportJobProducer>;
 	let metrics: DeepMocked<BoardImportJobMetricsService>;
+	let logger: DeepMocked<Logger>;
 	let config: BoardImportConfig;
 
 	beforeAll(async () => {
@@ -39,6 +41,10 @@ describe(BoardImportJobService.name, () => {
 					provide: BoardImportJobProducer,
 					useValue: createMock<BoardImportJobProducer>(),
 				},
+				{
+					provide: Logger,
+					useValue: createMock<Logger>(),
+				},
 			],
 		}).compile();
 
@@ -46,6 +52,7 @@ describe(BoardImportJobService.name, () => {
 		repo = module.get(BOARD_IMPORT_JOB_REPO);
 		producer = module.get(BoardImportJobProducer);
 		metrics = module.get(BoardImportJobMetricsService);
+		logger = module.get(Logger);
 		config = module.get(BOARD_IMPORT_CONFIG_TOKEN);
 	});
 
@@ -261,6 +268,36 @@ describe(BoardImportJobService.name, () => {
 				await expect(service.create(userId, source, target)).rejects.toThrow(error);
 			});
 		});
+
+		describe('when publishJob rejects and the job cannot be set to failed', () => {
+			const setup = () => {
+				const { userId, source, target } = boardImportJobFactory.build();
+				const error = new Error('publish failed');
+
+				repo.save.mockImplementationOnce((job: BoardImportJob) => Promise.resolve(job));
+				producer.publishJob.mockRejectedValueOnce(error);
+				repo.failIfWaiting.mockRejectedValueOnce(new Error('database failed'));
+
+				return { userId, source, target, error };
+			};
+
+			it('should pass the publish error', async () => {
+				const { userId, source, target, error } = setup();
+
+				await expect(service.create(userId, source, target)).rejects.toThrow(error);
+			});
+
+			it('should log the second error', async () => {
+				const { userId, source, target, error } = setup();
+
+				await expect(service.create(userId, source, target)).rejects.toThrow(error);
+
+				expect(logger.warning).toHaveBeenCalledWith(
+					'Board import job not failed after a publish error',
+					expect.objectContaining({ jobId: repo.save.mock.calls[0][0].id })
+				);
+			});
+		});
 	});
 
 	describe('findById', () => {
@@ -280,6 +317,41 @@ describe(BoardImportJobService.name, () => {
 
 				expect(repo.findById).toHaveBeenCalledWith(job.id);
 				expect(result).toBe(job);
+			});
+		});
+
+		describe('when the stored job is not readable', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build();
+
+				repo.findById.mockRejectedValueOnce(new BoardImportJobUnreadableError(new Error('not readable')));
+
+				return { job };
+			};
+
+			it('should return null', async () => {
+				const { job } = setup();
+
+				const result = await service.findById(job.id);
+
+				expect(result).toBeNull();
+			});
+		});
+
+		describe('when findById rejects with another error', () => {
+			const setup = () => {
+				const job = boardImportJobFactory.build();
+				const error = new Error('database failed');
+
+				repo.findById.mockRejectedValueOnce(error);
+
+				return { job, error };
+			};
+
+			it('should pass the error', async () => {
+				const { job, error } = setup();
+
+				await expect(service.findById(job.id)).rejects.toThrow(error);
 			});
 		});
 	});
@@ -327,7 +399,7 @@ describe(BoardImportJobService.name, () => {
 			it('should fail the job if it is overdue before it hides it', async () => {
 				const { job, createdBefore, startedBefore } = setup();
 
-				await service.hideIfFailedOrOverdue(job.id);
+				await service.hideIfFailedOrOverdue(job);
 
 				expect(repo.failIfOverdue).toHaveBeenCalledWith(job.id, createdBefore, startedBefore);
 				expect(repo.failIfOverdue.mock.invocationCallOrder[0]).toBeLessThan(
@@ -338,10 +410,22 @@ describe(BoardImportJobService.name, () => {
 			it('should hide the job and return true', async () => {
 				const { job } = setup();
 
-				const result = await service.hideIfFailedOrOverdue(job.id);
+				const result = await service.hideIfFailedOrOverdue(job);
 
 				expect(repo.hideIfFailed).toHaveBeenCalledWith(job.id);
 				expect(result).toEqual(true);
+			});
+
+			it('should count and log the job that it failed', async () => {
+				const { job } = setup();
+
+				await service.hideIfFailedOrOverdue(job);
+
+				expect(metrics.countRemovedOverdueJob).toHaveBeenCalledWith(job);
+				expect(logger.warning).toHaveBeenCalledWith(
+					'Board import job failed',
+					expect.objectContaining({ jobId: job.id, reason: BoardImportJobLogReason.MAX_DURATION })
+				);
 			});
 		});
 
@@ -358,9 +442,18 @@ describe(BoardImportJobService.name, () => {
 			it('should return false', async () => {
 				const { job } = setup();
 
-				const result = await service.hideIfFailedOrOverdue(job.id);
+				const result = await service.hideIfFailedOrOverdue(job);
 
 				expect(result).toEqual(false);
+			});
+
+			it('should not count or log a failed job', async () => {
+				const { job } = setup();
+
+				await service.hideIfFailedOrOverdue(job);
+
+				expect(metrics.countRemovedOverdueJob).not.toHaveBeenCalled();
+				expect(logger.warning).not.toHaveBeenCalled();
 			});
 		});
 	});

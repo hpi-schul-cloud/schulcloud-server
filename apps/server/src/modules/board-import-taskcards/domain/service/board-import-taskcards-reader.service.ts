@@ -34,7 +34,9 @@ const BOARD_QUERY =
 	'kanbanPosition { listId position } worldMapPosition { lat lng } ' +
 	'timeLinePosition { position } storyPosition { position } ' +
 	'chalkBoardPosition { top left width height connections { fromId toId label } } } } }';
-const SUMMARY_QUERY = 'query ($id: String!) { board(id: $id) { id name type lists { id } cards { id } } }';
+// The list of a card tells if the pinboard gets the section for the cards without a list.
+const SUMMARY_QUERY =
+	'query ($id: String!) { board(id: $id) { id name type lists { id } cards { id kanbanPosition { listId } } } }';
 const VISITOR_HEADER = 'x-token';
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const BOARD_ERROR_CODE = 'BOARD_ERROR';

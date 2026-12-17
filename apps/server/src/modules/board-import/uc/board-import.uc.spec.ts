@@ -236,7 +236,7 @@ describe(BoardImportUc.name, () => {
 
 				await uc.hideJob(job.userId, job.id);
 
-				expect(boardImportJobService.hideIfFailedOrOverdue).toHaveBeenCalledWith(job.id);
+				expect(boardImportJobService.hideIfFailedOrOverdue).toHaveBeenCalledWith(job);
 			});
 		});
 

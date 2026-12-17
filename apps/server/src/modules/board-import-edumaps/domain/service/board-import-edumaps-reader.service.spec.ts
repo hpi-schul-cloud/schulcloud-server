@@ -425,6 +425,28 @@ describe(BoardImportEdumapsReaderService.name, () => {
 			});
 		});
 
+		describe('when the board has a format without columns', () => {
+			const setup = () => {
+				const content = readEdumapsFixture('export-sticker-wall.json');
+				const { job, signal } = setupJob(content);
+				const { mapdata, paths } = JSON.parse(content) as {
+					mapdata: { title: string };
+					paths: { boxes: unknown[] }[];
+				};
+				const cardCount = paths.reduce((count, path) => count + path.boxes.length, 0);
+
+				return { source: job.source, signal, title: mapdata.title, cardCount };
+			};
+
+			it('should return one section', async () => {
+				const { source, signal, title, cardCount } = setup();
+
+				const result = await service.readSummary(source, signal);
+
+				expect(result).toEqual({ title, sectionCount: 1, cardCount });
+			});
+		});
+
 		describe.each([
 			['has no content', undefined],
 			['is no export', 'no export'],

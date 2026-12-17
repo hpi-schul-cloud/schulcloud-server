@@ -140,6 +140,11 @@ export class BoardImportJobMetricsService implements OnModuleInit {
 		this.observeDuration(job, BoardImportJobStatus.FAILED);
 	}
 
+	// The time until the user removes the job is not a job duration, so this records none.
+	public countRemovedOverdueJob(job: BoardImportJob): void {
+		this.countFailure(job.source.type, BoardImportJobLogReason.MAX_DURATION);
+	}
+
 	// A job that the worker cannot read has no known source.
 	public countUnreadableJob(): void {
 		this.countFailure(UNKNOWN_SOURCE, BoardImportJobLogReason.JOB_UNREADABLE);
