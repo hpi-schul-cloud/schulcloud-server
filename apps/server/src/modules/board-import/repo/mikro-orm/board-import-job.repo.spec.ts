@@ -1067,6 +1067,15 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				expect(result).toEqual(true);
 				expect(entity.status).toEqual(BoardImportJobStatus.FAILED);
 			});
+
+			it('should store the end time', async () => {
+				const { id } = await setup(status, before(createdBefore), startedAt);
+
+				await repo.failIfOverdue(id, createdBefore, startedBefore);
+
+				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
+				expect(entity.endedAt).toEqual(expect.any(Date));
+			});
 		});
 
 		describe.each([

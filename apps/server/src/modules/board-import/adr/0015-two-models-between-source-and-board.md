@@ -28,6 +28,10 @@ An element of the type "not supported" can contain the part of its content that 
 
 An H5P file of a source stays a file element in the two models (2026-12-07). The planner marks it in the board plan and adds no other element for it. The exporter writes its import note, which tells the user that the content is only a file ([0026](0026-worker-reads-the-title-of-an-h5p-file-from-the-stream.md)).
 
+The rule that the planner writes no import note for a converted colour (2026-12-01) is replaced (2026-12-14): a converted card colour gets the import note for lost formats, one time for the board.
+
+The Edumaps module maps a file with an HTTP address to a link, because the worker loads files only with HTTPS. A team text with an HTTP address stays a collaborative text, without the address of its text (2026-12-15).
+
 ## Context
 
 Each source has its own data format ([0014](0014-one-module-for-each-source.md)). The board of the server has limits and rules: a maximum length of the board title, a fixed set of element types, a fixed set of card colours. Content of a source that does not fit must be shortened, replaced or left out, and the user must learn about it.

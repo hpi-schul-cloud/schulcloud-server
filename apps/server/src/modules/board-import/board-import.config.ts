@@ -14,6 +14,7 @@ import {
 	type ValidationArguments,
 	ValidateBy,
 } from 'class-validator';
+import { MILLISECONDS_PER_MINUTE } from './board-import.constants';
 
 export const BOARD_IMPORT_CONFIG_TOKEN = 'BOARD_IMPORT_CONFIG_TOKEN';
 export const BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN = 'BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN';
@@ -97,6 +98,12 @@ export class BoardImportConfig {
 	@IsPositive()
 	@Max(MAX_TIMER_DELAY_IN_MINUTES)
 	public jobMaxDurationInMinutes = 25;
+
+	public getJobMaxDurationInMilliseconds(): number {
+		const maxDurationInMilliseconds = this.jobMaxDurationInMinutes * MILLISECONDS_PER_MINUTE;
+
+		return maxDurationInMilliseconds;
+	}
 
 	// The time for the files of a job, from its first start. The rest of the maximum duration of the job is for the
 	// rest of the board. See ADR 0022.

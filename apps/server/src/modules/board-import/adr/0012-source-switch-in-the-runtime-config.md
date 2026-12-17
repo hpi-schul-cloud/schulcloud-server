@@ -6,6 +6,8 @@ Accepted (2026-11-26)
 
 The key of the switch is part of the definition of a source, see [0014](0014-one-module-for-each-source.md) (2026-11-26). The board import has no list of switch keys.
 
+An API test checks that the key of each source is in the default list of the server (2026-12-15).
+
 The switch also rejects an export file for this source, see [0020](0020-export-file-as-the-input-of-a-source.md) (2026-11-30).
 
 ## Context

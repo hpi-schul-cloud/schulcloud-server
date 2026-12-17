@@ -8,18 +8,16 @@ import { UserModule } from '@modules/user';
 import { Module } from '@nestjs/common';
 import { BoardImportJobConsumer } from './amqp/board-import-job.consumer';
 import { BoardImportAmqpModule } from './board-import-amqp.module';
+import { BoardImportJobCoreModule } from './board-import-job-core.module';
 import { BoardImportSourceModule } from './board-import-source.module';
 import {
-	BOARD_IMPORT_CONFIG_TOKEN,
 	BOARD_IMPORT_FILE_CONFIG_TOKEN,
 	BOARD_IMPORT_H5P_CONFIG_TOKEN,
 	BOARD_IMPORT_SERVER_API_CONFIG_TOKEN,
-	BoardImportConfig,
 	BoardImportFileConfig,
 	BoardImportH5pConfig,
 	BoardImportServerApiConfig,
 } from './board-import.config';
-import { BOARD_IMPORT_JOB_REPO } from './domain';
 import { BoardImportLinkPreviewService } from './domain/service/board-import-link-preview.service';
 import { BoardImportJobProcessService } from './domain/service/board-import-job-process.service';
 import { BoardImportFileTransferService } from './domain/service/board-import-file-transfer.service';
@@ -29,12 +27,10 @@ import { BoardImportH5pImportService } from './domain/service/board-import-h5p-i
 import { BoardImportPlannerService } from './domain/service/board-import-planner.service';
 import { BoardImportRunnerService } from './domain/service/board-import-runner.service';
 import { BoardImportTokenService } from './domain/service/board-import-token.service';
-import { BoardImportJobMetricsService } from './metrics';
-import { BoardImportJobMikroOrmRepo } from './repo/mikro-orm';
 
 @Module({
 	imports: [
-		ConfigurationModule.register(BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig),
+		BoardImportJobCoreModule,
 		ConfigurationModule.register(BOARD_IMPORT_FILE_CONFIG_TOKEN, BoardImportFileConfig),
 		ConfigurationModule.register(BOARD_IMPORT_H5P_CONFIG_TOKEN, BoardImportH5pConfig),
 		// An own axios instance, so that an interceptor of another module cannot change a request to the H5P service.
@@ -48,12 +44,7 @@ import { BoardImportJobMikroOrmRepo } from './repo/mikro-orm';
 		CommonCartridgeClientsModule.register(BOARD_IMPORT_SERVER_API_CONFIG_TOKEN, BoardImportServerApiConfig),
 	],
 	providers: [
-		{
-			provide: BOARD_IMPORT_JOB_REPO,
-			useClass: BoardImportJobMikroOrmRepo,
-		},
 		BoardImportJobProcessService,
-		BoardImportJobMetricsService,
 		BoardImportRunnerService,
 		BoardImportTokenService,
 		BoardImportPlannerService,

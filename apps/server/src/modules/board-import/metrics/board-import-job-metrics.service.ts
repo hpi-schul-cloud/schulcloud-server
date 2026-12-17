@@ -3,8 +3,7 @@ import { Counter, Histogram } from 'prom-client';
 import { type BoardImportJob } from '../domain/do';
 import { BoardImportSourceRegistryService } from '../domain/service/board-import-source-registry.service';
 import { BoardImportJobLogReason, BoardImportJobStatus } from '../domain/type';
-
-const MILLISECONDS_PER_SECOND = 1000;
+import { MILLISECONDS_PER_SECOND } from '../board-import.constants';
 
 const UNKNOWN_SOURCE = 'unknown';
 
@@ -138,6 +137,11 @@ export class BoardImportJobMetricsService implements OnModuleInit {
 	public countFailedJob(reason: BoardImportJobLogReason, job: BoardImportJob): void {
 		this.countFailure(job.source.type, reason);
 		this.observeDuration(job, BoardImportJobStatus.FAILED);
+	}
+
+	// The time until the user removes the job is not a job duration, so this records none.
+	public countRemovedOverdueJob(job: BoardImportJob): void {
+		this.countFailure(job.source.type, BoardImportJobLogReason.MAX_DURATION);
 	}
 
 	// A job that the worker cannot read has no known source.

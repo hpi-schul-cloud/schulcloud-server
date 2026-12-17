@@ -11,7 +11,7 @@ import { BoardImportWorkerModule } from './board-import-worker.module';
 
 const imports = [
 	CoreModule,
-	HealthApiModule.registerWithSessionStorage(),
+	HealthApiModule.registerWithJwtWhitelist(),
 	BoardImportWorkerModule,
 	BoardImportTaskcardsModule,
 	BoardImportEdumapsModule,

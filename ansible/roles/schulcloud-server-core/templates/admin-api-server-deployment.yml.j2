@@ -67,6 +67,27 @@ spec:
         - secretRef:
             name: session-valkey-password
         command: ['/nodejs/bin/node', 'dist/apps/server/apps/admin-api-server.app']
+        readinessProbe:
+          httpGet:
+            path: /internal/health
+            port: 4030
+          timeoutSeconds: 4
+          failureThreshold: 3
+          periodSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /internal/health
+            port: 4030
+          timeoutSeconds: 4
+          failureThreshold: 3
+          periodSeconds: 15
+        startupProbe:
+          httpGet:
+            path: /internal/health
+            port: 4030
+          timeoutSeconds: 4
+          failureThreshold:  36
+          periodSeconds: 5
         resources:
           limits:
             cpu: {{ ADMIN_API_SERVER_CPU_LIMITS|default("2000m", true) }}
