@@ -97,6 +97,14 @@ export interface BoardImportJobRepo {
 		notes: BoardImportNote[]
 	): Promise<void>;
 
+	// Stores the H5P element that the exporter created for the element at the given position of the open card.
+	setOpenCardH5pElement(
+		id: EntityId,
+		attempts: number,
+		columnIndex: number,
+		h5pElement: { elementIndex: number; elementId: EntityId }
+	): Promise<void>;
+
 	// Adds the card to the cards of the checkpoint of the column at the given position and removes the open card,
 	// in one database operation.
 	closeOpenCard(id: EntityId, attempts: number, columnIndex: number, cardId: EntityId): Promise<void>;

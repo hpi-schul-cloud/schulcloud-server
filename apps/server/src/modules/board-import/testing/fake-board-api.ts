@@ -362,6 +362,15 @@ export class FakeBoardApi {
 
 			return Promise.resolve();
 		});
+		repo.setOpenCardH5pElement.mockImplementation((id, attempts, columnIndex, h5pElement) => {
+			this.write('setOpenCardH5pElement', id, attempts);
+			const { openCard } = this.checkpoints[columnIndex];
+			if (openCard !== undefined) {
+				openCard.h5pElement = { ...h5pElement };
+			}
+
+			return Promise.resolve();
+		});
 		repo.closeOpenCard.mockImplementation((id, attempts, columnIndex, cardId) => {
 			this.write('closeOpenCard', id, attempts);
 			const checkpoint = this.checkpoints[columnIndex];
