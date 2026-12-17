@@ -37,6 +37,9 @@ describe('PasswordRecoveryController', () => {
 		create.mockRejectedValue(failure);
 
 		await expect(controller.requestRecovery({ username: 'user@example.org' })).rejects.toBe(failure);
+
+		create.mockRejectedValue('unexpected failure');
+		await expect(controller.requestRecovery({ username: 'user@example.org' })).rejects.toBe('unexpected failure');
 	});
 
 	it('marks a fresh unused token as valid', async () => {
@@ -54,6 +57,9 @@ describe('PasswordRecoveryController', () => {
 
 		get.mockResolvedValueOnce(null);
 		await expect(controller.checkToken('unknown')).resolves.toEqual({ valid: false });
+
+		get.mockRejectedValueOnce({ code: 404 });
+		await expect(controller.checkToken('not-found')).resolves.toEqual({ valid: false });
 
 		get.mockResolvedValueOnce({ changed: false });
 		await expect(controller.checkToken('malformed')).resolves.toEqual({ valid: false });
