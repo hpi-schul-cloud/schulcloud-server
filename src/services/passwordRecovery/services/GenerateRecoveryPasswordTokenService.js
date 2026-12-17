@@ -53,12 +53,18 @@ const sendInfo = (context) => {
 				const HOST = Configuration.get('HOST');
 
 				const recoveryLink = `${HOST}/pwrecovery/${context.result.token}`;
-				const mailContent = `Sehr geehrte/r ${user.firstName} ${user.lastName}, \n
-							Bitte setzen Sie Ihr Passwort unter folgendem Link zurück:
-							${recoveryLink}\n
-							Bitte beachten Sie das der Link nur für 6 Stunden gültig ist. Danach müssen sie ein neuen Link anfordern.\n
-							Mit Freundlichen Grüßen
-							Ihr ${SC_TITLE} Team`;
+				const mailContent = [
+					`Sehr geehrte/r ${user.firstName} ${user.lastName},`,
+					'',
+					'Sie haben eine Passwort-Wiederherstellung angefordert. Über den folgenden Link können Sie ein neues Passwort festlegen:',
+					'',
+					recoveryLink,
+					'',
+					'Bitte beachten Sie: Der Link ist nur sechs Stunden gültig. Danach müssen Sie einen neuen Link anfordern.',
+					'',
+					'Mit freundlichen Grüßen',
+					`Ihr ${SC_TITLE} Team`,
+				].join('\n');
 
 				globalHooks.sendEmail(context, {
 					subject: `Passwort zurücksetzen für die ${SC_TITLE}`,
