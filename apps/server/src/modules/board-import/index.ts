@@ -43,3 +43,13 @@ export {
 	BoardImportSourceResponse,
 } from './domain/service/board-import-source-http-client.service';
 export { BoardImportSourceReaderRegistryService } from './domain/service/board-import-source-reader-registry.service';
+export {
+	isJsonObject,
+	JsonObject,
+	parseSourceAnswer,
+	toJsonObject,
+	toJsonObjects,
+	toOptionalNumber,
+	toOptionalText,
+	toText,
+} from './domain/service/board-import-source-json';
