@@ -24,6 +24,7 @@ import {
 	BoardImportFileTransferFailure,
 	type BoardImportNote,
 	BoardImportNoteType,
+	type BoardImportOpenCard,
 	BoardImportTargetType,
 	type BoardPlan,
 	H5P_ELEMENT_KIND,
@@ -36,6 +37,7 @@ import {
 } from '../type';
 import { BoardImportExporterService } from './board-import-exporter.service';
 import { BoardImportFileTransferService } from './board-import-file-transfer.service';
+import { BoardImportH5pImportService } from './board-import-h5p-import.service';
 import { BoardImportLinkPreviewService } from './board-import-link-preview.service';
 import { type BoardImportUserSession } from './board-import-user-session';
 
@@ -48,6 +50,7 @@ describe(BoardImportExporterService.name, () => {
 	let cardClient: DeepMocked<CardClientAdapter>;
 	let linkPreviewService: DeepMocked<BoardImportLinkPreviewService>;
 	let fileTransferService: DeepMocked<BoardImportFileTransferService>;
+	let h5pImportService: DeepMocked<BoardImportH5pImportService>;
 	let logger: DeepMocked<Logger>;
 
 	beforeAll(async () => {
@@ -60,6 +63,7 @@ describe(BoardImportExporterService.name, () => {
 				{ provide: CardClientAdapter, useValue: createMock<CardClientAdapter>() },
 				{ provide: BoardImportLinkPreviewService, useValue: createMock<BoardImportLinkPreviewService>() },
 				{ provide: BoardImportFileTransferService, useValue: createMock<BoardImportFileTransferService>() },
+				{ provide: BoardImportH5pImportService, useValue: createMock<BoardImportH5pImportService>() },
 				{ provide: Logger, useValue: createMock<Logger>() },
 			],
 		}).compile();
@@ -71,6 +75,7 @@ describe(BoardImportExporterService.name, () => {
 		cardClient = module.get(CardClientAdapter);
 		linkPreviewService = module.get(BoardImportLinkPreviewService);
 		fileTransferService = module.get(BoardImportFileTransferService);
+		h5pImportService = module.get(BoardImportH5pImportService);
 		logger = module.get(Logger);
 	});
 
@@ -84,8 +89,8 @@ describe(BoardImportExporterService.name, () => {
 
 	const newId = (): string => new ObjectId().toHexString();
 
-	// The board API and the job repo keep their data in the fake. Each file is transferred, if a test does not
-	// set another result.
+	// The board API and the job repo keep their data in the fake. Each file is transferred and the H5P service
+	// imports no file, if a test does not set another result.
 	const setupExport = (job: BoardImportJob = boardImportJobFactory.build()) => {
 		const token = 'token';
 		const session = createMock<BoardImportUserSession>();
@@ -94,6 +99,7 @@ describe(BoardImportExporterService.name, () => {
 		api.install({ boardsClient, columnClient, cardClient, repo });
 		fileTransferService.transfer.mockResolvedValue({});
 		fileTransferService.transferIfMissing.mockResolvedValue({});
+		h5pImportService.canImport.mockReturnValue(false);
 
 		return { token, session, job, api };
 	};
@@ -716,6 +722,109 @@ describe(BoardImportExporterService.name, () => {
 				expect(api.checkpoints[0].notes).toEqual([expectedNote]);
 				expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 1, [expectedNote]]]);
 			});
+
+			it('should not use the H5P service when it cannot import the file', async () => {
+				const { session, job, planWithFile } = setup({}, {});
+
+				await service.export(job, session, planWithFile);
+
+				expect(h5pImportService.import).not.toHaveBeenCalled();
+				expect(cardClient.createCardElement).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the H5P service can import an H5P file of a card', () => {
+			const setup = (contentId: string | undefined) => {
+				const result = setupExport();
+				const file: PlannedFileElement = {
+					type: PlannedElementType.FILE,
+					url: fileUrl,
+					name: 'exercise.h5p',
+					isH5p: true,
+				};
+				const planWithFile = buildPlanWithCard([plannedText, file]);
+				const expectedNote = buildNote(
+					BoardImportNoteType.ELEMENT_SIMPLIFIED,
+					PlannedElementType.FILE,
+					H5P_ELEMENT_KIND
+				);
+				h5pImportService.canImport.mockReturnValueOnce(true);
+				h5pImportService.import.mockImplementationOnce(() => {
+					result.api.journal.push('import');
+
+					return Promise.resolve(contentId);
+				});
+
+				return { ...result, file, planWithFile, expectedNote };
+			};
+
+			describe('when the H5P service saves the content', () => {
+				it('should put an H5P element with the content at the place of the file element', async () => {
+					const contentId = newId();
+					const { session, job, api, planWithFile } = setup(contentId);
+
+					await service.export(job, session, planWithFile);
+
+					const expectedElements = [textElement(text1), { type: ContentElementType.H5P, content: { contentId } }];
+					expect(api.tree()).toEqual(toCardTree(expectedElements));
+					expect(fileTransferService.transfer).not.toHaveBeenCalled();
+				});
+
+				it('should ask the H5P service with the file and import it for the H5P element', async () => {
+					const { session, job, api, file, planWithFile } = setup(newId());
+
+					await service.export(job, session, planWithFile);
+
+					const h5pElementId = api.cards[0].elements[1].id;
+					expect(h5pImportService.canImport.mock.calls).toEqual([[job, file, session]]);
+					expect(h5pImportService.import.mock.calls).toEqual([[job, h5pElementId, file, session]]);
+				});
+
+				it('should store the H5P element before the import, and the written element without a note before the file element is deleted', async () => {
+					const { session, job, api, planWithFile } = setup(newId());
+
+					await service.export(job, session, planWithFile);
+
+					const h5pElementId = api.cards[0].elements[1].id;
+					expect(repo.setOpenCardH5pElement.mock.calls).toEqual([
+						[job.id, job.attempts, 0, { elementIndex: 1, elementId: h5pElementId }],
+					]);
+					expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 2, []]]);
+					expect(api.checkpoints[0].notes).toEqual([]);
+					expect(api.journal).toEqual([
+						...stepsToNewCard,
+						'updateCardElement',
+						'createCardElement',
+						'setOpenCardH5pElement',
+						'import',
+						'updateCardElement',
+						'setWrittenElements',
+						'deleteCardElement',
+						'closeOpenCard',
+					]);
+				});
+			});
+
+			describe('when the H5P service does not take the file', () => {
+				it('should delete the H5P element and transfer the file to the file element', async () => {
+					const { session, job, api, file, planWithFile } = setup(undefined);
+
+					await service.export(job, session, planWithFile);
+
+					const fileElementId = api.cards[0].elements[1].id;
+					expect(api.tree()).toEqual(toCardTree([textElement(text1), fileElement(file.name)]));
+					expect(fileTransferService.transfer.mock.calls).toEqual([[job, fileElementId, file, session]]);
+				});
+
+				it('should store the note that the content is only a file', async () => {
+					const { session, job, api, planWithFile, expectedNote } = setup(undefined);
+
+					await service.export(job, session, planWithFile);
+
+					expect(api.checkpoints[0].notes).toEqual([expectedNote]);
+					expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 2, [expectedNote]]]);
+				});
+			});
 		});
 
 		describe('when an H5P file is not transferred', () => {
@@ -1225,6 +1334,189 @@ describe(BoardImportExporterService.name, () => {
 
 					expect(elements).toEqual([]);
 					expect(cardClient.createCardElement).not.toHaveBeenCalled();
+				});
+			});
+		});
+
+		describe('when an open card has an H5P file', () => {
+			const file: PlannedFileElement = {
+				type: PlannedElementType.FILE,
+				url: fileUrl,
+				name: 'exercise.h5p',
+				isH5p: true,
+			};
+			const planWithFile = buildPlanWithCard([file]);
+
+			const setup = (
+				elementBefore: { type: ContentElementType; content: object } | undefined,
+				{ canImport = true, isStoredH5pElement = false } = {}
+			) => {
+				const openCard: BoardImportOpenCard = buildOpenCard(1, 0);
+				const elementBeforeId = newId();
+				if (isStoredH5pElement) {
+					openCard.h5pElement = { elementIndex: 0, elementId: elementBeforeId };
+				}
+				const job = boardImportJobFactory.build({
+					boardId: newId(),
+					checkpoints: [{ columnId: newId(), cardIds: [], notes: [], openCard }],
+				});
+				const result = setupExport(job);
+				const { elements } = result.api.findCard(openCard.cardId);
+				const [fileOfCard] = elements;
+				fileOfCard.type = ContentElementType.FILE;
+				if (elementBefore !== undefined) {
+					elements.unshift({ id: elementBeforeId, ...elementBefore });
+				}
+				const contentId = newId();
+				h5pImportService.canImport.mockReturnValueOnce(canImport);
+				h5pImportService.import.mockImplementationOnce(() => {
+					result.api.journal.push('import');
+
+					return Promise.resolve(contentId);
+				});
+				const h5pWithContent = { type: ContentElementType.H5P, content: { contentId } };
+
+				return { ...result, elements, fileOfCard, elementBeforeId, contentId, h5pWithContent };
+			};
+
+			describe('when an attempt before set the content of the H5P element', () => {
+				it('should not import the file again, and delete the file element', async () => {
+					const elementBefore = { type: ContentElementType.H5P, content: { contentId: newId() } };
+					const { session, job, elements, elementBeforeId } = setup(elementBefore, { isStoredH5pElement: true });
+
+					await service.export(job, session, planWithFile);
+
+					expect(h5pImportService.import).not.toHaveBeenCalled();
+					expect(cardClient.createCardElement).not.toHaveBeenCalled();
+					expect(elements).toEqual([{ id: elementBeforeId, ...elementBefore }]);
+					expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 1, []]]);
+				});
+			});
+
+			describe('when the H5P element with content before the file element is not the stored one', () => {
+				it('should keep that H5P element of another file and import the file for a new H5P element', async () => {
+					const elementBefore = { type: ContentElementType.H5P, content: { contentId: newId() } };
+					const { session, job, elements, elementBeforeId, h5pWithContent } = setup(elementBefore);
+
+					await service.export(job, session, planWithFile);
+
+					const [, newH5pElement] = elements;
+					expect(elements).toEqual([
+						{ id: elementBeforeId, ...elementBefore },
+						expect.objectContaining(h5pWithContent),
+					]);
+					expect(h5pImportService.import.mock.calls).toEqual([[job, newH5pElement.id, file, session]]);
+				});
+			});
+
+			describe('when an attempt before created the H5P element and did not set its content', () => {
+				it.each([{ contentId: null }, {}])('should import the file for that H5P element (%o)', async (content) => {
+					const { session, job, elements, elementBeforeId, h5pWithContent } = setup({
+						type: ContentElementType.H5P,
+						content,
+					});
+
+					await service.export(job, session, planWithFile);
+
+					expect(cardClient.createCardElement).not.toHaveBeenCalled();
+					expect(h5pImportService.import.mock.calls).toEqual([[job, elementBeforeId, file, session]]);
+					expect(elements).toEqual([{ id: elementBeforeId, ...h5pWithContent }]);
+				});
+			});
+
+			describe('when an attempt before reused the H5P element and did not store it', () => {
+				it('should store the H5P element in the open card before the import', async () => {
+					const { session, job, api, elementBeforeId } = setup({ type: ContentElementType.H5P, content: {} });
+
+					await service.export(job, session, planWithFile);
+
+					expect(repo.setOpenCardH5pElement.mock.calls).toEqual([
+						[job.id, job.attempts, 0, { elementIndex: 0, elementId: elementBeforeId }],
+					]);
+					expect(api.journal.indexOf('setOpenCardH5pElement')).toBeLessThan(api.journal.indexOf('import'));
+				});
+			});
+
+			describe('when the H5P element without content is the stored one', () => {
+				it('should not store it again', async () => {
+					const { session, job } = setup({ type: ContentElementType.H5P, content: {} }, { isStoredH5pElement: true });
+
+					await service.export(job, session, planWithFile);
+
+					expect(repo.setOpenCardH5pElement).not.toHaveBeenCalled();
+				});
+			});
+
+			describe('when an attempt before created a link for the file', () => {
+				it('should delete the link before it creates the H5P element', async () => {
+					const { session, job, api, elements, h5pWithContent } = setup({
+						type: ContentElementType.LINK,
+						content: { url: '', title: '' },
+					});
+
+					await service.export(job, session, planWithFile);
+
+					expect(elements).toEqual([expect.objectContaining(h5pWithContent)]);
+					expect(api.journal).toEqual([
+						'updateCardTitle',
+						'deleteCardElement',
+						'createCardElement',
+						'setOpenCardH5pElement',
+						'import',
+						'updateCardElement',
+						'setWrittenElements',
+						'deleteCardElement',
+						'closeOpenCard',
+					]);
+				});
+			});
+
+			describe('when the card has no element of an attempt before', () => {
+				it('should create the H5P element, store it before the import and import the file for it', async () => {
+					const { session, job, api, elements, h5pWithContent } = setup(undefined);
+
+					await service.export(job, session, planWithFile);
+
+					const [newH5pElement] = elements;
+					expect(elements).toEqual([expect.objectContaining(h5pWithContent)]);
+					expect(h5pImportService.import.mock.calls).toEqual([[job, newH5pElement.id, file, session]]);
+					expect(repo.setOpenCardH5pElement.mock.calls).toEqual([
+						[job.id, job.attempts, 0, { elementIndex: 0, elementId: newH5pElement.id }],
+					]);
+					expect(api.journal.indexOf('setOpenCardH5pElement')).toBeLessThan(api.journal.indexOf('import'));
+				});
+			});
+
+			describe('when the H5P service cannot import the file in this attempt', () => {
+				describe('when an attempt before set the content of the H5P element', () => {
+					it('should keep the H5P element, transfer no file and delete the file element', async () => {
+						const elementBefore = { type: ContentElementType.H5P, content: { contentId: newId() } };
+						const { session, job, elements, elementBeforeId } = setup(elementBefore, {
+							canImport: false,
+							isStoredH5pElement: true,
+						});
+
+						await service.export(job, session, planWithFile);
+
+						expect(fileTransferService.transferIfMissing).not.toHaveBeenCalled();
+						expect(elements).toEqual([{ id: elementBeforeId, ...elementBefore }]);
+						expect(repo.setWrittenElements.mock.calls).toEqual([[job.id, job.attempts, 0, 1, []]]);
+					});
+				});
+
+				describe('when an attempt before created the H5P element and did not set its content', () => {
+					it('should delete the H5P element and transfer the file to the file element', async () => {
+						const { session, job, elements, fileOfCard } = setup(
+							{ type: ContentElementType.H5P, content: { contentId: null } },
+							{ canImport: false }
+						);
+
+						await service.export(job, session, planWithFile);
+
+						expect(h5pImportService.import).not.toHaveBeenCalled();
+						expect(elements).toEqual([fileOfCard]);
+						expect(fileTransferService.transferIfMissing.mock.calls).toEqual([[job, fileOfCard.id, file, session]]);
+					});
 				});
 			});
 		});

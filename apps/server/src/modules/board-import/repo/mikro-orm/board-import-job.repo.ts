@@ -259,6 +259,20 @@ export class BoardImportJobMikroOrmRepo
 		});
 	}
 
+	public async setOpenCardH5pElement(
+		id: EntityId,
+		attempts: number,
+		columnIndex: number,
+		h5pElement: { elementIndex: number; elementId: EntityId }
+	): Promise<void> {
+		await this.updateInAttempt(id, attempts, {
+			$set: {
+				[`checkpoints.${columnIndex}.openCard.h5pElementIndex`]: h5pElement.elementIndex,
+				[`checkpoints.${columnIndex}.openCard.h5pElementId`]: new ObjectId(h5pElement.elementId),
+			},
+		});
+	}
+
 	public async closeOpenCard(id: EntityId, attempts: number, columnIndex: number, cardId: EntityId): Promise<void> {
 		await this.updateInAttempt(id, attempts, {
 			$push: { [`checkpoints.${columnIndex}.cardIds`]: new ObjectId(cardId) },
