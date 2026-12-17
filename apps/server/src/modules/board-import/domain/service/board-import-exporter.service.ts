@@ -386,7 +386,10 @@ export class BoardImportExporterService {
 			await session.call((token) => this.cardClient.deleteCardElement(token, elementBefore.id));
 		}
 
-		const h5pElementId = h5pFromBefore?.id ?? (await this.createH5pElement(job, place, session));
+		const h5pElementId =
+			h5pFromBefore?.id ??
+			(await this.createElementBefore(openCard.cardId, fileElementId, ContentElementType.H5P, session));
+		await this.storeH5pElement(job, place, h5pElementId);
 		const contentId = await this.h5pImportService.import(job, h5pElementId, file, session);
 		if (contentId === undefined) {
 			await session.call((token) => this.cardClient.deleteCardElement(token, h5pElementId));
@@ -400,16 +403,14 @@ export class BoardImportExporterService {
 		return true;
 	}
 
-	private async createH5pElement(
-		job: BoardImportJob,
-		place: H5pElementPlace,
-		session: BoardImportUserSession
-	): Promise<EntityId> {
-		const { columnIndex, openCard, elementIndex, fileElementId } = place;
-		const elementId = await this.createElementBefore(openCard.cardId, fileElementId, ContentElementType.H5P, session);
-		await this.boardImportJobRepo.setOpenCardH5pElement(job.id, job.attempts, columnIndex, { elementIndex, elementId });
-
-		return elementId;
+	private async storeH5pElement(job: BoardImportJob, place: H5pElementPlace, elementId: EntityId): Promise<void> {
+		const { columnIndex, openCard, elementIndex } = place;
+		if (!this.isStoredH5pElement(openCard, elementIndex, elementId)) {
+			await this.boardImportJobRepo.setOpenCardH5pElement(job.id, job.attempts, columnIndex, {
+				elementIndex,
+				elementId,
+			});
+		}
 	}
 
 	private isStoredH5pElement(openCard: BoardImportOpenCard, elementIndex: number, elementId: EntityId): boolean {

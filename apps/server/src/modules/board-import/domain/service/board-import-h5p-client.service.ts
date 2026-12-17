@@ -50,11 +50,17 @@ export class BoardImportH5pClientService {
 		@Inject(BOARD_IMPORT_H5P_CONFIG_TOKEN) private readonly config: BoardImportH5pConfig
 	) {}
 
-	// Sends the file as a stream and does not keep it in memory. Rejects when the H5P service does not accept the
-	// file, for example because a library of the content is not installed, and when the stream of the file fails.
-	public async uploadPackage(jwt: string, data: Readable, signal: AbortSignal): Promise<BoardImportH5pPackage> {
+	// Sends the file as a stream. The size must be exact, because clammit refuses a body of unknown size. Rejects when
+	// the H5P service does not accept the file, for example because a library of the content is not installed, and when
+	// the stream of the file fails.
+	public async uploadPackage(
+		jwt: string,
+		data: Readable,
+		sizeInBytes: number,
+		signal: AbortSignal
+	): Promise<BoardImportH5pPackage> {
 		const formData = new FormDataReadable();
-		formData.append('h5p', data, { filename: UPLOAD_FILE_NAME });
+		formData.append('h5p', data, { filename: UPLOAD_FILE_NAME, knownLength: sizeInBytes });
 		// The form data passes on an error of the stream only after it starts to send that stream.
 		const streamFailure = new AbortController();
 		data.once('error', () => streamFailure.abort());

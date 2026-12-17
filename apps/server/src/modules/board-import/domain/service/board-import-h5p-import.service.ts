@@ -2,6 +2,8 @@ import { Logger } from '@infra/logger';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { type EntityId } from '@shared/domain/types';
 import { isAxiosError } from 'axios';
+import { Readable } from 'node:stream';
+import { buffer } from 'node:stream/consumers';
 import {
 	BOARD_IMPORT_CONFIG_TOKEN,
 	BOARD_IMPORT_H5P_CONFIG_TOKEN,
@@ -12,7 +14,10 @@ import { type BoardImportJob } from '../do';
 import { type PlannedFileElement } from '../type';
 import { getRemainingFileTimeInMs } from './board-import-file-time';
 import { BoardImportH5pClientService } from './board-import-h5p-client.service';
-import { BoardImportSourceHttpClientService } from './board-import-source-http-client.service';
+import {
+	type BoardImportSourceFile,
+	BoardImportSourceHttpClientService,
+} from './board-import-source-http-client.service';
 import { type BoardImportUserSession } from './board-import-user-session';
 
 const MILLISECONDS_PER_SECOND = 1000;
@@ -108,17 +113,34 @@ export class BoardImportH5pImportService {
 		signal: AbortSignal
 	): Promise<EntityId> {
 		const { maxSizeInBytes } = this.h5pConfig;
-		const data = await this.httpClient.requestFile({ url: file.url, sourceType, signal, maxSizeInBytes });
+		const sourceFile = await this.httpClient.requestFileWithSize({ url: file.url, sourceType, signal, maxSizeInBytes });
+		const { data } = sourceFile;
 		// An error of a stream that has no listener ends the process.
 		data.on('error', () => undefined);
 
 		try {
-			const h5pPackage = await this.h5pClient.uploadPackage(token, data, signal);
+			const upload = await this.withSize(sourceFile);
+			const h5pPackage = await this.h5pClient.uploadPackage(token, upload.data, upload.sizeInBytes, signal);
 			const contentId = await this.h5pClient.createContent(token, elementId, h5pPackage, signal);
 
 			return contentId;
 		} finally {
 			data.destroy();
 		}
+	}
+
+	// The upload needs the size of the file. When the source names no size, the file is read into memory. The size
+	// limit of an H5P file also limits this memory.
+	private async withSize(file: BoardImportSourceFile): Promise<{ data: Readable; sizeInBytes: number }> {
+		if (file.sizeInBytes !== undefined) {
+			const fileWithSize = { data: file.data, sizeInBytes: file.sizeInBytes };
+
+			return fileWithSize;
+		}
+
+		const content = await buffer(file.data);
+		const fileInMemory = { data: Readable.from([content]), sizeInBytes: content.length };
+
+		return fileInMemory;
 	}
 }

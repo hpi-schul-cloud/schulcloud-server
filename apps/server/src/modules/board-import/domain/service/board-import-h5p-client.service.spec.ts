@@ -43,6 +43,7 @@ describe(BoardImportH5pClientService.name, () => {
 			const jwt = 'token';
 			const content = 'content of the file';
 			const data = Readable.from([content]);
+			const sizeInBytes = content.length;
 			const abortController = new AbortController();
 			const expectedUrl = 'http://api-h5p-svc:4448/api/v3/h5p-editor/ajax?action=library-upload';
 			const params = { cards: [{ text: 'Question' }] };
@@ -55,7 +56,7 @@ describe(BoardImportH5pClientService.name, () => {
 				],
 			};
 
-			return { jwt, content, data, abortController, expectedUrl, params, metadata };
+			return { jwt, content, data, sizeInBytes, abortController, expectedUrl, params, metadata };
 		};
 
 		describe('when the H5P service accepts the file', () => {
@@ -73,17 +74,17 @@ describe(BoardImportH5pClientService.name, () => {
 			};
 
 			it('should return the content with the name and the version of the main library', async () => {
-				const { jwt, data, abortController, expected } = setup();
+				const { jwt, data, sizeInBytes, abortController, expected } = setup();
 
-				const result = await service.uploadPackage(jwt, data, abortController.signal);
+				const result = await service.uploadPackage(jwt, data, sizeInBytes, abortController.signal);
 
 				expect(result).toEqual(expected);
 			});
 
 			it('should send a multipart body with the token and without a redirect', async () => {
-				const { jwt, data, abortController, expectedUrl } = setup();
+				const { jwt, data, sizeInBytes, abortController, expectedUrl } = setup();
 
-				await service.uploadPackage(jwt, data, abortController.signal);
+				await service.uploadPackage(jwt, data, sizeInBytes, abortController.signal);
 
 				expect(axiosRef.post).toHaveBeenCalledWith(
 					expectedUrl,
@@ -100,20 +101,31 @@ describe(BoardImportH5pClientService.name, () => {
 			});
 
 			it('should send the stream as the field h5p with a file name that ends with .h5p', async () => {
-				const { jwt, content, data, abortController } = setup();
+				const { jwt, content, data, sizeInBytes, abortController } = setup();
 
-				await service.uploadPackage(jwt, data, abortController.signal);
+				await service.uploadPackage(jwt, data, sizeInBytes, abortController.signal);
 
 				const body = axiosRef.post.mock.calls[0][1];
 				const sentBody = body instanceof FormDataReadable ? await text(body.pipe(new PassThrough())) : '';
 				expect(sentBody).toContain('name="h5p"; filename="content.h5p"');
 				expect(sentBody).toContain(content);
 			});
+
+			it('should send a body of known size, so that axios sets a Content-Length', async () => {
+				const { jwt, data, sizeInBytes, abortController } = setup();
+
+				await service.uploadPackage(jwt, data, sizeInBytes, abortController.signal);
+
+				const body = axiosRef.post.mock.calls[0][1];
+				const knownLength = body instanceof FormDataReadable ? body.getLengthSync() : undefined;
+				const sentBody = body instanceof FormDataReadable ? await text(body.pipe(new PassThrough())) : '';
+				expect(knownLength).toBe(Buffer.byteLength(sentBody));
+			});
 		});
 
 		describe('when the stream of the file fails', () => {
 			it('should abort the request', async () => {
-				const { jwt, data, abortController } = setupUpload();
+				const { jwt, data, sizeInBytes, abortController } = setupUpload();
 				axiosRef.post.mockImplementationOnce(
 					(_url, _body, requestConfig) =>
 						new Promise((_resolve, reject) => {
@@ -121,7 +133,7 @@ describe(BoardImportH5pClientService.name, () => {
 						})
 				);
 
-				const promise = service.uploadPackage(jwt, data, abortController.signal);
+				const promise = service.uploadPackage(jwt, data, sizeInBytes, abortController.signal);
 				data.destroy(new Error('stream failed'));
 
 				await expect(promise).rejects.toThrow('canceled');
@@ -130,11 +142,11 @@ describe(BoardImportH5pClientService.name, () => {
 
 		describe('when the H5P service rejects the file', () => {
 			it('should reject with the error of the request', async () => {
-				const { jwt, data, abortController } = setupUpload();
+				const { jwt, data, sizeInBytes, abortController } = setupUpload();
 				const error = new Error('Request failed with status code 500');
 				axiosRef.post.mockRejectedValueOnce(error);
 
-				await expect(service.uploadPackage(jwt, data, abortController.signal)).rejects.toBe(error);
+				await expect(service.uploadPackage(jwt, data, sizeInBytes, abortController.signal)).rejects.toBe(error);
 			});
 		});
 
@@ -173,10 +185,10 @@ describe(BoardImportH5pClientService.name, () => {
 					},
 				},
 			])('should reject for an answer with $name', async ({ build }) => {
-				const { jwt, data, abortController, params, metadata } = setupUpload();
+				const { jwt, data, sizeInBytes, abortController, params, metadata } = setupUpload();
 				axiosRef.post.mockResolvedValueOnce(axiosResponseFactory.build({ data: build(params, metadata) }));
 
-				await expect(service.uploadPackage(jwt, data, abortController.signal)).rejects.toThrow(
+				await expect(service.uploadPackage(jwt, data, sizeInBytes, abortController.signal)).rejects.toThrow(
 					'The H5P service gave no content'
 				);
 			});

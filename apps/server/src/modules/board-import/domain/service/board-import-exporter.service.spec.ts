@@ -1375,6 +1375,31 @@ describe(BoardImportExporterService.name, () => {
 				});
 			});
 
+			describe('when an attempt before reused the H5P element and did not store it', () => {
+				it('should store the H5P element in the open card before the import', async () => {
+					const { session, job, elementBeforeId } = setup({ type: ContentElementType.H5P, content: {} });
+
+					await service.export(job, session, planWithFile);
+
+					expect(repo.setOpenCardH5pElement.mock.calls).toEqual([
+						[job.id, job.attempts, 0, { elementIndex: 0, elementId: elementBeforeId }],
+					]);
+					expect(repo.setOpenCardH5pElement.mock.invocationCallOrder[0]).toBeLessThan(
+						h5pImportService.import.mock.invocationCallOrder[0]
+					);
+				});
+			});
+
+			describe('when the H5P element without content is the stored one', () => {
+				it('should not store it again', async () => {
+					const { session, job } = setup({ type: ContentElementType.H5P, content: {} }, { isStoredH5pElement: true });
+
+					await service.export(job, session, planWithFile);
+
+					expect(repo.setOpenCardH5pElement).not.toHaveBeenCalled();
+				});
+			});
+
 			describe('when an attempt before created a link for the file', () => {
 				it('should delete the link before it creates the H5P element', async () => {
 					const { token, session, job, fileElementId, elementBeforeId, newH5pElementId } = setup({

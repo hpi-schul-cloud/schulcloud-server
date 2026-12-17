@@ -6,6 +6,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { axiosErrorFactory } from '@testing/factory/axios-error.factory';
 import { axiosResponseFactory } from '@testing/factory/axios-response.factory';
 import { Readable } from 'node:stream';
+import { text } from 'node:stream/consumers';
 import {
 	BOARD_IMPORT_CONFIG_TOKEN,
 	BOARD_IMPORT_H5P_CONFIG_TOKEN,
@@ -72,10 +73,24 @@ describe(BoardImportH5pImportService.name, () => {
 			isH5p: true,
 			...(props.sizeInBytes !== undefined && { sizeInBytes: props.sizeInBytes }),
 		};
-		const data = Readable.from(['content']);
+		const content = 'content';
+		const data = Readable.from([Buffer.from(content)]);
+		const sourceFile = { data, sizeInBytes: content.length };
 		const h5pPackage: BoardImportH5pPackage = { library: 'H5P.Flashcards 1.7', params: {}, metadata: {} };
 
-		return { job, token, session, jobAbortController, elementId, contentId, file, data, h5pPackage };
+		return {
+			job,
+			token,
+			session,
+			jobAbortController,
+			elementId,
+			contentId,
+			file,
+			content,
+			data,
+			sourceFile,
+			h5pPackage,
+		};
 	};
 
 	describe('canImport', () => {
@@ -130,7 +145,7 @@ describe(BoardImportH5pImportService.name, () => {
 		describe('when the H5P service accepts and saves the file', () => {
 			const setup = () => {
 				const result = setupImport();
-				httpClient.requestFile.mockResolvedValueOnce(result.data);
+				httpClient.requestFileWithSize.mockResolvedValueOnce(result.sourceFile);
 				h5pClient.uploadPackage.mockResolvedValueOnce(result.h5pPackage);
 				h5pClient.createContent.mockResolvedValueOnce(result.contentId);
 
@@ -150,7 +165,7 @@ describe(BoardImportH5pImportService.name, () => {
 
 				await service.import(job, elementId, file, session);
 
-				expect(httpClient.requestFile).toHaveBeenCalledWith({
+				expect(httpClient.requestFileWithSize).toHaveBeenCalledWith({
 					url: file.url,
 					sourceType: job.source.type,
 					signal: expect.any(AbortSignal),
@@ -159,11 +174,16 @@ describe(BoardImportH5pImportService.name, () => {
 			});
 
 			it('should upload the stream and save the content for the element with the token of the user', async () => {
-				const { job, token, session, elementId, file, data, h5pPackage } = setup();
+				const { job, token, session, elementId, file, sourceFile, h5pPackage } = setup();
 
 				await service.import(job, elementId, file, session);
 
-				expect(h5pClient.uploadPackage).toHaveBeenCalledWith(token, data, expect.any(AbortSignal));
+				expect(h5pClient.uploadPackage).toHaveBeenCalledWith(
+					token,
+					sourceFile.data,
+					sourceFile.sizeInBytes,
+					expect.any(AbortSignal)
+				);
 				expect(h5pClient.createContent).toHaveBeenCalledWith(token, elementId, h5pPackage, expect.any(AbortSignal));
 			});
 
@@ -173,6 +193,37 @@ describe(BoardImportH5pImportService.name, () => {
 				await service.import(job, elementId, file, session);
 
 				expect(data.destroyed).toBe(true);
+			});
+		});
+
+		describe('when the source names no size of the file', () => {
+			const setup = () => {
+				const result = setupImport();
+				httpClient.requestFileWithSize.mockResolvedValueOnce({ data: result.data });
+				let uploadedContent: Promise<string> = Promise.resolve('');
+				h5pClient.uploadPackage.mockImplementationOnce((_token, uploadData) => {
+					uploadedContent = text(uploadData);
+
+					return Promise.resolve(result.h5pPackage);
+				});
+				h5pClient.createContent.mockResolvedValueOnce(result.contentId);
+
+				return { ...result, getUploadedContent: () => uploadedContent };
+			};
+
+			it('should upload the content of the file with its size', async () => {
+				const { job, token, session, elementId, contentId, file, content, getUploadedContent } = setup();
+
+				const result = await service.import(job, elementId, file, session);
+
+				expect(result).toBe(contentId);
+				expect(h5pClient.uploadPackage).toHaveBeenCalledWith(
+					token,
+					expect.any(Readable),
+					content.length,
+					expect.any(AbortSignal)
+				);
+				await expect(getUploadedContent()).resolves.toEqual(content);
 			});
 		});
 
@@ -205,7 +256,7 @@ describe(BoardImportH5pImportService.name, () => {
 				const error = axiosErrorFactory.build({
 					response: axiosResponseFactory.build({ status: HttpStatus.INTERNAL_SERVER_ERROR }),
 				});
-				httpClient.requestFile.mockResolvedValueOnce(result.data);
+				httpClient.requestFileWithSize.mockResolvedValueOnce(result.sourceFile);
 				h5pClient.uploadPackage.mockRejectedValueOnce(error);
 
 				return result;
@@ -252,8 +303,8 @@ describe(BoardImportH5pImportService.name, () => {
 
 		describe('when the H5P service does not save the content', () => {
 			it('should return no content', async () => {
-				const { job, session, elementId, file, data, h5pPackage } = setupImport();
-				httpClient.requestFile.mockResolvedValueOnce(data);
+				const { job, session, elementId, file, sourceFile, h5pPackage } = setupImport();
+				httpClient.requestFileWithSize.mockResolvedValueOnce(sourceFile);
 				h5pClient.uploadPackage.mockResolvedValueOnce(h5pPackage);
 				h5pClient.createContent.mockRejectedValueOnce(new Error('The H5P service gave no content ID'));
 
@@ -267,7 +318,7 @@ describe(BoardImportH5pImportService.name, () => {
 			it('should return no content', async () => {
 				const { job, session, elementId, file } = setupImport();
 				const error = new BoardImportJobRejectedError(BoardImportJobLogReason.SOURCE_FILE_NOT_READABLE);
-				httpClient.requestFile.mockRejectedValueOnce(error);
+				httpClient.requestFileWithSize.mockRejectedValueOnce(error);
 
 				const result = await service.import(job, elementId, file, session);
 
@@ -279,10 +330,10 @@ describe(BoardImportH5pImportService.name, () => {
 		describe('when the H5P service needs more time than one H5P file can have', () => {
 			it('should abort the request and return no content', async () => {
 				jest.useFakeTimers();
-				const { job, session, elementId, file, data } = setupImport({ startedAt: new Date() });
-				httpClient.requestFile.mockResolvedValueOnce(data);
+				const { job, session, elementId, file, sourceFile } = setupImport({ startedAt: new Date() });
+				httpClient.requestFileWithSize.mockResolvedValueOnce(sourceFile);
 				h5pClient.uploadPackage.mockImplementationOnce(
-					(_token, _data, signal) =>
+					(_token, _data, _sizeInBytes, signal) =>
 						new Promise((_resolve, reject) => {
 							signal.addEventListener('abort', () => reject(new Error('canceled')));
 						})
@@ -301,10 +352,10 @@ describe(BoardImportH5pImportService.name, () => {
 
 			it('should not try the H5P service again in the same attempt', async () => {
 				jest.useFakeTimers();
-				const { job, session, elementId, file, data } = setupImport({ startedAt: new Date() });
-				httpClient.requestFile.mockResolvedValueOnce(data);
+				const { job, session, elementId, file, sourceFile } = setupImport({ startedAt: new Date() });
+				httpClient.requestFileWithSize.mockResolvedValueOnce(sourceFile);
 				h5pClient.uploadPackage.mockImplementationOnce(
-					(_token, _data, signal) =>
+					(_token, _data, _sizeInBytes, signal) =>
 						new Promise((_resolve, reject) => {
 							signal.addEventListener('abort', () => reject(new Error('canceled')));
 						})
@@ -318,16 +369,16 @@ describe(BoardImportH5pImportService.name, () => {
 
 				expect(canImport).toBe(false);
 				expect(result).toBeUndefined();
-				expect(httpClient.requestFile).toHaveBeenCalledTimes(1);
+				expect(httpClient.requestFileWithSize).toHaveBeenCalledTimes(1);
 			});
 
 			it('should try the H5P service again in a new attempt', async () => {
 				jest.useFakeTimers();
-				const { job, session, elementId, file, data } = setupImport({ startedAt: new Date() });
+				const { job, session, elementId, file, sourceFile } = setupImport({ startedAt: new Date() });
 				const { session: newSession } = setupImport();
-				httpClient.requestFile.mockResolvedValueOnce(data);
+				httpClient.requestFileWithSize.mockResolvedValueOnce(sourceFile);
 				h5pClient.uploadPackage.mockImplementationOnce(
-					(_token, _data, signal) =>
+					(_token, _data, _sizeInBytes, signal) =>
 						new Promise((_resolve, reject) => {
 							signal.addEventListener('abort', () => reject(new Error('canceled')));
 						})
@@ -344,11 +395,11 @@ describe(BoardImportH5pImportService.name, () => {
 
 		describe('when the token of the user is not valid', () => {
 			it('should reject with the error, so that the attempt ends', async () => {
-				const { job, session, elementId, file, data } = setupImport();
+				const { job, session, elementId, file, sourceFile } = setupImport();
 				const error = axiosErrorFactory.build({
 					response: axiosResponseFactory.build({ status: HttpStatus.UNAUTHORIZED }),
 				});
-				httpClient.requestFile.mockResolvedValueOnce(data);
+				httpClient.requestFileWithSize.mockResolvedValueOnce(sourceFile);
 				h5pClient.uploadPackage.mockRejectedValueOnce(error);
 
 				await expect(service.import(job, elementId, file, session)).rejects.toBe(error);
@@ -357,9 +408,9 @@ describe(BoardImportH5pImportService.name, () => {
 
 		describe('when the job ends during the import', () => {
 			it('should reject with the error, so that the attempt ends', async () => {
-				const { job, session, jobAbortController, elementId, file, data } = setupImport();
+				const { job, session, jobAbortController, elementId, file, sourceFile } = setupImport();
 				const error = new Error('canceled');
-				httpClient.requestFile.mockResolvedValueOnce(data);
+				httpClient.requestFileWithSize.mockResolvedValueOnce(sourceFile);
 				h5pClient.uploadPackage.mockImplementationOnce(() => {
 					jobAbortController.abort();
 

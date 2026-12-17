@@ -19,6 +19,7 @@ Rejected: the worker installs the libraries of a file, a check of the libraries 
 - An H5P file has a size limit and a time limit of its own for the H5P service.
 - After the first H5P file that takes too long, the attempt does not try the H5P service again. Thus an H5P service that does not answer cannot use all of the time for the files of the job.
 - When the namespace has clammit, the worker sends its requests through clammit, as the proxy of the H5P service does for the uploads of the H5P editor. Clammit scans the uploaded file for viruses.
+- Clammit refuses a body of unknown size. Thus the upload has the size that the source names. When the source names no size, the worker reads the file into memory first. The size limit of an H5P file also limits this memory. When the file has a size different from the size that the source names, the upload fails.
 - When the board has no H5P elements (`FEATURE_COLUMN_BOARD_H5P_ENABLED`), an H5P file stays a file.
 - The open card ([0021](0021-checkpoints-for-the-elements-of-a-card.md)) stores the ID of the H5P element before its content is saved. When the file element of an H5P file is deleted, its H5P element is next to the file element of the next H5P file. A new attempt uses only the stored H5P element of a file, and an H5P element without content.
 
