@@ -10,6 +10,7 @@ import { install as sourceMapInstall } from 'source-map-support';
 import { createRequestLoggerMiddleware, LOGGER_CONFIG_TOKEN, type LoggerConfig } from '@infra/logger';
 import { FwuLearningContentsModule } from '@modules/fwu-learning-contents/fwu-learning-contents.app.module';
 import { createNestApp, enableOpenApiDocs } from './helpers';
+import { mountInternalServer } from './helpers/mount-internal-server';
 
 async function bootstrap(): Promise<void> {
 	sourceMapInstall();
@@ -35,6 +36,7 @@ async function bootstrap(): Promise<void> {
 	const basePath = '/api/v3';
 
 	// exposed alias mounts
+	await mountInternalServer(rootExpress, nestApp, { withMongoDB: false });
 	rootExpress.use(basePath, nestExpress);
 	rootExpress.listen(port);
 
