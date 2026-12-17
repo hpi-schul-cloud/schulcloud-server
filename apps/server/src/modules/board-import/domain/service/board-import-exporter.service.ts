@@ -28,7 +28,6 @@ import {
 	type BoardImportOpenCard,
 	type BoardPlan,
 	H5P_ELEMENT_KIND,
-	IntermediateElementType,
 	PlannedBoardLayout,
 	type PlannedCard,
 	PlannedCardColor,
@@ -36,6 +35,7 @@ import {
 	type PlannedElement,
 	PlannedElementType,
 	type PlannedFileElement,
+	toNoteElementType,
 } from '../type';
 import { BoardImportFileTransferService } from './board-import-file-transfer.service';
 import { BoardImportLinkPreviewService } from './board-import-link-preview.service';
@@ -62,10 +62,6 @@ const hasTextOfSource = (element: PlannedElement): boolean =>
 // A second write of such an element is refused or leaves a second file.
 const isWrittenOnlyOnce = (element: PlannedElement): boolean =>
 	element.type === PlannedElementType.FILE || element.type === PlannedElementType.LINK || hasTextOfSource(element);
-
-// A note has the name of the element in the source, like the notes of the planner.
-const toNoteElementType = (type: PlannedElementType): string =>
-	type === PlannedElementType.COLLABORATIVE_TEXT_EDITOR ? IntermediateElementType.COLLABORATIVE_TEXT : type;
 
 const isH5pFile = (element: PlannedElement): boolean =>
 	element.type === PlannedElementType.FILE && element.isH5p === true;

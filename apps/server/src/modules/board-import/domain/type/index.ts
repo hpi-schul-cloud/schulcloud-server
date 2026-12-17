@@ -1,6 +1,6 @@
 export { BoardImportFileTransferFailure } from './board-import-file-transfer-failure.enum';
 export { BoardImportFileTransferResult } from './board-import-file-transfer-result';
-export { BoardImportNote, BoardImportNoteType, H5P_ELEMENT_KIND } from './board-import-note';
+export { BoardImportNote, BoardImportNoteType, H5P_ELEMENT_KIND, toNoteElementType } from './board-import-note';
 export { BoardImportJobCount } from './board-import-job-count';
 export { BoardImportJobLogReason } from './board-import-job-log-reason.enum';
 export { BOARD_IMPORT_OPEN_JOB_STATUSES, BoardImportJobStatus } from './board-import-job-status.enum';
