@@ -431,13 +431,9 @@ const generateRegistrationLink = async (context) => {
 	}
 };
 
-const sendRegistrationLink = async (context) => {
-	const { result, data, app } = context;
-	if (data.sendRegistration === true) {
-		delete data.sendRegistration;
-		await app.service('/users/mail/registrationLink').create({
-			users: [result],
-		});
+const rejectLegacySendRegistration = (context) => {
+	if (context.data?.sendRegistration === true) {
+		throw new BadRequest('Use the v3 school-users endpoint to create a user and send a registration email');
 	}
 	return context;
 };
@@ -523,6 +519,6 @@ module.exports = {
 	enforceRoleHierarchyOnCreate,
 	filterResult,
 	generateRegistrationLink,
-	sendRegistrationLink,
+	rejectLegacySendRegistration,
 	includeOnlySchoolRoles,
 };

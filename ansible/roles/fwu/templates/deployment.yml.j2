@@ -70,21 +70,21 @@ spec:
         command: ['/nodejs/bin/node', 'dist/apps/server/apps/fwu-learning-contents.app']
         readinessProbe:
           httpGet:
-            path: api/v3/docs
+            path: /internal/health
             port: 4446
           timeoutSeconds: 4
           failureThreshold: 3
           periodSeconds: 5
         livenessProbe:
           httpGet:
-            path: api/v3/docs
+            path: /internal/health
             port: 4446
           timeoutSeconds: 4
           failureThreshold: 3
           periodSeconds: 15
         startupProbe:
           httpGet:
-            path: api/v3/docs
+            path: /internal/health
             port: 4446
           timeoutSeconds: 4
           failureThreshold:  36

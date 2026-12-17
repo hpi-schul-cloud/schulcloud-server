@@ -48,7 +48,7 @@ function getErrorMessage(error: unknown): string {
 @Injectable()
 export class HealthUC {
 	constructor(
-		private readonly healthService: HealthService,
+		@Inject(HealthService) private readonly healthService: HealthService | null,
 		private readonly logger: Logger,
 		@Inject(HEALTH_CONFIG_TOKEN) private readonly healthConfig: HealthConfig,
 		@Optional() @Inject(HEALTH_SESSION_STORAGE_CLIENT) private readonly sessionStorage?: StorageClient
@@ -84,13 +84,14 @@ export class HealthUC {
 	}
 
 	private checkMongoDBHealth(): Promise<DependencyHealthCheckResult> | undefined {
-		if (this.healthConfig.excludeMongoDB) return undefined;
+		const { healthService } = this;
+		if (!healthService || this.healthConfig.excludeMongoDB) return undefined;
 
 		let healthCheckID = 'db-health-check';
 		if (this.healthConfig.hostname !== '') healthCheckID += `-${this.healthConfig.hostname}`;
 
 		return this.checkDependencyHealth(mongoDBUpsertOperationTime, () =>
-			this.healthService.upsertHealthCheckById(healthCheckID)
+			healthService.upsertHealthCheckById(healthCheckID)
 		);
 	}
 

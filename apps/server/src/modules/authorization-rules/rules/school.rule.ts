@@ -32,11 +32,26 @@ export class SchoolRule implements Rule<School> {
 			hasPermission = this.hasReadAccess(user, school, context);
 		} else if (context.action === Action.write) {
 			hasPermission = this.hasWriteAccess(user, school, context);
+		} else if (context.action === Action.createSchoolUser) {
+			hasPermission = this.hasUserCreationAccess(user, school, context);
 		} else {
 			throw new NotImplementedException();
 		}
 
 		return hasPermission;
+	}
+
+	private hasUserCreationAccess(user: User, school: School, context: AuthorizationContext): boolean {
+		const [permission] = context.requiredPermissions;
+		if (
+			!this.isUserSchool(user, school) ||
+			context.requiredPermissions.length !== 1 ||
+			(permission !== Permission.STUDENT_CREATE && permission !== Permission.TEACHER_CREATE)
+		) {
+			return false;
+		}
+
+		return user.getRoles().some((role) => role.resolvePermissions().includes(permission));
 	}
 
 	private hasReadAccess(user: User, object: School, context: AuthorizationContext): boolean {
