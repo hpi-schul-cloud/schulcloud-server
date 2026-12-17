@@ -215,6 +215,17 @@ const MAP_FORMATS = new Map<number, (edumapsExport: EdumapsExport) => MappedLayo
 	[JOURNAL_FORMAT, mapOneSectionLayout],
 ]);
 
+const findMapLayout = (edumapsExport: EdumapsExport): ((edumapsExport: EdumapsExport) => MappedLayout) | undefined =>
+	MAP_FORMATS.get(toNumber(edumapsExport.mapdata.mapformat));
+
+// Gives the number of sections of mapEdumapsExport without the mapping of the boxes.
+export const countEdumapsSections = (edumapsExport: EdumapsExport): number => {
+	const mapLayout = findMapLayout(edumapsExport) ?? mapColumnLayout;
+	const sectionCount = mapLayout === mapColumnLayout ? edumapsExport.paths.length : 1;
+
+	return sectionCount;
+};
+
 const toBackgroundImageUrl = (code: string): string | undefined => {
 	if (VECTOR_BACKGROUND_IMAGE.test(code)) {
 		return `${BACKGROUND_IMAGE_BASE_URL}/${code}.svg`;
@@ -252,7 +263,7 @@ const mapTags = (value: unknown): string[] | undefined => {
 // says what a source maps.
 export const mapEdumapsExport = (edumapsExport: EdumapsExport, source: BoardImportSource): IntermediateBoard => {
 	const { mapdata } = edumapsExport;
-	const mapLayout = MAP_FORMATS.get(toNumber(mapdata.mapformat));
+	const mapLayout = findMapLayout(edumapsExport);
 	const { sections, annotations = [] } = (mapLayout ?? mapColumnLayout)(edumapsExport);
 
 	const board: IntermediateBoard = {

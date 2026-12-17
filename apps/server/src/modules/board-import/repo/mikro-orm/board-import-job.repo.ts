@@ -1,5 +1,5 @@
 import { Logger } from '@infra/logger';
-import { type EntityData, type EntityName, QueryOrder } from '@mikro-orm/core';
+import { type EntityData, type EntityName, type FilterQuery, QueryOrder } from '@mikro-orm/core';
 import { EntityManager, ObjectId } from '@mikro-orm/mongodb';
 import { Injectable } from '@nestjs/common';
 import { Page } from '@shared/domain/domainobject';
@@ -142,55 +142,50 @@ export class BoardImportJobMikroOrmRepo
 	}
 
 	public async finishAttempt(id: EntityId, attempts: number): Promise<boolean> {
-		const isClosed = await this.closeAttempt(id, attempts, { status: BoardImportJobStatus.FINISHED });
+		const isClosed = await this.closeIf(
+			{ id, status: BoardImportJobStatus.RUNNING, attempts },
+			{ status: BoardImportJobStatus.FINISHED }
+		);
 
 		return isClosed;
 	}
 
 	public async failAttempt(id: EntityId, attempts: number, reason: BoardImportJobLogReason): Promise<boolean> {
-		const isClosed = await this.closeAttempt(id, attempts, {
-			status: BoardImportJobStatus.FAILED,
-			failureReason: reason,
-		});
+		const isClosed = await this.closeIf(
+			{ id, status: BoardImportJobStatus.RUNNING, attempts },
+			{ status: BoardImportJobStatus.FAILED, failureReason: reason }
+		);
 
 		return isClosed;
 	}
 
 	public async failIfWaiting(id: EntityId): Promise<boolean> {
-		const now = new Date();
-		const updatedCount = await this.em.nativeUpdate(
-			BoardImportJobEntity,
+		const isFailed = await this.closeIf(
 			{ id, status: BoardImportJobStatus.WAITING },
-			{ status: BoardImportJobStatus.FAILED, endedAt: now, updatedAt: now }
+			{ status: BoardImportJobStatus.FAILED }
 		);
-		const isFailed = updatedCount > 0;
 
 		return isFailed;
 	}
 
 	public async failIfOpen(id: EntityId): Promise<boolean> {
-		const now = new Date();
-		const updatedCount = await this.em.nativeUpdate(
-			BoardImportJobEntity,
+		const isFailed = await this.closeIf(
 			{ id, status: { $in: OPEN_STATUSES } },
-			{ status: BoardImportJobStatus.FAILED, endedAt: now, updatedAt: now }
+			{ status: BoardImportJobStatus.FAILED }
 		);
-		const isFailed = updatedCount > 0;
 
 		return isFailed;
 	}
 
 	public async failIfOverdue(id: EntityId, createdBefore: Date, startedBefore: Date): Promise<boolean> {
-		const updatedCount = await this.em.nativeUpdate(
-			BoardImportJobEntity,
+		const isFailed = await this.closeIf(
 			{
 				id,
 				status: { $in: OPEN_STATUSES },
 				$or: [{ startedAt: null, createdAt: { $lt: createdBefore } }, { startedAt: { $lt: startedBefore } }],
 			},
-			{ status: BoardImportJobStatus.FAILED, updatedAt: new Date() }
+			{ status: BoardImportJobStatus.FAILED }
 		);
-		const isFailed = updatedCount > 0;
 
 		return isFailed;
 	}
@@ -292,17 +287,16 @@ export class BoardImportJobMikroOrmRepo
 		}
 	}
 
-	private async closeAttempt(
-		id: EntityId,
-		attempts: number,
+	private async closeIf(
+		filter: FilterQuery<BoardImportJobEntity>,
 		endState: Pick<EntityData<BoardImportJobEntity>, 'status' | 'failureReason'>
 	): Promise<boolean> {
 		const now = new Date();
-		const updatedCount = await this.em.nativeUpdate(
-			BoardImportJobEntity,
-			{ id, status: BoardImportJobStatus.RUNNING, attempts },
-			{ ...endState, endedAt: now, updatedAt: now }
-		);
+		const updatedCount = await this.em.nativeUpdate(BoardImportJobEntity, filter, {
+			...endState,
+			endedAt: now,
+			updatedAt: now,
+		});
 		const isClosed = updatedCount > 0;
 
 		return isClosed;

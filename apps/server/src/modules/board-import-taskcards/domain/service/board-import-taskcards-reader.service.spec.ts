@@ -864,9 +864,34 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 				const { body } = httpClient.request.mock.calls[2][0];
 				const { query } = JSON.parse(body as string) as { query: string };
 				expect(query).toContain('lists { id }');
-				expect(query).toContain('cards { id }');
+				expect(query).toContain('cards { id kanbanPosition { listId } }');
 				expect(query).not.toContain('description');
 				expect(query).not.toContain('attachments');
+			});
+		});
+
+		describe('when a card of the pinboard is in no list of the board', () => {
+			const setup = () => {
+				const { job, signal } = setupJobWithoutToken();
+				const lists = [{ id: 'list-1' }, { id: 'list-2' }];
+				const cards = [
+					{ id: 'a', kanbanPosition: { listId: 'list-1' } },
+					{ id: 'b', kanbanPosition: { listId: 'other-list' } },
+					{ id: 'c', kanbanPosition: null },
+				];
+				const body = JSON.stringify({ data: { board: { id: boardId, name: boardTitle, type: 0, lists, cards } } });
+				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
+				const sectionCount = lists.length + 1;
+
+				return { source: job.source, signal, sectionCount, cardCount: cards.length };
+			};
+
+			it('should count the section for the cards without a list', async () => {
+				const { source, signal, sectionCount, cardCount } = setup();
+
+				const result = await service.readSummary(source, signal);
+
+				expect(result).toEqual({ title: boardTitle, sectionCount, cardCount });
 			});
 		});
 

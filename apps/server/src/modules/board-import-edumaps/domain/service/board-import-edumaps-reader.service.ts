@@ -14,7 +14,7 @@ import {
 } from '@modules/board-import';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { BOARD_IMPORT_EDUMAPS_SOURCE_TYPE } from '../../board-import-edumaps.constants';
-import { mapEdumapsExport } from './edumaps-board';
+import { countEdumapsSections, mapEdumapsExport } from './edumaps-board';
 import { isEdumapsPlayerLink } from './edumaps-content';
 import { type EdumapsExport, EdumapsExportError, isEdumapsExportError, parseEdumapsExport } from './edumaps-export';
 import { EDUMAPS_PLAYER_PAGE_MAX_SIZE_IN_BYTES, findEdumapsMediaFileAddress } from './edumaps-player-page';
@@ -54,10 +54,11 @@ export class BoardImportEdumapsReaderService implements BoardImportSourceReader 
 	}
 
 	private summarize(source: BoardImportSource): BoardImportSourceSummary {
-		const { title, paths } = this.parseExport(source);
+		const edumapsExport = this.parseExport(source);
+		const { title, paths } = edumapsExport;
 		const summary: BoardImportSourceSummary = {
 			title,
-			sectionCount: paths.length,
+			sectionCount: countEdumapsSections(edumapsExport),
 			cardCount: paths.reduce((count, path) => count + toJsonObjects(path.boxes).length, 0),
 		};
 
