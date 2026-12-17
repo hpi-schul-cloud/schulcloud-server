@@ -1,9 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { type EntityId } from '@shared/domain/types';
 import { BOARD_IMPORT_SOURCE_CHECK_CONFIG_TOKEN, BoardImportSourceCheckConfig } from '../../board-import.config';
+import { MILLISECONDS_PER_SECOND } from '../../board-import.constants';
 import { BoardImportSourceCheckLimitReachedLoggableException } from '../error';
-
-const MILLISECONDS_PER_SECOND = 1000;
 
 // The counters are in the memory of one process. Each replica of the API counts on its own.
 @Injectable()
