@@ -421,7 +421,7 @@ describe(BoardImportJobService.name, () => {
 
 				await service.hideIfFailedOrOverdue(job);
 
-				expect(metrics.countFailedJob).toHaveBeenCalledWith(BoardImportJobLogReason.MAX_DURATION, job);
+				expect(metrics.countRemovedOverdueJob).toHaveBeenCalledWith(job);
 				expect(logger.warning).toHaveBeenCalledWith(
 					'Board import job failed',
 					expect.objectContaining({ jobId: job.id, reason: BoardImportJobLogReason.MAX_DURATION })
@@ -452,7 +452,7 @@ describe(BoardImportJobService.name, () => {
 
 				await service.hideIfFailedOrOverdue(job);
 
-				expect(metrics.countFailedJob).not.toHaveBeenCalled();
+				expect(metrics.countRemovedOverdueJob).not.toHaveBeenCalled();
 				expect(logger.warning).not.toHaveBeenCalled();
 			});
 		});

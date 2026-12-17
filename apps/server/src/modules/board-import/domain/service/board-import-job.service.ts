@@ -103,7 +103,7 @@ export class BoardImportJobService {
 		const isFailed = await this.boardImportJobRepo.failIfOverdue(job.id, this.getOpenJobMinCreatedAt(), startedBefore);
 		if (isFailed) {
 			const reason = BoardImportJobLogReason.MAX_DURATION;
-			this.boardImportJobMetricsService.countFailedJob(reason, job);
+			this.boardImportJobMetricsService.countRemovedOverdueJob(job);
 			this.logger.warning('Board import job failed', {
 				jobId: job.id,
 				userId: job.userId,
