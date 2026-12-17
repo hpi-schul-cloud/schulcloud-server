@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from '@infra/logger';
 import { BOARD_IMPORT_SOURCE_CHECK_CONFIG_TOKEN, BoardImportSourceCheckConfig } from '../../board-import.config';
-import { BoardImportSourceCheckMetricsService } from '../../metrics/board-import-source-check-metrics.service';
+import { MILLISECONDS_PER_SECOND } from '../../board-import.constants';
+import { BoardImportSourceCheckMetricsService } from '../../metrics';
 import { BoardImportJobRejectedError } from '../error';
 import {
 	BoardImportJobLogReason,
@@ -10,8 +11,6 @@ import {
 	BoardImportSourceCheckStatus,
 } from '../type';
 import { BoardImportSourceReaderRegistryService } from './board-import-source-reader-registry.service';
-
-const MILLISECONDS_PER_SECOND = 1000;
 
 const TIME_LIMIT_REACHED = 'time-limit';
 const CALLER_STOPPED = 'caller-stopped';

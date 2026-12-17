@@ -1067,6 +1067,15 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 				expect(result).toEqual(true);
 				expect(entity.status).toEqual(BoardImportJobStatus.FAILED);
 			});
+
+			it('should store the end time', async () => {
+				const { id } = await setup(status, before(createdBefore), startedAt);
+
+				await repo.failIfOverdue(id, createdBefore, startedBefore);
+
+				const entity = await em.findOneOrFail(BoardImportJobEntity, { id });
+				expect(entity.endedAt).toEqual(expect.any(Date));
+			});
 		});
 
 		describe.each([
@@ -1337,6 +1346,29 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 			});
 		});
 
+		describe('setOpenCardH5pElement', () => {
+			describe('when the column has an open card', () => {
+				const setup = async () => {
+					const result = await setupColumn(true);
+					const h5pElement = { elementIndex: 2, elementId: newId() };
+
+					return { ...result, h5pElement };
+				};
+
+				it('should store the H5P element in the open card', async () => {
+					const { id, columnIndex, openCard, firstCheckpoint, secondCheckpoint, h5pElement } = await setup();
+
+					await repo.setOpenCardH5pElement(id, runningAttempt.attempts, columnIndex, h5pElement);
+
+					const job = await repo.findById(id);
+					expect(job?.checkpoints).toEqual([
+						firstCheckpoint,
+						{ ...secondCheckpoint, openCard: { ...openCard, h5pElement } },
+					]);
+				});
+			});
+		});
+
 		describe('closeOpenCard', () => {
 			describe('when the column has an open card', () => {
 				const setup = () => setupColumn(true);
@@ -1368,6 +1400,11 @@ describe(BoardImportJobMikroOrmRepo.name, () => {
 					repo.setOpenCard(id, attempt, 0, { cardId: newId(), elementIds: [], writtenElements: 0 }, []),
 			],
 			['setWrittenElements', (id: string, attempt: number) => repo.setWrittenElements(id, attempt, 0, 1, [])],
+			[
+				'setOpenCardH5pElement',
+				(id: string, attempt: number) =>
+					repo.setOpenCardH5pElement(id, attempt, 0, { elementIndex: 0, elementId: newId() }),
+			],
 			['closeOpenCard', (id: string, attempt: number) => repo.closeOpenCard(id, attempt, 0, newId())],
 		])('%s', (_name, write) => {
 			const setupJob = async (status: BoardImportJobStatus, attemptsOfJob: number) => {

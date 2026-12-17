@@ -6,6 +6,8 @@ Accepted (2026-12-07)
 
 Adds an exception to [0019](0019-worker-streams-files-to-the-regular-upload.md): the worker reads one small part of the content of an H5P file.
 
+[0029](0029-worker-tries-the-h5p-service-for-an-h5p-file.md) lets the worker try the H5P service first (2026-12-15). This decision applies to an H5P file that the H5P service does not take.
+
 ## Context
 
 The board gets the H5P content of a source only as a file. When the source gives no caption, the caption of the file must be the title of the content, which only the entry `h5p.json` of the file names. The worker sends a file as a stream to the file storage and keeps no copy of it ([0019](0019-worker-streams-files-to-the-regular-upload.md)).

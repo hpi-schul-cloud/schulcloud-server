@@ -42,8 +42,8 @@ export interface PlannedFileElement {
 	mimeType?: string;
 	// The size that the source names. The file can have another size.
 	sizeInBytes?: number;
-	// An H5P package, which the board keeps only as a file. The exporter writes its import note, because only the
-	// exporter knows if the board has the file. See ADR 0026.
+	// An H5P package. The board gets it as an H5P element or keeps it only as a file. The exporter writes the import
+	// note of the file, because only the exporter knows what the board has. See ADR 0026 and ADR 0029.
 	isH5p?: boolean;
 }
 

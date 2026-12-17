@@ -8,6 +8,8 @@ A source definition can also contain a part for an export file, see [0020](0020-
 
 The rule "A source has two Nest modules" is replaced by [0028](0028-import-api-reads-the-source-for-a-check.md) (2026-12-14): a source has one Nest module, and the reader also gives a summary for the check of the import API. The import API now loads the reader of each source, so the rule that the import API must not load the reader code no longer holds.
 
+The import API also creates the checked client ([0028](0028-import-api-reads-the-source-for-a-check.md), 2026-12-14).
+
 ## Context
 
 The import will read boards from more than one source tool. Each source has its own host names, its own switch ([0012](0012-source-switch-in-the-runtime-config.md)), its own link format and its own interface.

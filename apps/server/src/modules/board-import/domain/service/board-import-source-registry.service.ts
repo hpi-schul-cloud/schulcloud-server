@@ -4,7 +4,7 @@ import {
 	type BoardImportFileDefinition,
 	type BoardImportSourceDefinition,
 } from '../interface';
-import { isHostName, SUBDOMAIN_PREFIX } from './board-import-host-name';
+import { isHostEntry } from './board-import-host-name';
 
 // A source module puts its definition here when the app starts. Thus the import knows only the imported sources.
 @Injectable()
@@ -17,7 +17,7 @@ export class BoardImportSourceRegistryService {
 		}
 		// The check is here, so that no source can register a host list that is not checked.
 		const hosts = [...definition.boardHosts, ...definition.fileHosts, ...(definition.importFile?.linkHosts ?? [])];
-		const invalidHost = hosts.find((entry) => !this.isHostEntry(entry));
+		const invalidHost = hosts.find((entry) => !isHostEntry(entry));
 		if (invalidHost !== undefined) {
 			throw new Error(`The import source "${definition.type}" has the host "${invalidHost}", which is not valid`);
 		}
@@ -61,12 +61,5 @@ export class BoardImportSourceRegistryService {
 		});
 
 		return copy;
-	}
-
-	private isHostEntry(entry: string): boolean {
-		const host = entry.startsWith(SUBDOMAIN_PREFIX) ? entry.slice(SUBDOMAIN_PREFIX.length) : entry;
-		const result = isHostName(host);
-
-		return result;
 	}
 }

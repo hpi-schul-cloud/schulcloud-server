@@ -5,11 +5,7 @@ import { Gauge } from 'prom-client';
 import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../board-import.config';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../domain/interface';
 import { BoardImportSourceRegistryService } from '../domain/service/board-import-source-registry.service';
-import { type BoardImportJobCount, BoardImportJobStatus } from '../domain/type';
-
-const MILLISECONDS_PER_MINUTE = 60 * 1000;
-
-const OPEN_STATUSES = [BoardImportJobStatus.WAITING, BoardImportJobStatus.RUNNING];
+import { BOARD_IMPORT_OPEN_JOB_STATUSES, type BoardImportJobCount, BoardImportJobStatus } from '../domain/type';
 
 // Must stay below the scrape timeout of Prometheus, because a scrape waits for all collects.
 export const BOARD_IMPORT_COUNT_TIMEOUT_IN_MS = 3000;
@@ -46,7 +42,7 @@ export class BoardImportOpenJobsMetricsService {
 
 	private async collectOpenJobs(): Promise<void> {
 		this.openJobsGauge.reset();
-		const counts = await this.countJobs(OPEN_STATUSES);
+		const counts = await this.countJobs(BOARD_IMPORT_OPEN_JOB_STATUSES);
 
 		for (const { sourceType, status, count } of counts) {
 			this.openJobsGauge.set({ import_source: sourceType, status }, count);
@@ -55,8 +51,7 @@ export class BoardImportOpenJobsMetricsService {
 
 	private async collectOverdueJobs(): Promise<void> {
 		this.overdueJobsGauge.reset();
-		const maxDurationInMs = this.config.jobMaxDurationInMinutes * MILLISECONDS_PER_MINUTE;
-		const startedBefore = new Date(Date.now() - maxDurationInMs);
+		const startedBefore = new Date(Date.now() - this.config.getJobMaxDurationInMilliseconds());
 		const counts = await this.countJobs([BoardImportJobStatus.RUNNING], startedBefore);
 
 		for (const { sourceType, count } of counts) {

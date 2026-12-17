@@ -17,7 +17,6 @@ import {
 } from '@nestjs/swagger';
 import { ApiValidationError } from '@shared/common/error';
 import { BoardImportUc } from '../uc';
-import { getBoardImportInput } from './board-import-input';
 import {
 	BoardImportJobListQueryParams,
 	BoardImportJobListResponse,
@@ -25,7 +24,7 @@ import {
 	BoardImportJobUrlParams,
 	CreateBoardImportJobBodyParams,
 } from './dto';
-import { BoardImportJobResponseMapper } from './mapper';
+import { BoardImportJobResponseMapper, getBoardImportInput } from './mapper';
 
 @JwtAuthentication()
 @ApiTags('board-import')

@@ -1,4 +1,11 @@
-import { type BoardImportSource, type IntermediateCard, IntermediateElementType } from '@modules/board-import';
+import {
+	type BoardImportSource,
+	type IntermediateCard,
+	IntermediateElementType,
+	isJsonObject,
+	type JsonObject,
+	toJsonObjects,
+} from '@modules/board-import';
 import { BOARD_IMPORT_PADLET_SOURCE_TYPE } from '../../board-import-padlet.constants';
 import { readPadletFixture } from '../../testing';
 import {
@@ -7,7 +14,6 @@ import {
 	PADLET_NOT_SUPPORTED_KIND_CUSTOM_FIELD,
 	type PadletBoardData,
 } from './board-import-padlet-board';
-import { isJsonObject, type JsonObject, toJsonObjects } from './padlet-json';
 
 describe('mapPadletBoard', () => {
 	const isFileOfSource = (): boolean => true;
@@ -112,7 +118,7 @@ describe('mapPadletBoard', () => {
 
 	describe('when the Padlet does not show sections', () => {
 		const setup = () => {
-			const data = readData('grid');
+			const data = readData('grid', false);
 			const expectedSections = [
 				{
 					title: '',
@@ -144,6 +150,24 @@ describe('mapPadletBoard', () => {
 		};
 
 		it('should map one section without a title that has the cards of all posts', () => {
+			const { data, expectedSections } = setup();
+
+			const result = mapPadletBoard(data, source, isFileOfSource);
+
+			expect(result.sections).toEqual(expectedSections);
+		});
+	});
+
+	describe('when the Padlet does not show sections but has sections', () => {
+		const setup = () => {
+			const post = buildPost({ subject: 'Post' });
+			const data = buildData(wallWithoutSections, [buildSection({ id: 1, title: 'Section 1' })], [post]);
+			const expectedSections = [{ title: '', cards: [buildCard('Post')] }];
+
+			return { data, expectedSections };
+		};
+
+		it('should map one section without a title', () => {
 			const { data, expectedSections } = setup();
 
 			const result = mapPadletBoard(data, source, isFileOfSource);

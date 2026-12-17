@@ -9,9 +9,13 @@ import {
 	type IntermediateSection,
 	IntermediateSectionWidth,
 	isVisibleCssColor,
+	type JsonObject,
+	toJsonObjects,
+	toOptionalText,
+	toText,
 } from '@modules/board-import';
 import { mapEdumapsContent } from './edumaps-content';
-import { type EdumapsExport, type EdumapsObject, toEdumapsObjects } from './edumaps-export';
+import { type EdumapsExport } from './edumaps-export';
 
 const PINBOARD_FORMAT = 0;
 const TIMELINE_FORMAT = 1;
@@ -65,12 +69,6 @@ const PHOTO_BACKGROUND_IMAGE = /^(p[0-3]|i([1-9]|[12]\d|3[0-3]))$/;
 // Edumaps separates tags only with spaces. A comma is part of a tag.
 const TAG_SEPARATOR = /\s+/;
 
-// In the export, a missing field, null and an empty text mean the default value.
-const toOptionalText = (value: unknown): string | undefined =>
-	typeof value === 'string' && value !== '' ? value : undefined;
-
-const toText = (value: unknown): string => toOptionalText(value) ?? '';
-
 // The export gives a number as text. A value that is not a whole number means the default value 0.
 const toNumber = (value: unknown): number => {
 	const text = typeof value === 'number' ? String(value) : value;
@@ -84,7 +82,7 @@ const toFlag = (flags: number, bit: number): true | undefined => ((flags & bit) 
 
 // A column and a box have the same fields for the visibility, but other bits for the switches.
 const mapVisibility = (
-	columnOrBox: EdumapsObject,
+	columnOrBox: JsonObject,
 	flags: number,
 	hiddenBit: number,
 	titleHiddenBit: number
@@ -99,7 +97,7 @@ const mapVisibility = (
 	return visibility;
 };
 
-const mapBox = (box: EdumapsObject): IntermediateCard => {
+const mapBox = (box: JsonObject): IntermediateCard => {
 	const flags = toNumber(box.flags);
 	const card: IntermediateCard = {
 		title: toText(box.title),
@@ -116,9 +114,9 @@ const mapBox = (box: EdumapsObject): IntermediateCard => {
 	return card;
 };
 
-type BoxMapper = (box: EdumapsObject) => IntermediateCard;
+type BoxMapper = (box: JsonObject) => IntermediateCard;
 
-const mapPath = (path: EdumapsObject, mapBoxOfFormat: BoxMapper): IntermediateSection => {
+const mapPath = (path: JsonObject, mapBoxOfFormat: BoxMapper): IntermediateSection => {
 	const flags = toNumber(path.flags);
 	const section: IntermediateSection = {
 		title: toText(path.title),
@@ -126,7 +124,7 @@ const mapPath = (path: EdumapsObject, mapBoxOfFormat: BoxMapper): IntermediateSe
 		color: toOptionalText(path.color),
 		width: WIDTHS[toNumber(path.widthmode)],
 		...mapVisibility(path, flags, PATH_FLAG_HIDDEN, PATH_FLAG_TITLE_HIDDEN),
-		cards: toEdumapsObjects(path.boxes).map(mapBoxOfFormat),
+		cards: toJsonObjects(path.boxes).map(mapBoxOfFormat),
 	};
 
 	return section;
@@ -167,7 +165,7 @@ const toPosition = (value: unknown): IntermediatePosition | undefined => {
 
 // An export of another format can have positions from a time when the map was a sticker wall. Thus only the
 // sticker wall reads them.
-const mapBoxWithPosition = (box: EdumapsObject): IntermediateCard => {
+const mapBoxWithPosition = (box: JsonObject): IntermediateCard => {
 	const card: IntermediateCard = { ...mapBox(box), position: toPosition(box.position) };
 
 	return card;
@@ -217,6 +215,17 @@ const MAP_FORMATS = new Map<number, (edumapsExport: EdumapsExport) => MappedLayo
 	[JOURNAL_FORMAT, mapOneSectionLayout],
 ]);
 
+const findMapLayout = (edumapsExport: EdumapsExport): ((edumapsExport: EdumapsExport) => MappedLayout) | undefined =>
+	MAP_FORMATS.get(toNumber(edumapsExport.mapdata.mapformat));
+
+// Gives the number of sections of mapEdumapsExport without the mapping of the boxes.
+export const countEdumapsSections = (edumapsExport: EdumapsExport): number => {
+	const mapLayout = findMapLayout(edumapsExport) ?? mapColumnLayout;
+	const sectionCount = mapLayout === mapColumnLayout ? edumapsExport.paths.length : 1;
+
+	return sectionCount;
+};
+
 const toBackgroundImageUrl = (code: string): string | undefined => {
 	if (VECTOR_BACKGROUND_IMAGE.test(code)) {
 		return `${BACKGROUND_IMAGE_BASE_URL}/${code}.svg`;
@@ -254,7 +263,7 @@ const mapTags = (value: unknown): string[] | undefined => {
 // says what a source maps.
 export const mapEdumapsExport = (edumapsExport: EdumapsExport, source: BoardImportSource): IntermediateBoard => {
 	const { mapdata } = edumapsExport;
-	const mapLayout = MAP_FORMATS.get(toNumber(mapdata.mapformat));
+	const mapLayout = findMapLayout(edumapsExport);
 	const { sections, annotations = [] } = (mapLayout ?? mapColumnLayout)(edumapsExport);
 
 	const board: IntermediateBoard = {

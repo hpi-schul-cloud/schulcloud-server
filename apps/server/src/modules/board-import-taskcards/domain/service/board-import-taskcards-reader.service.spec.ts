@@ -7,10 +7,15 @@ import {
 	BoardImportSourceHttpClientService,
 	BoardImportSourceTemporaryError,
 	BoardImportSourceReaderRegistryService,
+	BoardImportSourceRegistryService,
 	type IntermediateBoard,
 } from '@modules/board-import';
 import { boardImportJobFactory } from '@modules/board-import/testing';
-import { BOARD_IMPORT_TASKCARDS_SOURCE_TYPE } from '../../board-import-taskcards.constants';
+import { BOARD_IMPORT_TASKCARDS_CONFIG_TOKEN, BoardImportTaskcardsConfig } from '../../board-import-taskcards.config';
+import {
+	BOARD_IMPORT_TASKCARDS_SOURCE_TYPE,
+	BOARD_IMPORT_TASKCARDS_SWITCH_KEY,
+} from '../../board-import-taskcards.constants';
 import { readTaskcardsFixture } from '../../testing';
 import { BoardImportTaskcardsReaderService } from './board-import-taskcards-reader.service';
 
@@ -34,6 +39,8 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 			providers: [
 				BoardImportTaskcardsReaderService,
 				BoardImportSourceReaderRegistryService,
+				BoardImportSourceRegistryService,
+				{ provide: BOARD_IMPORT_TASKCARDS_CONFIG_TOKEN, useValue: new BoardImportTaskcardsConfig() },
 				{ provide: BoardImportSourceHttpClientService, useValue: createMock<BoardImportSourceHttpClientService>() },
 			],
 		}).compile();
@@ -58,6 +65,20 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 			const result = registry.findByType(BOARD_IMPORT_TASKCARDS_SOURCE_TYPE);
 
 			expect(result).toBe(service);
+		});
+
+		it('should register the source TaskCards with the hosts of the config', () => {
+			const registry = module.get(BoardImportSourceRegistryService);
+			const config = module.get<BoardImportTaskcardsConfig>(BOARD_IMPORT_TASKCARDS_CONFIG_TOKEN);
+
+			const result = registry.findByType(BOARD_IMPORT_TASKCARDS_SOURCE_TYPE);
+
+			expect(result).toEqual({
+				type: BOARD_IMPORT_TASKCARDS_SOURCE_TYPE,
+				switchKey: BOARD_IMPORT_TASKCARDS_SWITCH_KEY,
+				boardHosts: config.boardHosts,
+				fileHosts: config.fileHosts,
+			});
 		});
 	});
 
@@ -843,9 +864,34 @@ describe(BoardImportTaskcardsReaderService.name, () => {
 				const { body } = httpClient.request.mock.calls[2][0];
 				const { query } = JSON.parse(body as string) as { query: string };
 				expect(query).toContain('lists { id }');
-				expect(query).toContain('cards { id }');
+				expect(query).toContain('cards { id kanbanPosition { listId } }');
 				expect(query).not.toContain('description');
 				expect(query).not.toContain('attachments');
+			});
+		});
+
+		describe('when a card of the pinboard is in no list of the board', () => {
+			const setup = () => {
+				const { job, signal } = setupJobWithoutToken();
+				const lists = [{ id: 'list-1' }, { id: 'list-2' }];
+				const cards = [
+					{ id: 'a', kanbanPosition: { listId: 'list-1' } },
+					{ id: 'b', kanbanPosition: { listId: 'other-list' } },
+					{ id: 'c', kanbanPosition: null },
+				];
+				const body = JSON.stringify({ data: { board: { id: boardId, name: boardTitle, type: 0, lists, cards } } });
+				mockResponses({ status: 200, body: visitorBody }, { status: 200, body });
+				const sectionCount = lists.length + 1;
+
+				return { source: job.source, signal, sectionCount, cardCount: cards.length };
+			};
+
+			it('should count the section for the cards without a list', async () => {
+				const { source, signal, sectionCount, cardCount } = setup();
+
+				const result = await service.readSummary(source, signal);
+
+				expect(result).toEqual({ title: boardTitle, sectionCount, cardCount });
 			});
 		});
 

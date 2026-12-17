@@ -78,6 +78,8 @@ export class BoardImportJobMapper {
 			cardId: new ObjectId(openCard.cardId),
 			elementIds: openCard.elementIds.map((elementId) => (elementId === undefined ? null : new ObjectId(elementId))),
 			writtenElements: openCard.writtenElements,
+			h5pElementIndex: openCard.h5pElement?.elementIndex,
+			h5pElementId: openCard.h5pElement && new ObjectId(openCard.h5pElement.elementId),
 		});
 
 		return embeddable;
@@ -113,6 +115,10 @@ export class BoardImportJobMapper {
 			cardId: openCard.cardId.toHexString(),
 			elementIds: openCard.elementIds.map((elementId) => elementId?.toHexString()),
 			writtenElements: openCard.writtenElements,
+			h5pElement:
+				typeof openCard.h5pElementIndex === 'number' && openCard.h5pElementId
+					? { elementIndex: openCard.h5pElementIndex, elementId: openCard.h5pElementId.toHexString() }
+					: undefined,
 		};
 
 		return domainOpenCard;
