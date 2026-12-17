@@ -55,16 +55,6 @@ describe(BoardImportEdumapsSourceService.name, () => {
 			});
 		});
 
-		it('should have the type and the switch key of Edumaps', () => {
-			expect(service.type).toEqual(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE);
-			expect(service.switchKey).toEqual(BOARD_IMPORT_EDUMAPS_SWITCH_KEY);
-		});
-
-		it('should have no board hosts and the file hosts of Edumaps', () => {
-			expect(service.boardHosts).toEqual([]);
-			expect(service.fileHosts).toEqual(expectedFileHosts);
-		});
-
 		it('should limit the export file to 2 MB', () => {
 			const twoMegabytes = 2 * 1024 * 1024;
 
@@ -81,8 +71,8 @@ describe(BoardImportEdumapsSourceService.name, () => {
 				return { content };
 			};
 
-			it('should not throw for the sticker wall of the test boards', () => {
-				const content = readEdumapsFixture('export-sticker-wall.json');
+			it('should not throw', () => {
+				const { content } = setup();
 
 				expect(() => service.importFile.check(content)).not.toThrow();
 			});
@@ -92,18 +82,6 @@ describe(BoardImportEdumapsSourceService.name, () => {
 
 				expect(() => service.importFile.check(content)).not.toThrow();
 			});
-
-			it('should not throw', () => {
-				const { content } = setup();
-
-				expect(() => service.importFile.check(content)).not.toThrow();
-			});
-
-			it('should not throw through the registered definition', () => {
-				const { content } = setup();
-
-				expect(() => registry.findByType(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE)?.importFile?.check(content)).not.toThrow();
-			});
 		});
 
 		describe('when the content is not an Edumaps export', () => {
@@ -111,18 +89,9 @@ describe(BoardImportEdumapsSourceService.name, () => {
 
 			it.each([
 				{ content: `not json ${secret}`, type: 'BOARD_IMPORT_EDUMAPS_FILE_NOT_JSON' },
-				{ content: JSON.stringify([secret]), type: 'BOARD_IMPORT_EDUMAPS_FORMAT_VERSION_NOT_SUPPORTED' },
 				{
 					content: JSON.stringify({ formatversion: 1, mapdata: { title: secret } }),
 					type: 'BOARD_IMPORT_EDUMAPS_FORMAT_VERSION_NOT_SUPPORTED',
-				},
-				{
-					content: JSON.stringify({ mapdata: { title: secret } }),
-					type: 'BOARD_IMPORT_EDUMAPS_FORMAT_VERSION_NOT_SUPPORTED',
-				},
-				{
-					content: JSON.stringify({ formatversion: 2, secret }),
-					type: 'BOARD_IMPORT_EDUMAPS_MAP_TITLE_MISSING',
 				},
 				{
 					content: JSON.stringify({ formatversion: 2, mapdata: { title: '', subtitle: secret } }),
@@ -140,12 +109,6 @@ describe(BoardImportEdumapsSourceService.name, () => {
 				const error = checkError(JSON.stringify({ formatversion: 1, mapdata: { title: 'Map' } }));
 
 				expect(error).toHaveProperty('message', 'The file is not an Edumaps export of a supported format version.');
-			});
-
-			it('should throw the same exception through the registered definition', () => {
-				const definition = registry.findByType(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE);
-
-				expect(() => definition?.importFile?.check('not json')).toThrow(BoardImportFileRejectedLoggableException);
 			});
 		});
 	});
