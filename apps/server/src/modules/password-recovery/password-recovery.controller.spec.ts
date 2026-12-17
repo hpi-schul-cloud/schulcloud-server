@@ -1,4 +1,4 @@
-import { FeathersServiceProvider } from '@infra/feathers';
+import type { FeathersServiceProvider } from '@infra/feathers';
 import { BadRequestException } from '@nestjs/common';
 import { PasswordRecoveryController } from './password-recovery.controller';
 

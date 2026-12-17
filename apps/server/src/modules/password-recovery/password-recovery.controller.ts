@@ -5,6 +5,18 @@ import { PasswordRecoveryRequestBody, PasswordRecoveryResetBody } from './passwo
 
 const RECOVERY_TOKEN_LIFETIME_MS = 6 * 60 * 60 * 1000;
 
+const getErrorDetails = (error: unknown): { code?: number; message?: string; name?: string } => {
+	if (typeof error !== 'object' || error === null) {
+		return {};
+	}
+	const errorDetails = error as Record<string, unknown>;
+	return {
+		code: typeof errorDetails.code === 'number' ? errorDetails.code : undefined,
+		message: typeof errorDetails.message === 'string' ? errorDetails.message : undefined,
+		name: typeof errorDetails.name === 'string' ? errorDetails.name : undefined,
+	};
+};
+
 @ApiTags('Password Recovery')
 @Controller('password-recovery')
 export class PasswordRecoveryController {
@@ -20,12 +32,8 @@ export class PasswordRecoveryController {
 			await this.feathersServiceProvider.getService('passwordRecovery').create({ username });
 		} catch (error) {
 			// Keep the response identical when no account can receive a recovery email.
-			if (
-				typeof error === 'object' &&
-				error !== null &&
-				'code' in error &&
-				((error.code === 404) || (error.code === 400 && 'message' in error && error.message === 'EMAIL_DOMAIN_BLOCKED'))
-			) {
+			const details = getErrorDetails(error);
+			if (details.code === 404 || (details.code === 400 && details.message === 'EMAIL_DOMAIN_BLOCKED')) {
 				return;
 			}
 			throw error;
@@ -42,10 +50,14 @@ export class PasswordRecoveryController {
 			if (!recovery || Array.isArray(recovery)) {
 				return { valid: false };
 			}
-			const age = Date.now() - Date.parse(recovery.createdAt);
-			return { valid: recovery.changed === false && age >= 0 && age < RECOVERY_TOKEN_LIFETIME_MS };
+			const recoveryDetails = recovery as Record<string, unknown>;
+			if (typeof recoveryDetails.createdAt !== 'string') {
+				return { valid: false };
+			}
+			const age = Date.now() - Date.parse(recoveryDetails.createdAt);
+			return { valid: recoveryDetails.changed === false && age >= 0 && age < RECOVERY_TOKEN_LIFETIME_MS };
 		} catch (error) {
-			if (typeof error === 'object' && error !== null && 'code' in error && error.code === 404) {
+			if (getErrorDetails(error).code === 404) {
 				return { valid: false };
 			}
 			throw error;
@@ -63,7 +75,7 @@ export class PasswordRecoveryController {
 				password: body.password,
 			});
 		} catch (error) {
-			if (typeof error === 'object' && error !== null && 'name' in error && error.name === 'SilentError') {
+			if (getErrorDetails(error).name === 'SilentError') {
 				throw new BadRequestException('The recovery link is invalid, expired, or has already been used.');
 			}
 			throw error;
