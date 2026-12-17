@@ -10,6 +10,7 @@ import { ExpressAdapter } from '@nestjs/platform-express';
 import { type SwaggerDocumentOptions } from '@nestjs/swagger';
 import express from 'express';
 import { createNestApp, enableOpenApiDocs } from './helpers';
+import { mountInternalServer } from './helpers/mount-internal-server';
 import { createMetricsServer } from './helpers/metrics.server';
 
 async function bootstrap(): Promise<void> {
@@ -29,6 +30,7 @@ async function bootstrap(): Promise<void> {
 
 	await createMetricsServer(nestApp, 'Notification Server App');
 
+	await mountInternalServer(nestExpress, nestApp, { withMongoDB: true });
 	await nestApp.init();
 
 	const port = 3033;
