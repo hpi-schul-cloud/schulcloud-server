@@ -30,6 +30,7 @@ describe('PasswordRecoveryService', () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks();
+		config.blockDisposableEmail = false;
 		service = new PasswordRecoveryService(
 			accountService as unknown as AccountService,
 			userService as unknown as UserService,
@@ -44,6 +45,26 @@ describe('PasswordRecoveryService', () => {
 
 		await expect(service.requestRecovery(' MISSING@example.org ')).resolves.toBeUndefined();
 		expect(accountService.searchByUsernameExactMatch).toHaveBeenCalledWith('missing@example.org');
+		expect(mailService.send).not.toHaveBeenCalled();
+	});
+
+	it('returns the same response without looking up blocked disposable email addresses', async () => {
+		config.blockDisposableEmail = true;
+
+		await expect(service.requestRecovery('user@mailinator.com')).resolves.toBeUndefined();
+		expect(accountService.searchByUsernameExactMatch).not.toHaveBeenCalled();
+		expect(mailService.send).not.toHaveBeenCalled();
+	});
+
+	it('does not send email when the account has no user email', async () => {
+		accountService.searchByUsernameExactMatch.mockResolvedValue([
+			[{ id: 'account-id', userId: 'user-id' } as Account],
+			1,
+		]);
+		userService.findByIdOrNull.mockResolvedValue(null);
+
+		await expect(service.requestRecovery('user@example.org')).resolves.toBeUndefined();
+		expect(recoveryRepo.create).not.toHaveBeenCalled();
 		expect(mailService.send).not.toHaveBeenCalled();
 	});
 
@@ -90,6 +111,9 @@ describe('PasswordRecoveryService', () => {
 		recoveryRepo.findByToken.mockResolvedValueOnce({ changed: true, createdAt: new Date() });
 		await expect(service.checkToken('used')).resolves.toEqual({ valid: false });
 
+		recoveryRepo.findByToken.mockResolvedValueOnce({ changed: false, createdAt: new Date().toISOString() });
+		await expect(service.checkToken('malformed-date')).resolves.toEqual({ valid: false });
+
 		recoveryRepo.findByToken.mockResolvedValueOnce(null);
 		await expect(service.checkToken('unknown')).resolves.toEqual({ valid: false });
 	});
@@ -115,5 +139,18 @@ describe('PasswordRecoveryService', () => {
 			InvalidPasswordRecoveryTokenError
 		);
 		expect(accountService.updatePassword).not.toHaveBeenCalled();
+	});
+
+	it('rejects missing tokens and tokens whose account no longer exists', async () => {
+		recoveryRepo.findByToken.mockResolvedValueOnce(null);
+		await expect(service.resetPassword('missing', 'ValidPass1!')).rejects.toBeInstanceOf(
+			InvalidPasswordRecoveryTokenError
+		);
+
+		recoveryRepo.findByToken.mockResolvedValueOnce({ account: 'deleted-account', token: 'token' });
+		accountService.findById.mockRejectedValue(new Error('account not found'));
+		await expect(service.resetPassword('token', 'ValidPass1!')).rejects.toBeInstanceOf(
+			InvalidPasswordRecoveryTokenError
+		);
 	});
 });

@@ -32,6 +32,20 @@ describe('PasswordRecoveryRepo', () => {
 		expect(collection.findOne).toHaveBeenCalledWith({ token: 'previously-emailed-token' });
 	});
 
+	it('creates new tokens in the existing collection with the legacy record shape', async () => {
+		const now = new Date();
+
+		await repo.create('account-id', 'new-token', now);
+
+		expect(collection.insertOne).toHaveBeenCalledWith({
+			account: 'account-id',
+			token: 'new-token',
+			changed: false,
+			createdAt: now,
+			updatedAt: now,
+		});
+	});
+
 	it('consumes only an unused token created within the six-hour window', async () => {
 		const legacyRecord = { account: 'account-id', token: 'token', changed: false } as PasswordRecoveryRecord;
 		collection.findOneAndUpdate.mockResolvedValue(legacyRecord);
@@ -44,6 +58,9 @@ describe('PasswordRecoveryRepo', () => {
 			{ $set: { changed: true, updatedAt: now } },
 			{ returnDocument: 'before' }
 		);
+
+		collection.findOneAndUpdate.mockResolvedValue(null);
+		await expect(repo.consumeIfUsable('used-token', oldestValidDate, now)).resolves.toBeNull();
 	});
 
 	it('invalidates other unused tokens while preserving the newly issued token', async () => {
