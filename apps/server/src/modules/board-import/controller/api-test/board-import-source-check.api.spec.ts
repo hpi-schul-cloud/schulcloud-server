@@ -2,7 +2,6 @@ import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { ConfigurationModule } from '@infra/configuration';
 import { JwtWhitelistAdapter } from '@infra/jwt-whitelist';
 import { createLogFormat } from '@infra/logger/log-format';
-import { RuntimeConfigService } from '@infra/runtime-config';
 import { RuntimeConfigEntity } from '@infra/runtime-config/repo/entity/runtime-config.entity';
 import { BOARD_IMPORT_EDUMAPS_SOURCE_TYPE } from '@modules/board-import-edumaps';
 import { readEdumapsFixture } from '@modules/board-import-edumaps/testing';
@@ -25,7 +24,8 @@ import {
 	type BoardImportPublicApiConfig,
 	BoardImportSourceCheckConfig,
 } from '../../board-import.config';
-import { BoardImportSourceCheckStatus, BoardImportSourceService } from '../../domain';
+import { BoardImportSourceCheckStatus } from '../../domain';
+import { setBoardImportSourceSwitch } from '../../testing';
 import { BoardImportSourceHttpClientService } from '../../domain/service/board-import-source-http-client.service';
 import { BoardImportJobEntity } from '../../repo/entity';
 import { BoardImportSourceCheckUc } from '../../uc';
@@ -40,8 +40,6 @@ describe('Board Import Source Check Controller (API)', () => {
 	let em: EntityManager;
 	let config: BoardImportPublicApiConfig;
 	let checkConfig: BoardImportSourceCheckConfig;
-	let runtimeConfigService: RuntimeConfigService;
-	let sourceService: BoardImportSourceService;
 	let sourceHttpClient: DeepMocked<BoardImportSourceHttpClientService>;
 	let winstonLogger: WinstonLogger;
 	let jwtWhitelistAdapter: JwtWhitelistAdapter;
@@ -65,8 +63,6 @@ describe('Board Import Source Check Controller (API)', () => {
 		jwtConfig = module.get(TEST_JWT_CONFIG_TOKEN);
 		em = module.get(EntityManager);
 		config = module.get(BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN);
-		runtimeConfigService = module.get(RuntimeConfigService);
-		sourceService = module.get(BoardImportSourceService);
 		sourceHttpClient = module.get(BoardImportSourceHttpClientService);
 		winstonLogger = module.get(WINSTON_MODULE_PROVIDER);
 		jwtWhitelistAdapter = module.get(JwtWhitelistAdapter);
@@ -118,14 +114,6 @@ describe('Board Import Source Check Controller (API)', () => {
 		);
 
 		return lines.join('\n');
-	};
-
-	const setSourceSwitch = async (sourceType: string, isEnabled: boolean) => {
-		const switchKey = sourceService.getSwitchKey(sourceType);
-		const value = await runtimeConfigService.getByKey(switchKey);
-		value.setValue(isEnabled);
-		await runtimeConfigService.save(value);
-		em.clear();
 	};
 
 	describe('when the user is not authenticated', () => {
@@ -277,7 +265,7 @@ describe('Board Import Source Check Controller (API)', () => {
 	describe('when the link is a link of Edumaps and Edumaps is switched off', () => {
 		const setup = async () => {
 			const { loggedInClient } = await setupLoggedInClient();
-			await setSourceSwitch(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE, false);
+			await setBoardImportSourceSwitch(app, BOARD_IMPORT_EDUMAPS_SOURCE_TYPE, false);
 
 			return { loggedInClient };
 		};
@@ -366,7 +354,7 @@ describe('Board Import Source Check Controller (API)', () => {
 	describe('when the source is switched off', () => {
 		const setup = async () => {
 			const { loggedInClient } = await setupLoggedInClient();
-			await setSourceSwitch(BOARD_IMPORT_TASKCARDS_SOURCE_TYPE, false);
+			await setBoardImportSourceSwitch(app, BOARD_IMPORT_TASKCARDS_SOURCE_TYPE, false);
 
 			return { loggedInClient };
 		};
