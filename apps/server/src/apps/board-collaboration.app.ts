@@ -44,7 +44,7 @@ async function bootstrap(): Promise<void> {
 
 	const internalServerExpress = express();
 	const internalServerExpressAdapter = new ExpressAdapter(internalServerExpress);
-	const internalServerApp = await createNestApp(InternalServerModule, internalServerExpressAdapter);
+	const internalServerApp = await createNestApp(InternalServerModule.register(nestApp), internalServerExpressAdapter);
 	await internalServerApp.init();
 
 	nestExpress.use('/internal', internalServerExpress);
