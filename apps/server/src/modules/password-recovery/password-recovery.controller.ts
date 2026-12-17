@@ -39,7 +39,7 @@ export class PasswordRecoveryController {
 	public async checkToken(@Param('token') token: string): Promise<{ valid: boolean }> {
 		try {
 			const recovery = await this.feathersServiceProvider.getService('passwordRecovery').get(token);
-			if (!recovery) {
+			if (!recovery || Array.isArray(recovery)) {
 				return { valid: false };
 			}
 			const age = Date.now() - Date.parse(recovery.createdAt);
