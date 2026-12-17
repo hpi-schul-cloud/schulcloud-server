@@ -3,7 +3,7 @@ export { BoardImportFileTransferResult } from './board-import-file-transfer-resu
 export { BoardImportNote, BoardImportNoteType, H5P_ELEMENT_KIND, toNoteElementType } from './board-import-note';
 export { BoardImportJobCount } from './board-import-job-count';
 export { BoardImportJobLogReason } from './board-import-job-log-reason.enum';
-export { BoardImportJobStatus } from './board-import-job-status.enum';
+export { BOARD_IMPORT_OPEN_JOB_STATUSES, BoardImportJobStatus } from './board-import-job-status.enum';
 export { BoardImportCheckpoint, BoardImportOpenCard } from './board-import-checkpoint';
 export { BoardImportProgress } from './board-import-progress';
 export {

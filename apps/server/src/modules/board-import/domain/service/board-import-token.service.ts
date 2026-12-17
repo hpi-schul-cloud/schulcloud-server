@@ -6,12 +6,11 @@ import { AccountService } from '@modules/account';
 import { UserService } from '@modules/user';
 import { Inject, Injectable } from '@nestjs/common';
 import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../../board-import.config';
+import { MILLISECONDS_PER_SECOND } from '../../board-import.constants';
 import { type BoardImportJob } from '../do';
 import { BoardImportJobRejectedError } from '../error';
 import { BoardImportJobLogReason } from '../type';
 
-const MILLISECONDS_PER_SECOND = 1000;
-const MILLISECONDS_PER_MINUTE = 60 * MILLISECONDS_PER_SECOND;
 // A request that starts just before the deadline of the job must still be valid when the API checks it.
 const LIFETIME_MARGIN_IN_SECONDS = 60;
 // Makes the whitelist entries of the worker distinguishable from the sessions of users. See ADR 0011.
@@ -55,7 +54,7 @@ export class BoardImportTokenService {
 			.build();
 		const payload = new JwtPayloadBuilder(currentUser).build();
 		const now = new Date();
-		const maxDurationInMs = this.config.jobMaxDurationInMinutes * MILLISECONDS_PER_MINUTE;
+		const maxDurationInMs = this.config.getJobMaxDurationInMilliseconds();
 		const deadline = job.getDeadline(maxDurationInMs, now);
 		const remainingInSeconds = Math.ceil((deadline.getTime() - now.getTime()) / MILLISECONDS_PER_SECOND);
 		const lifetimeInSeconds = Math.max(remainingInSeconds, 0) + LIFETIME_MARGIN_IN_SECONDS;
