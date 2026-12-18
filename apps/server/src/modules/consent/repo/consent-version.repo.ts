@@ -26,7 +26,6 @@ export class ConsentVersionRepo extends BaseRepo<ConsentVersionEntity> {
 	}
 
 	public async findLatestInstanceWide(consentType: ConsentType): Promise<ConsentVersionEntity | null> {
-		// same filter as the legacy service: instance-wide versions are stored without a school id
 		const version = await this.findLatest(consentType, { $exists: false });
 
 		return version;
@@ -37,8 +36,6 @@ export class ConsentVersionRepo extends BaseRepo<ConsentVersionEntity> {
 		schoolFilter: ObjectId | { $exists: false }
 	): Promise<ConsentVersionEntity | null> {
 		const where: FilterQuery<ConsentVersionEntity> = {
-			// the legacy service queries consentTypes: [type], which mongo matches exactly,
-			// so versions with several types are not used for the consent documents
 			consentTypes: { $eq: [consentType] },
 			_schoolId: schoolFilter,
 		};

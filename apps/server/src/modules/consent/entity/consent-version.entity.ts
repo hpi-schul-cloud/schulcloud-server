@@ -1,4 +1,4 @@
-import { Entity, Property } from '@mikro-orm/core';
+import { Entity, Index, Property } from '@mikro-orm/core';
 import { ObjectId } from '@mikro-orm/mongodb';
 import { BaseEntityWithTimestamps } from '@shared/domain/entity';
 import { EntityId } from '@shared/domain/types';
@@ -13,12 +13,8 @@ export interface ConsentVersionEntityProps {
 	schoolId?: EntityId;
 }
 
-/**
- * Read-only mapping of the collection that is owned by the legacy feathers service (src/services/consent).
- * No indexes are declared here, they are created by the mongoose model.
- * The ids are raw ObjectIds (no ObjectIdType), so queries for a missing school id are not converted into an id.
- */
 @Entity({ tableName: 'consentversions' })
+@Index({ properties: ['_schoolId', 'consentTypes', 'publishedAt'] })
 export class ConsentVersionEntity extends BaseEntityWithTimestamps {
 	@Property()
 	consentTypes: ConsentType[];
@@ -32,7 +28,6 @@ export class ConsentVersionEntity extends BaseEntityWithTimestamps {
 	@Property({ nullable: true })
 	consentText?: string;
 
-	/** id of the base64file with the document, versions without a document only have a text */
 	@Property({ fieldName: 'consentDataId', nullable: true })
 	_consentDataId?: ObjectId;
 
@@ -40,7 +35,6 @@ export class ConsentVersionEntity extends BaseEntityWithTimestamps {
 		return this._consentDataId?.toHexString();
 	}
 
-	/** instance-wide versions have no school id */
 	@Property({ fieldName: 'schoolId', nullable: true })
 	_schoolId?: ObjectId;
 

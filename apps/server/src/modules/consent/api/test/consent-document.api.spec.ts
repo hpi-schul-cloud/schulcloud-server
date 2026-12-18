@@ -158,7 +158,7 @@ describe('ConsentDocument Controller (API)', () => {
 		describe('when the latest instance-wide version has no document', () => {
 			const setup = async () => {
 				createVersion({ publishedAt: new Date('2024-01-01') });
-				// stored like the seed data of the legacy service: no school id and no document
+				// like the seed data: no school id and no document
 				await em.getCollection('consentversions').insertOne({
 					consentTypes: [ConsentType.PRIVACY],
 					title: 'seed',

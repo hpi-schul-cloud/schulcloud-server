@@ -7,7 +7,6 @@ import { ConsentDocument, ConsentDocumentFile, ConsentType } from './types';
 
 @Injectable()
 export class ConsentDocumentService {
-	// the uploads store data urls, the legacy client also accepted plain base64
 	private static readonly DATA_URL_PREFIX = /^data:[^,]*;base64,/;
 
 	constructor(
@@ -16,11 +15,6 @@ export class ConsentDocumentService {
 		private readonly logger: Logger
 	) {}
 
-	/**
-	 * Same lookup as the legacy client (termsofuse.js, dataprivacy.js): if the school has versions of the type,
-	 * its latest version decides, otherwise the latest instance-wide version.
-	 * Returns null if that version has no document, the client then shows the default document of the theme.
-	 */
 	public async findLatestDocument(consentType: ConsentType, schoolId?: EntityId): Promise<ConsentDocument | null> {
 		const schoolVersion = schoolId ? await this.consentVersionRepo.findLatestBySchool(consentType, schoolId) : null;
 		const version = schoolVersion ?? (await this.consentVersionRepo.findLatestInstanceWide(consentType));
@@ -31,7 +25,6 @@ export class ConsentDocumentService {
 
 		const hasData = await this.base64FileRepo.hasData(version.consentDataId);
 		if (!hasData) {
-			// broken data: the version references a file that was deleted or is empty
 			this.logger.warning('Consent document file is missing or empty, the default document of the theme is shown', {
 				consentVersionId: version.id,
 				consentDataId: version.consentDataId,
@@ -58,7 +51,6 @@ export class ConsentDocumentService {
 			? Buffer.from(file.data.replace(ConsentDocumentService.DATA_URL_PREFIX, ''), 'base64')
 			: null;
 
-		// also a data url without content: an empty pdf must not be served
 		if (!version || !data?.length) {
 			throw new NotFoundLoggableException('ConsentDocumentFile', { consentVersionId });
 		}

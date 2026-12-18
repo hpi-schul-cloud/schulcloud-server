@@ -235,7 +235,7 @@ describe(ConsentDocumentService.name, () => {
 				return { version };
 			};
 
-			it('should return the decoded pdf like the legacy download', async () => {
+			it('should return the decoded pdf', async () => {
 				const { version } = setup();
 
 				const result = await service.getDocumentFile(version.id);

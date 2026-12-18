@@ -1,4 +1,4 @@
-import { EntityManager, ObjectId } from '@mikro-orm/mongodb';
+import { EntityManager, MikroORM, ObjectId } from '@mikro-orm/mongodb';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { MongoMemoryDatabaseModule } from '@testing/database';
 import { ConsentType } from '../domain/types';
@@ -126,7 +126,7 @@ describe(ConsentVersionRepo.name, () => {
 				return { schoolId, single };
 			};
 
-			it('should ignore it like the legacy service (exact match of the types)', async () => {
+			it('should ignore it (exact match of the types)', async () => {
 				const { schoolId, single } = await setup();
 
 				const privacy = await repo.findLatestBySchool(ConsentType.PRIVACY, schoolId);
@@ -163,12 +163,11 @@ describe(ConsentVersionRepo.name, () => {
 			});
 		});
 
-		describe('when the version was stored by the legacy service', () => {
+		describe('when the version was stored without school id and document', () => {
 			const setup = async () => {
-				// the legacy service omits schoolId and consentDataId instead of storing null
 				const { insertedId } = await em.getCollection('consentversions').insertOne({
 					consentTypes: [ConsentType.PRIVACY],
-					title: 'legacy',
+					title: 'seed',
 					consentText: 'text',
 					publishedAt: new Date('2020-01-01'),
 				});
@@ -191,6 +190,100 @@ describe(ConsentVersionRepo.name, () => {
 				const result = await repo.findLatestInstanceWide(ConsentType.TERMS_OF_USE);
 
 				expect(result).toBeNull();
+			});
+		});
+	});
+
+	describe('indexes', () => {
+		type IndexInfo = { name: string; key: Record<string, number> };
+
+		const compoundKey = { schoolId: 1, consentTypes: 1, publishedAt: 1 };
+
+		const getIndexKeys = async (): Promise<Record<string, number>[]> => {
+			const indexes = (await em.getCollection('consentversions').listIndexes().toArray()) as IndexInfo[];
+
+			return indexes.map((index) => index.key as Record<string, number>);
+		};
+
+		const ensureIndexes = async (): Promise<void> => {
+			await module.get(MikroORM).getSchemaGenerator().ensureIndexes();
+		};
+
+		afterEach(async () => {
+			await em.getCollection('consentversions').dropIndexes();
+		});
+
+		describe('when the indexes are synced', () => {
+			it('should create the compound index for the lookup', async () => {
+				await ensureIndexes();
+
+				await expect(getIndexKeys()).resolves.toContainEqual(compoundKey);
+			});
+		});
+
+		describe('when the former single field indexes already exist', () => {
+			const setup = async () => {
+				const collection = em.getCollection('consentversions');
+				await collection.createIndex({ consentTypes: 1 }, { name: 'consentTypes_1' });
+				await collection.createIndex({ schoolId: 1 }, { name: 'schoolId_1' });
+				await collection.createIndex({ publishedAt: 1 }, { name: 'publishedAt_1' });
+			};
+
+			it('should create the compound index without dropping the existing ones', async () => {
+				await setup();
+
+				await ensureIndexes();
+
+				const keys = await getIndexKeys();
+				expect(keys).toContainEqual(compoundKey);
+				expect(keys).toEqual(expect.arrayContaining([{ consentTypes: 1 }, { schoolId: 1 }, { publishedAt: 1 }]));
+			});
+		});
+
+		describe('when the latest version is looked up', () => {
+			const setup = async () => {
+				await ensureIndexes();
+				const schoolId = new ObjectId();
+				const versions = Array.from({ length: 20 }, (_, index) =>
+					buildVersion({
+						schoolId: index % 2 ? schoolId.toHexString() : undefined,
+						publishedAt: new Date(2020, 0, index + 1),
+					})
+				);
+				await em.persist(versions).flush();
+				em.clear();
+
+				return { schoolId };
+			};
+
+			const winningIndexName = async (filter: Record<string, unknown>): Promise<string | undefined> => {
+				const explanation = (await em
+					.getCollection('consentversions')
+					.find(filter)
+					.sort({ publishedAt: -1 })
+					.limit(1)
+					.explain('queryPlanner')) as { queryPlanner: { winningPlan: unknown } };
+				const plan = JSON.stringify(explanation.queryPlanner.winningPlan);
+				const match = /"indexName":"([^"]+)"/.exec(plan);
+
+				return match?.[1];
+			};
+
+			it('should use the compound index for the school and the instance-wide lookup', async () => {
+				const { schoolId } = await setup();
+
+				const forSchool = await winningIndexName({ consentTypes: [ConsentType.PRIVACY], schoolId });
+				const instanceWide = await winningIndexName({
+					consentTypes: [ConsentType.PRIVACY],
+					schoolId: { $exists: false },
+				});
+
+				const indexes = (await em.getCollection('consentversions').listIndexes().toArray()) as IndexInfo[];
+				const compoundIndexName = indexes.find((index) => JSON.stringify(index.key) === JSON.stringify(compoundKey))
+					?.name as string;
+				expect(compoundIndexName).toBeDefined();
+				expect(forSchool).toBe(compoundIndexName);
+				expect(instanceWide).toBe(compoundIndexName);
 			});
 		});
 	});

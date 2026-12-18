@@ -10,12 +10,8 @@ export interface Base64FileEntityProps {
 	schoolId?: EntityId;
 }
 
-/**
- * Read-only mapping of the collection that is owned by the legacy feathers service (src/services/base64Files).
- */
 @Entity({ tableName: 'base64files' })
 export class Base64FileEntity extends BaseEntityWithTimestamps {
-	/** the file content as stored by the legacy upload (base64 data url) */
 	@Property()
 	data: string;
 
