@@ -2,6 +2,7 @@ import { validateSync } from 'class-validator';
 import {
 	BoardImportConfig,
 	BoardImportFileConfig,
+	BoardImportH5pConfig,
 	BoardImportSourceCheckConfig,
 	BoardImportSourceRequestConfig,
 } from './board-import.config';
@@ -346,5 +347,49 @@ describe(BoardImportSourceCheckConfig.name, () => {
 
 			expect(errors).toHaveLength(1);
 		});
+	});
+});
+
+describe(BoardImportH5pConfig.name, () => {
+	const setup = (props: Partial<BoardImportH5pConfig> = {}) => {
+		const config = new BoardImportH5pConfig();
+		Object.assign(config, { serviceBaseUrl: 'http://api-h5p-svc:4448' }, props);
+
+		return { config };
+	};
+
+	describe('when only the address of the H5P service is set', () => {
+		it('should be valid, also for an address without a top-level domain', () => {
+			const { config } = setup();
+
+			const errors = validateSync(config);
+
+			expect(errors).toHaveLength(0);
+		});
+	});
+
+	describe('when the address of the H5P service is not set', () => {
+		it('should be invalid', () => {
+			const { config } = setup({ serviceBaseUrl: undefined });
+
+			const errors = validateSync(config);
+
+			expect(errors).toHaveLength(1);
+			expect(errors[0].property).toBe('serviceBaseUrl');
+		});
+	});
+
+	describe('when a limit is not positive', () => {
+		it.each<Partial<BoardImportH5pConfig>>([{ maxSizeInBytes: 0 }, { maxDurationInSeconds: 0 }])(
+			'should be invalid for %o',
+			(props) => {
+				const { config } = setup(props);
+
+				const errors = validateSync(config);
+
+				expect(errors).toHaveLength(1);
+				expect(errors[0].constraints).toHaveProperty('min');
+			}
+		);
 	});
 });

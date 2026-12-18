@@ -4,6 +4,8 @@
 
 Accepted (2026-12-07)
 
+The import apps also give metrics of the jobs: the created, finished, failed, open and overdue jobs, the repeated attempts, the duration and the wait time (2026-12-07). The import API also gives metrics of the source checks: their number and their duration (2026-12-14). This replaces the last consequence: failed and repeated jobs are visible in the metrics.
+
 ## Context
 
 The monitoring did not collect metrics of the board import. Without metrics, we cannot see the load, the memory use or the errors of the import API and the import worker. The other apps of the server give their metrics to Prometheus through a separate metrics server on port 9090.

@@ -1,3 +1,6 @@
+import { PlannedElementType } from './board-plan';
+import { IntermediateElementType } from './intermediate-board';
+
 export enum BoardImportNoteType {
 	BOARD_TITLE_SHORTENED = 'board-title-shortened',
 	BOARD_TITLE_REPLACED = 'board-title-replaced',
@@ -40,3 +43,7 @@ export interface BoardImportNote {
 }
 
 export const H5P_ELEMENT_KIND = 'h5p';
+
+// A note has the name of the element in the source, like the notes of the planner.
+export const toNoteElementType = (type: PlannedElementType): string =>
+	type === PlannedElementType.COLLABORATIVE_TEXT_EDITOR ? IntermediateElementType.COLLABORATIVE_TEXT : type;

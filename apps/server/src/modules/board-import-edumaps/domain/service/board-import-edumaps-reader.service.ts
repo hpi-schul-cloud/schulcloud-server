@@ -6,22 +6,19 @@ import {
 	type BoardImportSource,
 	type BoardImportSourceReader,
 	BoardImportSourceReaderRegistryService,
+	BoardImportSourceRegistryService,
 	type BoardImportSourceSummary,
 	type IntermediateBoard,
 	IntermediateElementType,
+	toJsonObjects,
 } from '@modules/board-import';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { BOARD_IMPORT_EDUMAPS_SOURCE_TYPE } from '../../board-import-edumaps.constants';
 import { countEdumapsSections, mapEdumapsExport } from './edumaps-board';
 import { isEdumapsPlayerLink } from './edumaps-content';
-import {
-	type EdumapsExport,
-	EdumapsExportError,
-	isEdumapsExportError,
-	parseEdumapsExport,
-	toEdumapsObjects,
-} from './edumaps-export';
+import { type EdumapsExport, EdumapsExportError, isEdumapsExportError, parseEdumapsExport } from './edumaps-export';
 import { EDUMAPS_PLAYER_PAGE_MAX_SIZE_IN_BYTES, findEdumapsMediaFileAddress } from './edumaps-player-page';
+import { EDUMAPS_SOURCE_DEFINITION } from './edumaps-source-definition';
 
 const STATUS_OK: number = HttpStatus.OK;
 
@@ -31,8 +28,10 @@ export class BoardImportEdumapsReaderService implements BoardImportSourceReader 
 
 	constructor(
 		private readonly httpClient: BoardImportSourceHttpClientService,
-		boardImportSourceReaderRegistryService: BoardImportSourceReaderRegistryService
+		boardImportSourceReaderRegistryService: BoardImportSourceReaderRegistryService,
+		boardImportSourceRegistryService: BoardImportSourceRegistryService
 	) {
+		boardImportSourceRegistryService.registerSource(EDUMAPS_SOURCE_DEFINITION);
 		boardImportSourceReaderRegistryService.registerReader(this);
 	}
 
@@ -60,7 +59,7 @@ export class BoardImportEdumapsReaderService implements BoardImportSourceReader 
 		const summary: BoardImportSourceSummary = {
 			title,
 			sectionCount: countEdumapsSections(edumapsExport),
-			cardCount: paths.reduce((count, path) => count + toEdumapsObjects(path.boxes).length, 0),
+			cardCount: paths.reduce((count, path) => count + toJsonObjects(path.boxes).length, 0),
 		};
 
 		return summary;

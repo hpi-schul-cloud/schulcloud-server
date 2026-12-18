@@ -4,6 +4,7 @@ import { type AxiosRequestConfig, type AxiosResponse, isAxiosError } from 'axios
 import { addAbortSignal, pipeline, type Readable, Transform } from 'node:stream';
 import { RequestFilteringHttpsAgent } from 'request-filtering-agent';
 import { BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN, BoardImportSourceRequestConfig } from '../../board-import.config';
+import { MILLISECONDS_PER_SECOND } from '../../board-import.constants';
 import {
 	BoardImportJobRejectedError,
 	BoardImportSourceFileTooLargeError,
@@ -38,6 +39,12 @@ export interface BoardImportSourceFileRequest {
 	maxSizeInBytes: number;
 }
 
+export interface BoardImportSourceFile {
+	data: Readable;
+	// The size that the source names. Not set when the source names no size.
+	sizeInBytes?: number;
+}
+
 export interface BoardImportSourceFilePageRequest {
 	url: string;
 	sourceType: string;
@@ -61,7 +68,6 @@ interface Hop {
 	body?: string;
 }
 
-const MILLISECONDS_PER_SECOND = 1000;
 const CONTENT_TYPE_HEADER = 'content-type';
 const CONTENT_LENGTH_HEADER = 'content-length';
 const RETRY_AFTER_HEADER = 'retry-after';
@@ -130,6 +136,25 @@ export class BoardImportSourceHttpClientService {
 	// A file above the size limit rejects with BoardImportSourceFileTooLargeError, or ends the stream with that error
 	// when the source does not name the size.
 	public async requestFile(request: BoardImportSourceFileRequest): Promise<Readable> {
+		const response = await this.openFile(request);
+		const file = this.limitFile(response.data, request.signal, request.maxSizeInBytes);
+
+		return file;
+	}
+
+	// Like requestFile, and also resolves with the size that the source names. The stream then ends with an error when
+	// its size is different, for example because the source compressed the file.
+	public async requestFileWithSize(request: BoardImportSourceFileRequest): Promise<BoardImportSourceFile> {
+		const response = await this.openFile(request);
+		const contentLength = this.getContentLength(response);
+		const sizeInBytes = contentLength > 0 ? contentLength : undefined;
+		const data = this.limitFile(response.data, request.signal, request.maxSizeInBytes, sizeInBytes);
+		const file = { data, sizeInBytes };
+
+		return file;
+	}
+
+	private async openFile(request: BoardImportSourceFileRequest): Promise<AxiosResponse<Readable>> {
 		const firstHop: Hop = { method: 'GET', url: this.parseUrl(request.url), headers: {} };
 		const findHostEntry = (url: string): string | undefined =>
 			this.boardImportSourceService.findHostEntry(url, request.sourceType, 'fileHosts');
@@ -145,9 +170,8 @@ export class BoardImportSourceHttpClientService {
 			this.discard(response);
 			throw new BoardImportSourceFileTooLargeError();
 		}
-		const file = this.limitFile(response.data, request.signal, request.maxSizeInBytes);
 
-		return file;
+		return response;
 	}
 
 	// Resolves with the answer of a file host to the link of a file, for a source where such a link can give a page
@@ -456,8 +480,14 @@ export class BoardImportSourceHttpClientService {
 
 	// Ends the stream with an error when no data goes through it for the time of the request timeout, when the
 	// signal aborts, or when it has more data than the size limit. Data also stops when the reader of the stream stops.
-	private limitFile(source: Readable, signal: AbortSignal, maxSizeInBytes: number): Readable {
+	private limitFile(
+		source: Readable,
+		signal: AbortSignal,
+		maxSizeInBytes: number,
+		expectedSizeInBytes?: number
+	): Readable {
 		let sizeInBytes = 0;
+		const sizeMismatch = (): Error => new Error('The size of the file differs from the size that the source names');
 		const file = new Transform({
 			transform(chunk: Buffer, _encoding, callback): void {
 				timer.refresh();
@@ -467,7 +497,16 @@ export class BoardImportSourceHttpClientService {
 
 					return;
 				}
+				if (expectedSizeInBytes !== undefined && sizeInBytes > expectedSizeInBytes) {
+					callback(sizeMismatch());
+
+					return;
+				}
 				callback(null, chunk);
+			},
+			flush(callback): void {
+				const isMismatch = expectedSizeInBytes !== undefined && sizeInBytes !== expectedSizeInBytes;
+				callback(isMismatch ? sizeMismatch() : null);
 			},
 		});
 		const timer = setTimeout(

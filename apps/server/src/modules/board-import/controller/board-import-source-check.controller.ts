@@ -13,9 +13,8 @@ import {
 } from '@nestjs/swagger';
 import { type Response } from 'express';
 import { BoardImportSourceCheckUc } from '../uc';
-import { getBoardImportInput } from './board-import-input';
 import { BoardImportSourceCheckResponse, BoardImportSourceInputBodyParams } from './dto';
-import { BoardImportSourceCheckResponseMapper } from './mapper';
+import { BoardImportSourceCheckResponseMapper, getBoardImportInput } from './mapper';
 
 @JwtAuthentication()
 @ApiTags('board-import')

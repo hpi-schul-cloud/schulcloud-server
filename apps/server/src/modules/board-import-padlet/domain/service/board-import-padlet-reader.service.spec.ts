@@ -4,13 +4,15 @@ import {
 	BoardImportJobRejectedError,
 	BoardImportSourceHttpClientService,
 	BoardImportSourceReaderRegistryService,
+	BoardImportSourceRegistryService,
 	BoardImportSourceService,
 	BoardImportSourceTemporaryError,
 	IntermediateElementType,
 } from '@modules/board-import';
 import { boardImportJobFactory } from '@modules/board-import/testing';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { BOARD_IMPORT_PADLET_SOURCE_TYPE } from '../../board-import-padlet.constants';
+import { BOARD_IMPORT_PADLET_CONFIG_TOKEN, BoardImportPadletConfig } from '../../board-import-padlet.config';
+import { BOARD_IMPORT_PADLET_SOURCE_TYPE, BOARD_IMPORT_PADLET_SWITCH_KEY } from '../../board-import-padlet.constants';
 import { readPadletFixture } from '../../testing';
 import { BoardImportPadletReaderService } from './board-import-padlet-reader.service';
 
@@ -40,6 +42,8 @@ describe(BoardImportPadletReaderService.name, () => {
 			providers: [
 				BoardImportPadletReaderService,
 				BoardImportSourceReaderRegistryService,
+				BoardImportSourceRegistryService,
+				{ provide: BOARD_IMPORT_PADLET_CONFIG_TOKEN, useValue: new BoardImportPadletConfig() },
 				{ provide: BoardImportSourceHttpClientService, useValue: createMock<BoardImportSourceHttpClientService>() },
 				{ provide: BoardImportSourceService, useValue: createMock<BoardImportSourceService>() },
 			],
@@ -65,6 +69,20 @@ describe(BoardImportPadletReaderService.name, () => {
 			const result = registry.findByType(BOARD_IMPORT_PADLET_SOURCE_TYPE);
 
 			expect(result).toBe(service);
+		});
+
+		it('should register the source Padlet with the hosts of the config', () => {
+			const registry = module.get(BoardImportSourceRegistryService);
+			const config = module.get<BoardImportPadletConfig>(BOARD_IMPORT_PADLET_CONFIG_TOKEN);
+
+			const result = registry.findByType(BOARD_IMPORT_PADLET_SOURCE_TYPE);
+
+			expect(result).toEqual({
+				type: BOARD_IMPORT_PADLET_SOURCE_TYPE,
+				switchKey: BOARD_IMPORT_PADLET_SWITCH_KEY,
+				boardHosts: config.boardHosts,
+				fileHosts: config.fileHosts,
+			});
 		});
 	});
 

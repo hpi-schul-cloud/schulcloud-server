@@ -11,8 +11,14 @@ import {
 	IntermediateElementType,
 	type IntermediatePosition,
 	type IntermediateSection,
+	isJsonObject,
+	type JsonObject,
+	toJsonObject,
+	toJsonObjects,
+	toOptionalNumber,
+	toOptionalText,
+	toText,
 } from '@modules/board-import';
-import { isJsonObject, type JsonObject } from './taskcards-json';
 
 const PINBOARD_TYPE = 0;
 const TIMELINE_TYPE = 1;
@@ -22,9 +28,13 @@ const BLOG_TYPE = 4;
 const PINBOARD_POSITION_FIELD = 'kanbanPosition';
 const TIMELINE_POSITION_FIELD = 'timeLinePosition';
 const CHALKBOARD_POSITION_FIELD = 'chalkBoardPosition';
+// The mapping reads a card without a map position as a card without coordinates.
 const WORLD_MAP_POSITION_FIELD = 'worldMapPosition';
 const BLOG_POSITION_FIELD = 'storyPosition';
 const CONNECTIONS_FIELD = 'connections';
+// The source builds a download link for each attachment. When it fails for one attachment, the board is complete
+// without that link.
+const ATTACHMENT_LINK_FIELD = 'downloadLink';
 const COLLAPSED_MODE = 2;
 // A card is complete without this field. An error in it loses no more than an import note.
 const MODE_FIELD = 'mode';
@@ -39,11 +49,6 @@ export const TASKCARDS_SECTION_TITLE_FOR_CARDS_WITHOUT_LIST = 'Ohne Spalte';
 
 export const TASKCARDS_NOT_SUPPORTED_KIND_CONTACT = 'contact';
 
-const toText = (value: unknown): string => (typeof value === 'string' ? value : '');
-
-const toOptionalText = (value: unknown): string | undefined =>
-	typeof value === 'string' && value !== '' ? value : undefined;
-
 const toColor = (value: unknown): string | undefined => {
 	const color = toOptionalText(value);
 	const colorOrNone = color?.toLowerCase() === DEFAULT_COLOR ? undefined : color;
@@ -52,11 +57,6 @@ const toColor = (value: unknown): string | undefined => {
 };
 
 const toPosition = (value: unknown): number => (typeof value === 'number' ? value : 0);
-
-const toOptionalNumber = (value: unknown): number | undefined =>
-	typeof value === 'number' && Number.isFinite(value) ? value : undefined;
-
-const toObjects = (value: unknown): JsonObject[] => (Array.isArray(value) ? value.filter(isJsonObject) : []);
 
 const byPosition = <T extends { position: number }>(a: T, b: T): number => a.position - b.position;
 
@@ -94,7 +94,7 @@ const mapElements = (card: JsonObject): IntermediateElement[] => {
 	if (link !== '') {
 		elements.push({ type: IntermediateElementType.LINK, url: link });
 	}
-	elements.push(...toObjects(card.attachments).map(mapAttachment));
+	elements.push(...toJsonObjects(card.attachments).map(mapAttachment));
 	// TaskCards names the contact function enableContract.
 	if (card.enableContract === true) {
 		elements.push({ type: IntermediateElementType.NOT_SUPPORTED, kind: TASKCARDS_NOT_SUPPORTED_KIND_CONTACT });
@@ -115,14 +115,14 @@ const mapCard = (card: JsonObject): IntermediateCard => {
 };
 
 const mapSections = (board: JsonObject): IntermediateSection[] => {
-	const lists = toObjects(board.lists)
+	const lists = toJsonObjects(board.lists)
 		.map((list) => {
 			return { id: toText(list.id), position: toPosition(list.position), list };
 		})
 		.sort(byPosition);
-	const cards = toObjects(board.cards)
+	const cards = toJsonObjects(board.cards)
 		.map((card) => {
-			const kanbanPosition = isJsonObject(card.kanbanPosition) ? card.kanbanPosition : {};
+			const kanbanPosition = toJsonObject(card.kanbanPosition);
 
 			return { listId: toText(kanbanPosition.listId), position: toPosition(kanbanPosition.position), card };
 		})
@@ -168,7 +168,7 @@ const toLongitudeOfOneWorld = (longitude: number): number => {
 };
 
 const toCoordinates = (value: unknown): IntermediateCoordinates | undefined => {
-	const position = isJsonObject(value) ? value : {};
+	const position = toJsonObject(value);
 	const latitude = toOptionalNumber(position.lat);
 	const longitude = toOptionalNumber(position.lng);
 	const coordinates =
@@ -195,7 +195,7 @@ const orderCards = <T>(
 ): OrderedCard<T>[] => {
 	const placedCards: { card: JsonObject; place: T }[] = [];
 	const otherCards: OrderedCard<T>[] = [];
-	for (const card of toObjects(board.cards)) {
+	for (const card of toJsonObjects(board.cards)) {
 		const place = toPlace(card);
 		if (place === undefined) {
 			otherCards.push({ card });
@@ -257,7 +257,7 @@ const mapOrderedBoard = (board: JsonObject, positionField: string): BoardStructu
 };
 
 const toChalkboardPosition = (value: unknown): IntermediatePosition | undefined => {
-	const chalkboardPosition = isJsonObject(value) ? value : {};
+	const chalkboardPosition = toJsonObject(value);
 	const top = toOptionalNumber(chalkboardPosition.top);
 	const left = toOptionalNumber(chalkboardPosition.left);
 	if (top === undefined || left === undefined) {
@@ -283,7 +283,9 @@ const mapConnections = (cardsOfSection: JsonObject[]): IntermediateConnection[] 
 		}
 	});
 	const connections = cardsOfSection
-		.flatMap((card) => (isJsonObject(card.chalkBoardPosition) ? toObjects(card.chalkBoardPosition.connections) : []))
+		.flatMap((card) =>
+			isJsonObject(card.chalkBoardPosition) ? toJsonObjects(card.chalkBoardPosition.connections) : []
+		)
 		.flatMap((connection): IntermediateConnection[] => {
 			const fromCardIndex = cardIndexById.get(connection.fromId);
 			const toCardIndex = cardIndexById.get(connection.toId);
@@ -352,7 +354,7 @@ const POSITION_FIELDS = new Set<unknown>([...BOARD_TYPES.values()].map(({ positi
 
 // The path starts after the index of the card. The mapping does not read the position fields of the other board
 // types, an error in a connection loses no more than that connection, and the fields for notes are optional.
-export const isTaskcardsCardFieldNotNeeded = (board: JsonObject, pathInCard: unknown[]): boolean => {
+const isCardFieldNotNeeded = (board: JsonObject, pathInCard: unknown[]): boolean => {
 	const [field, subField] = pathInCard;
 	const positionField = BOARD_TYPES.get(board.type)?.positionField;
 	const isPositionFieldOfOtherType = POSITION_FIELDS.has(field) && field !== positionField;
@@ -360,6 +362,30 @@ export const isTaskcardsCardFieldNotNeeded = (board: JsonObject, pathInCard: unk
 	const isFieldNotNeeded = isPositionFieldOfOtherType || isConnection || field === MODE_FIELD;
 
 	return isFieldNotNeeded;
+};
+
+const isAttachmentLinkPath = (pathInCard: unknown[]): boolean => {
+	const [attachments, attachmentIndex, field] = pathInCard;
+	const isAttachmentLink =
+		pathInCard.length === 3 &&
+		attachments === 'attachments' &&
+		typeof attachmentIndex === 'number' &&
+		field === ATTACHMENT_LINK_FIELD;
+
+	return isAttachmentLink;
+};
+
+// The path is the one of a field error in the GraphQL answer. It starts at the board.
+export const isTaskcardsErrorAccepted = (board: JsonObject, path: unknown[]): boolean => {
+	const [boardField, cards, cardIndex, ...pathInCard] = path;
+	const isCardPath = boardField === 'board' && cards === 'cards' && typeof cardIndex === 'number';
+	const isAccepted =
+		isCardPath &&
+		(isAttachmentLinkPath(pathInCard) ||
+			pathInCard[0] === WORLD_MAP_POSITION_FIELD ||
+			isCardFieldNotNeeded(board, pathInCard));
+
+	return isAccepted;
 };
 
 // A type of null comes with a field error, so it is not known.
@@ -396,7 +422,7 @@ export const summarizeTaskcardsBoard = (board: JsonObject): BoardImportSourceSum
 	const summary: BoardImportSourceSummary = {
 		title: toText(board.name),
 		sectionCount: mapStructure(board).sections.length,
-		cardCount: toObjects(board.cards).length,
+		cardCount: toJsonObjects(board.cards).length,
 	};
 
 	return summary;

@@ -2,8 +2,7 @@ import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { Counter, Histogram } from 'prom-client';
 import { BoardImportSourceRegistryService } from '../domain/service/board-import-source-registry.service';
 import { BoardImportSourceCheckStatus } from '../domain/type';
-
-const MILLISECONDS_PER_SECOND = 1000;
+import { MILLISECONDS_PER_SECOND } from '../board-import.constants';
 
 // A value from a board, a link or a user must never be a label.
 @Injectable()

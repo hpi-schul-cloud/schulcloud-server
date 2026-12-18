@@ -10,8 +10,6 @@ import { BoardImportJobLogReason } from '../type';
 import { getBoardImportErrorData } from './board-import-error-data';
 import { BoardImportRunnerService } from './board-import-runner.service';
 
-const MILLISECONDS_PER_MINUTE = 60 * 1000;
-
 @Injectable()
 export class BoardImportJobProcessService {
 	constructor(
@@ -130,7 +128,7 @@ export class BoardImportJobProcessService {
 	}
 
 	private getRemainingTimeInMs(job: BoardImportJob, now: Date): number {
-		const maxDurationInMs = this.config.jobMaxDurationInMinutes * MILLISECONDS_PER_MINUTE;
+		const maxDurationInMs = this.config.getJobMaxDurationInMilliseconds();
 		const remainingTimeInMs = job.getDeadline(maxDurationInMs, now).getTime() - now.getTime();
 
 		return remainingTimeInMs;

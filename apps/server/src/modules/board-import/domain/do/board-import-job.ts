@@ -1,10 +1,11 @@
 import { type AuthorizableObject, DomainObject } from '@shared/domain/domain-object';
 import { type EntityId } from '@shared/domain/types';
 import {
+	BOARD_IMPORT_OPEN_JOB_STATUSES,
 	BOARD_PLAN_VERSION,
 	type BoardImportCheckpoint,
 	type BoardImportJobLogReason,
-	BoardImportJobStatus,
+	type BoardImportJobStatus,
 	type BoardImportNote,
 	type BoardImportProgress,
 	type BoardImportSource,
@@ -140,8 +141,7 @@ export class BoardImportJob extends DomainObject<BoardImportJobProps> {
 	}
 
 	public isClosed(): boolean {
-		const isClosed =
-			this.props.status === BoardImportJobStatus.FINISHED || this.props.status === BoardImportJobStatus.FAILED;
+		const isClosed = !BOARD_IMPORT_OPEN_JOB_STATUSES.includes(this.props.status);
 
 		return isClosed;
 	}

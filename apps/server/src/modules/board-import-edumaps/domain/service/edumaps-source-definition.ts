@@ -1,10 +1,4 @@
-import {
-	type BoardImportFileDefinition,
-	BoardImportFileRejectedLoggableException,
-	type BoardImportSourceDefinition,
-	BoardImportSourceRegistryService,
-} from '@modules/board-import';
-import { Injectable } from '@nestjs/common';
+import { BoardImportFileRejectedLoggableException, type BoardImportSourceDefinition } from '@modules/board-import';
 import { type ErrorType } from '@shared/common/error';
 import {
 	BOARD_IMPORT_EDUMAPS_EXPORT_MAX_SIZE_IN_BYTES,
@@ -33,18 +27,13 @@ const ERROR_TYPES: Record<EdumapsExportError, ErrorType> = {
 };
 
 // Edumaps has no share link in the import. The board is not requested from Edumaps, only its files and team texts.
-@Injectable()
-export class BoardImportEdumapsSourceService implements BoardImportSourceDefinition {
-	public readonly type = BOARD_IMPORT_EDUMAPS_SOURCE_TYPE;
-
-	public readonly switchKey = BOARD_IMPORT_EDUMAPS_SWITCH_KEY;
-
-	public readonly boardHosts: string[] = [];
-
+export const EDUMAPS_SOURCE_DEFINITION: BoardImportSourceDefinition = {
+	type: BOARD_IMPORT_EDUMAPS_SOURCE_TYPE,
+	switchKey: BOARD_IMPORT_EDUMAPS_SWITCH_KEY,
+	boardHosts: [],
 	// The worker loads the content of a team text as a file.
-	public readonly fileHosts: string[] = [...EDUMAPS_FILE_HOSTS, EDUMAPS_TEAM_TEXT_HOST];
-
-	public readonly importFile: BoardImportFileDefinition = {
+	fileHosts: [...EDUMAPS_FILE_HOSTS, EDUMAPS_TEAM_TEXT_HOST],
+	importFile: {
 		maxSizeInBytes: BOARD_IMPORT_EDUMAPS_EXPORT_MAX_SIZE_IN_BYTES,
 		linkHosts: ['edumaps.de', '*.edumaps.de'],
 		check: (content: string): void => {
@@ -53,9 +42,5 @@ export class BoardImportEdumapsSourceService implements BoardImportSourceDefinit
 				throw new BoardImportFileRejectedLoggableException(ERROR_TYPES[result]);
 			}
 		},
-	};
-
-	constructor(boardImportSourceRegistryService: BoardImportSourceRegistryService) {
-		boardImportSourceRegistryService.registerSource(this);
-	}
-}
+	},
+};

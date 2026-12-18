@@ -2,25 +2,32 @@ import {
 	type BoardImportJob,
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
-	BoardImportSourceHttpClientService,
 	type BoardImportSource,
-	BoardImportSourceTemporaryError,
+	BoardImportSourceHttpClientService,
 	type BoardImportSourceReader,
 	BoardImportSourceReaderRegistryService,
+	BoardImportSourceRegistryService,
 	type BoardImportSourceSummary,
+	BoardImportSourceTemporaryError,
 	type IntermediateBoard,
+	isJsonObject,
+	type JsonObject,
+	parseSourceAnswer,
 } from '@modules/board-import';
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { setTimeout as wait } from 'node:timers/promises';
-import { BOARD_IMPORT_TASKCARDS_SOURCE_TYPE } from '../../board-import-taskcards.constants';
+import { BOARD_IMPORT_TASKCARDS_CONFIG_TOKEN, BoardImportTaskcardsConfig } from '../../board-import-taskcards.config';
+import {
+	BOARD_IMPORT_TASKCARDS_SOURCE_TYPE,
+	BOARD_IMPORT_TASKCARDS_SWITCH_KEY,
+} from '../../board-import-taskcards.constants';
 import {
 	hasNotSupportedTaskcardsBoardType,
-	isTaskcardsCardFieldNotNeeded,
+	isTaskcardsErrorAccepted,
 	mapTaskcardsBoard,
 	summarizeTaskcardsBoard,
 } from './board-import-taskcards-board';
 import { parseTaskcardsLink, type TaskcardsLink } from './board-import-taskcards-link';
-import { isJsonObject, type JsonObject } from './taskcards-json';
 
 const VISITOR_QUERY = 'mutation { createVisitor { id noActive } }';
 // The query asks only for the fields that the mapping reads, because an error in most fields fails the read. It asks
@@ -42,11 +49,6 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const BOARD_ERROR_CODE = 'BOARD_ERROR';
 // The source rejects the query itself. A new attempt sends the same query.
 const REQUEST_ERROR_CODES = new Set(['GRAPHQL_PARSE_FAILED', 'GRAPHQL_VALIDATION_FAILED', 'BAD_USER_INPUT']);
-// The source builds a download link for each attachment. When it fails for one attachment, the board is complete
-// without that link.
-const ATTACHMENT_LINK_FIELD = 'downloadLink';
-// The mapping reads a card without a map position as a card without coordinates.
-const MAP_POSITION_FIELD = 'worldMapPosition';
 const STATUS_OK: number = HttpStatus.OK;
 const FIRST_REDIRECT_STATUS: number = HttpStatus.AMBIGUOUS;
 // The source answers with a conflict when the visitor has the access already.
@@ -61,8 +63,16 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 
 	constructor(
 		private readonly httpClient: BoardImportSourceHttpClientService,
-		boardImportSourceReaderRegistryService: BoardImportSourceReaderRegistryService
+		boardImportSourceReaderRegistryService: BoardImportSourceReaderRegistryService,
+		boardImportSourceRegistryService: BoardImportSourceRegistryService,
+		@Inject(BOARD_IMPORT_TASKCARDS_CONFIG_TOKEN) config: BoardImportTaskcardsConfig
 	) {
+		boardImportSourceRegistryService.registerSource({
+			type: this.type,
+			switchKey: BOARD_IMPORT_TASKCARDS_SWITCH_KEY,
+			boardHosts: config.boardHosts,
+			fileHosts: config.fileHosts,
+		});
 		boardImportSourceReaderRegistryService.registerReader(this);
 	}
 
@@ -103,7 +113,7 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 
 	private async createVisitor(link: TaskcardsLink, signal: AbortSignal): Promise<string> {
 		const body = await this.postGraphql(link, { query: VISITOR_QUERY }, undefined, signal);
-		const { data } = this.parseJson(body);
+		const { data } = parseSourceAnswer(body);
 		const visitor = isJsonObject(data) ? data.createVisitor : undefined;
 		const visitorId = isJsonObject(visitor) ? visitor.id : undefined;
 
@@ -138,7 +148,7 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 	): Promise<JsonObject> {
 		const query = { operationName: null, variables: { id: link.boardId }, query: boardQuery };
 		const body = await this.postGraphql(link, query, visitorId, signal);
-		const answer = this.parseJson(body);
+		const answer = parseSourceAnswer(body);
 
 		const board = this.findBoard(answer);
 		if (board) {
@@ -177,33 +187,10 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 	private hasOnlyAcceptedErrors(answer: JsonObject, board: JsonObject): boolean {
 		const errors: unknown[] = Array.isArray(answer.errors) ? answer.errors : [];
 		const hasOnlyAcceptedErrors = errors.every(
-			(error) => isJsonObject(error) && Array.isArray(error.path) && this.isAcceptedErrorPath(error.path, board)
+			(error) => isJsonObject(error) && Array.isArray(error.path) && isTaskcardsErrorAccepted(board, error.path)
 		);
 
 		return hasOnlyAcceptedErrors;
-	}
-
-	private isAcceptedErrorPath(path: unknown[], board: JsonObject): boolean {
-		const [boardField, cards, cardIndex, ...pathInCard] = path;
-		const isCardPath = boardField === 'board' && cards === 'cards' && typeof cardIndex === 'number';
-		const isAcceptedErrorPath =
-			isCardPath &&
-			(this.isAttachmentLinkPath(pathInCard) ||
-				pathInCard[0] === MAP_POSITION_FIELD ||
-				isTaskcardsCardFieldNotNeeded(board, pathInCard));
-
-		return isAcceptedErrorPath;
-	}
-
-	private isAttachmentLinkPath(pathInCard: unknown[]): boolean {
-		const [attachments, attachmentIndex, field] = pathInCard;
-		const isAttachmentLinkPath =
-			pathInCard.length === 3 &&
-			attachments === 'attachments' &&
-			typeof attachmentIndex === 'number' &&
-			field === ATTACHMENT_LINK_FIELD;
-
-		return isAttachmentLinkPath;
 	}
 
 	private getErrorCodes(answer: JsonObject): string[] {
@@ -251,21 +238,6 @@ export class BoardImportTaskcardsReaderService implements BoardImportSourceReade
 		});
 
 		return response;
-	}
-
-	private parseJson(body: string): JsonObject {
-		let value: unknown;
-		try {
-			value = JSON.parse(body);
-		} catch {
-			throw this.temporaryError('answer is not JSON');
-		}
-
-		if (!isJsonObject(value)) {
-			throw this.temporaryError('answer is no JSON object');
-		}
-
-		return value;
 	}
 
 	private notSupportedBoardType(): BoardImportJobRejectedError {
