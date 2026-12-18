@@ -18,4 +18,7 @@ export interface BoardImportOpenCard {
 	elementIds: (EntityId | undefined)[];
 	// The number of elements of the planned card, from its start, that need no more work.
 	writtenElements: number;
+	// The H5P element that the exporter created for the H5P file at this position of the planned card. The card can
+	// have other H5P elements outside the plan next to it. See ADR 0029.
+	h5pElement?: { elementIndex: number; elementId: EntityId };
 }

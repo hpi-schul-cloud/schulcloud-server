@@ -5,7 +5,7 @@ import {
 	BoardImportSourceUnknownLoggableException,
 } from '../error';
 import { type BoardImportSource } from '../type';
-import { isHostName, SUBDOMAIN_PREFIX } from './board-import-host-name';
+import { isHostInEntry, isHostName } from './board-import-host-name';
 import { BoardImportSourceRegistryService } from './board-import-source-registry.service';
 
 @Injectable()
@@ -57,7 +57,7 @@ export class BoardImportSourceService {
 	public findHostEntry(link: string, sourceType: string, hostKind: 'boardHosts' | 'fileHosts'): string | undefined {
 		const hosts = this.boardImportSourceRegistryService.findByType(sourceType)?.[hostKind] ?? [];
 		const parsedLink = this.parseLink(link);
-		const entry = parsedLink && hosts.find((hostEntry) => this.isHostInEntry(parsedLink.host, hostEntry));
+		const entry = parsedLink && hosts.find((hostEntry) => isHostInEntry(parsedLink.host, hostEntry));
 
 		return entry;
 	}
@@ -71,7 +71,7 @@ export class BoardImportSourceService {
 
 		const definition = this.boardImportSourceRegistryService
 			.getAll()
-			.find((source) => source.importFile?.linkHosts.some((entry) => this.isHostInEntry(parsedLink.host, entry)));
+			.find((source) => source.importFile?.linkHosts.some((entry) => isHostInEntry(parsedLink.host, entry)));
 
 		return definition?.type;
 	}
@@ -88,7 +88,7 @@ export class BoardImportSourceService {
 	private findSourceType(host: string): string | undefined {
 		const definition = this.boardImportSourceRegistryService
 			.getAll()
-			.find((source) => source.boardHosts.some((entry) => this.isHostInEntry(host, entry)));
+			.find((source) => source.boardHosts.some((entry) => isHostInEntry(host, entry)));
 
 		return definition?.type;
 	}
@@ -110,18 +110,5 @@ export class BoardImportSourceService {
 		const result = { host, normalizedLink: url.href };
 
 		return result;
-	}
-
-	private isHostInEntry(host: string, entry: string): boolean {
-		if (entry.startsWith(SUBDOMAIN_PREFIX)) {
-			const domainSuffix = entry.slice(1);
-			const isSubdomain = host.endsWith(domainSuffix);
-
-			return isSubdomain;
-		}
-
-		const isSameHost = host === entry;
-
-		return isSameHost;
 	}
 }

@@ -4,6 +4,7 @@ import {
 	BoardImportJobRejectedError,
 	BoardImportSourceHttpClientService,
 	BoardImportSourceReaderRegistryService,
+	BoardImportSourceRegistryService,
 	type IntermediateBoard,
 	IntermediateElementType,
 } from '@modules/board-import';
@@ -13,6 +14,7 @@ import { BOARD_IMPORT_EDUMAPS_SOURCE_TYPE } from '../../board-import-edumaps.con
 import { readEdumapsFixture } from '../../testing';
 import { BoardImportEdumapsReaderService } from './board-import-edumaps-reader.service';
 import { EDUMAPS_PLAYER_PAGE_MAX_SIZE_IN_BYTES } from './edumaps-player-page';
+import { EDUMAPS_SOURCE_DEFINITION } from './edumaps-source-definition';
 
 describe(BoardImportEdumapsReaderService.name, () => {
 	let module: TestingModule;
@@ -26,6 +28,7 @@ describe(BoardImportEdumapsReaderService.name, () => {
 			providers: [
 				BoardImportEdumapsReaderService,
 				BoardImportSourceReaderRegistryService,
+				BoardImportSourceRegistryService,
 				{ provide: BoardImportSourceHttpClientService, useValue: createMock<BoardImportSourceHttpClientService>() },
 			],
 		}).compile();
@@ -97,6 +100,17 @@ describe(BoardImportEdumapsReaderService.name, () => {
 			const result = registry.findByType(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE);
 
 			expect(result).toBe(service);
+		});
+
+		it('should register the source Edumaps with its export file', () => {
+			const registry = module.get(BoardImportSourceRegistryService);
+
+			const result = registry.findByType(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE);
+
+			expect(result).toEqual({
+				...EDUMAPS_SOURCE_DEFINITION,
+				importFile: { ...EDUMAPS_SOURCE_DEFINITION.importFile, check: expect.any(Function) },
+			});
 		});
 
 		it('should have the type of Edumaps', () => {
@@ -422,6 +436,28 @@ describe(BoardImportEdumapsReaderService.name, () => {
 
 				expect(httpClient.requestFilePage).not.toHaveBeenCalled();
 				expect(httpClient.request).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('when the board has a format without columns', () => {
+			const setup = () => {
+				const content = readEdumapsFixture('export-sticker-wall.json');
+				const { job, signal } = setupJob(content);
+				const { mapdata, paths } = JSON.parse(content) as {
+					mapdata: { title: string };
+					paths: { boxes: unknown[] }[];
+				};
+				const cardCount = paths.reduce((count, path) => count + path.boxes.length, 0);
+
+				return { source: job.source, signal, title: mapdata.title, cardCount };
+			};
+
+			it('should return one section', async () => {
+				const { source, signal, title, cardCount } = setup();
+
+				const result = await service.readSummary(source, signal);
+
+				expect(result).toEqual({ title, sectionCount: 1, cardCount });
 			});
 		});
 

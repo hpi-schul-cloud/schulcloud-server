@@ -1,5 +1,12 @@
-import { type IntermediateElement, IntermediateElementType } from '@modules/board-import';
-import { type JsonObject, toObject, toOptionalText, toText } from './padlet-json';
+import {
+	type IntermediateElement,
+	IntermediateElementType,
+	type JsonObject,
+	toJsonObject,
+	toOptionalNumber,
+	toOptionalText,
+	toText,
+} from '@modules/board-import';
 
 // Padlet gives a place as the address of a map image. The address names the place that the user searched for.
 const MAP_IMAGE_HOST_PATTERN = /^google-maps-static-proxy[a-z0-9-]*\.padlet\.workers\.dev$/;
@@ -34,13 +41,13 @@ const toFileName = (link: JsonObject, url: URL): string => {
 };
 
 const mapFile = (post: JsonObject, link: JsonObject, url: URL): IntermediateElement => {
-	const attachmentProps = toObject(toObject(post.wish_content).attachment_props);
+	const attachmentProps = toJsonObject(toJsonObject(post.wish_content).attachment_props);
 	const file: IntermediateElement = {
 		type: IntermediateElementType.FILE,
 		name: toFileName(link, url),
 		url: url.href,
 		mimeType: toOptionalText(link.content_type),
-		sizeInBytes: typeof link.size === 'number' ? link.size : undefined,
+		sizeInBytes: toOptionalNumber(link.size),
 		caption: toOptionalText(post.attachment_caption),
 		alternativeText: toOptionalText(attachmentProps.alternative_text),
 	};
@@ -69,7 +76,7 @@ export const mapPadletAttachment = (
 		return locationElement;
 	}
 
-	const link = toObject(post.attachment_link);
+	const link = toJsonObject(post.attachment_link);
 	const contentType = toText(link.content_type);
 	if (
 		url !== undefined &&
