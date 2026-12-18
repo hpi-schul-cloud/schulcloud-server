@@ -174,7 +174,7 @@ describe(SchulconnexRestClient.name, () => {
 				});
 
 				expect(httpService.get).toHaveBeenCalledWith(
-					`${config.apiUrl ?? ''}/personen-info?organisation.id=1234&vollstaendig=personen%2Corganisationen`,
+					`${config.apiUrl ?? ''}/personen-info?organisation.id=1234&vollstaendig=personen,organisationen`,
 					{
 						headers: {
 							Authorization: `Bearer ${tokens.accessToken}`,
