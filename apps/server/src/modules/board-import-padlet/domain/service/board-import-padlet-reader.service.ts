@@ -2,22 +2,28 @@ import {
 	type BoardImportJob,
 	BoardImportJobLogReason,
 	BoardImportJobRejectedError,
-	BoardImportSourceHttpClientService,
 	type BoardImportSource,
+	BoardImportSourceHttpClientService,
 	type BoardImportSourceReader,
 	BoardImportSourceReaderRegistryService,
+	BoardImportSourceRegistryService,
 	type BoardImportSourceResponse,
 	BoardImportSourceService,
 	type BoardImportSourceSummary,
 	BoardImportSourceTemporaryError,
 	type IntermediateBoard,
+	isJsonObject,
+	type JsonObject,
+	parseSourceAnswer,
+	toJsonObjects,
+	toText,
 } from '@modules/board-import';
-import { HttpStatus, Injectable } from '@nestjs/common';
-import { BOARD_IMPORT_PADLET_SOURCE_TYPE } from '../../board-import-padlet.constants';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { BOARD_IMPORT_PADLET_CONFIG_TOKEN, BoardImportPadletConfig } from '../../board-import-padlet.config';
+import { BOARD_IMPORT_PADLET_SOURCE_TYPE, BOARD_IMPORT_PADLET_SWITCH_KEY } from '../../board-import-padlet.constants';
 import { hasPadletSections, mapPadletBoard } from './board-import-padlet-board';
 import { parsePadletLink } from './board-import-padlet-link';
 import { findPadletPreloadLinks, type PadletPreloadLinks } from './board-import-padlet-page';
-import { isJsonObject, type JsonObject, toJsonObjects, toText } from './padlet-json';
 
 // The page of a Padlet names no address for the sections. The import tries the API version of the posts, and the
 // known version when the address of the posts has none.
@@ -37,8 +43,16 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 	constructor(
 		private readonly httpClient: BoardImportSourceHttpClientService,
 		private readonly boardImportSourceService: BoardImportSourceService,
-		boardImportSourceReaderRegistryService: BoardImportSourceReaderRegistryService
+		boardImportSourceReaderRegistryService: BoardImportSourceReaderRegistryService,
+		boardImportSourceRegistryService: BoardImportSourceRegistryService,
+		@Inject(BOARD_IMPORT_PADLET_CONFIG_TOKEN) config: BoardImportPadletConfig
 	) {
+		boardImportSourceRegistryService.registerSource({
+			type: this.type,
+			switchKey: BOARD_IMPORT_PADLET_SWITCH_KEY,
+			boardHosts: config.boardHosts,
+			fileHosts: config.fileHosts,
+		});
 		boardImportSourceReaderRegistryService.registerReader(this);
 	}
 
@@ -140,7 +154,7 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 			throw this.notReadable();
 		}
 
-		const { wall } = this.parseJson(body);
+		const { wall } = parseSourceAnswer(body);
 		if (!isJsonObject(wall)) {
 			throw this.notReadable();
 		}
@@ -224,7 +238,7 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 			throw this.temporaryError('list with unexpected status', status);
 		}
 
-		const list = this.parseJson(body);
+		const list = parseSourceAnswer(body);
 		if (!Array.isArray(list.data)) {
 			throw this.temporaryError('list without data');
 		}
@@ -238,21 +252,6 @@ export class BoardImportPadletReaderService implements BoardImportSourceReader {
 		const response = await this.httpClient.request({ method: 'GET', url, sourceType: this.type, signal });
 
 		return response;
-	}
-
-	private parseJson(body: string): JsonObject {
-		let value: unknown;
-		try {
-			value = JSON.parse(body);
-		} catch {
-			throw this.temporaryError('answer is not JSON');
-		}
-
-		if (!isJsonObject(value)) {
-			throw this.temporaryError('answer is no JSON object');
-		}
-
-		return value;
 	}
 
 	private notReadable(): BoardImportJobRejectedError {

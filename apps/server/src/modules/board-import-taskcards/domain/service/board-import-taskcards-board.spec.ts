@@ -6,6 +6,8 @@ import {
 	type IntermediateElement,
 	IntermediateElementType,
 	type IntermediateSection,
+	isJsonObject,
+	type JsonObject,
 } from '@modules/board-import';
 import { BOARD_IMPORT_TASKCARDS_SOURCE_TYPE } from '../../board-import-taskcards.constants';
 import { readTaskcardsFixture } from '../../testing';
@@ -14,7 +16,6 @@ import {
 	TASKCARDS_NOT_SUPPORTED_KIND_CONTACT,
 	TASKCARDS_SECTION_TITLE_FOR_CARDS_WITHOUT_LIST,
 } from './board-import-taskcards-board';
-import { isJsonObject, type JsonObject } from './taskcards-json';
 
 describe('mapTaskcardsBoard', () => {
 	const source: BoardImportSource = {

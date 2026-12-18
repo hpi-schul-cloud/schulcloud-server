@@ -12,9 +12,17 @@ export class BoardImportOpenCardEmbeddable {
 	@Property()
 	writtenElements: number;
 
+	@Property({ nullable: true })
+	h5pElementIndex?: number;
+
+	@Property({ nullable: true })
+	h5pElementId?: ObjectId;
+
 	constructor(props: BoardImportOpenCardEmbeddable) {
 		this.cardId = props.cardId;
 		this.elementIds = props.elementIds;
 		this.writtenElements = props.writtenElements;
+		this.h5pElementIndex = props.h5pElementIndex;
+		this.h5pElementId = props.h5pElementId;
 	}
 }

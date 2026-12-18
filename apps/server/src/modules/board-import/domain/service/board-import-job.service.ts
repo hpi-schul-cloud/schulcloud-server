@@ -6,16 +6,13 @@ import { type Pagination } from '@shared/domain/interface';
 import { type EntityId } from '@shared/domain/types';
 import { BoardImportJobProducer } from '../../amqp';
 import { BOARD_IMPORT_CONFIG_TOKEN, BoardImportConfig } from '../../board-import.config';
+import { MILLISECONDS_PER_DAY, MILLISECONDS_PER_HOUR } from '../../board-import.constants';
 import { BoardImportJob } from '../do';
 import { BoardImportJobMetricsService } from '../../metrics';
 import { BoardImportJobLimitReachedLoggableException, BoardImportJobUnreadableError } from '../error';
 import { getBoardImportErrorData } from './board-import-error-data';
 import { BOARD_IMPORT_JOB_REPO, type BoardImportJobRepo } from '../interface';
 import { BoardImportJobLogReason, BoardImportJobStatus, type BoardImportSource, type BoardImportTarget } from '../type';
-
-const MILLISECONDS_PER_MINUTE = 60 * 1000;
-const MILLISECONDS_PER_HOUR = 60 * MILLISECONDS_PER_MINUTE;
-const MILLISECONDS_PER_DAY = 24 * MILLISECONDS_PER_HOUR;
 
 @Injectable()
 export class BoardImportJobService {
@@ -99,7 +96,7 @@ export class BoardImportJobService {
 	// maximum duration, so that the user cannot stop an import that a worker still runs.
 	// Returns false when the job is neither failed nor overdue.
 	public async hideIfFailedOrOverdue(job: BoardImportJob): Promise<boolean> {
-		const startedBefore = new Date(Date.now() - this.config.jobMaxDurationInMinutes * MILLISECONDS_PER_MINUTE);
+		const startedBefore = new Date(Date.now() - this.config.getJobMaxDurationInMilliseconds());
 		const isFailed = await this.boardImportJobRepo.failIfOverdue(job.id, this.getOpenJobMinCreatedAt(), startedBefore);
 		if (isFailed) {
 			const reason = BoardImportJobLogReason.MAX_DURATION;

@@ -116,82 +116,22 @@ describe(BoardImportController.name, () => {
 			});
 		});
 
-		describe('when the body has a link and the content of a file', () => {
-			const setup = () => {
+		describe('when the body has not exactly a link or the source type and the content of a file', () => {
+			const setup = (input: { link?: string; sourceType?: string; content?: string }) => {
 				const currentUser = currentUserFactory.build();
 				const { target } = boardImportJobFactory.build();
-				const bodyParams = {
-					link: 'https://source.example/board/1',
-					sourceType: 'file-source',
-					content: '{"title":"Test board"}',
-					targetType: target.type,
-					targetId: target.id,
-				};
+				const bodyParams = { ...input, targetType: target.type, targetId: target.id };
 
 				return { currentUser, bodyParams };
 			};
 
-			it('should throw a bad request exception and not start the import', async () => {
-				const { currentUser, bodyParams } = setup();
-
-				await expect(controller.startImport(bodyParams, currentUser)).rejects.toThrow(BadRequestException);
-
-				expect(boardImportUc.startImport).not.toHaveBeenCalled();
-			});
-		});
-
-		describe('when the body has a link and a source type', () => {
-			const setup = () => {
-				const currentUser = currentUserFactory.build();
-				const { target } = boardImportJobFactory.build();
-				const bodyParams = {
-					link: 'https://source.example/board/1',
-					sourceType: 'file-source',
-					targetType: target.type,
-					targetId: target.id,
-				};
-
-				return { currentUser, bodyParams };
-			};
-
-			it('should throw a bad request exception and not start the import', async () => {
-				const { currentUser, bodyParams } = setup();
-
-				await expect(controller.startImport(bodyParams, currentUser)).rejects.toThrow(BadRequestException);
-
-				expect(boardImportUc.startImport).not.toHaveBeenCalled();
-			});
-		});
-
-		describe('when the body has no link and no content of a file', () => {
-			const setup = () => {
-				const currentUser = currentUserFactory.build();
-				const { target } = boardImportJobFactory.build();
-				const bodyParams = { sourceType: 'file-source', targetType: target.type, targetId: target.id };
-
-				return { currentUser, bodyParams };
-			};
-
-			it('should throw a bad request exception and not start the import', async () => {
-				const { currentUser, bodyParams } = setup();
-
-				await expect(controller.startImport(bodyParams, currentUser)).rejects.toThrow(BadRequestException);
-
-				expect(boardImportUc.startImport).not.toHaveBeenCalled();
-			});
-		});
-
-		describe('when the body has the content of a file and no source type', () => {
-			const setup = () => {
-				const currentUser = currentUserFactory.build();
-				const { target } = boardImportJobFactory.build();
-				const bodyParams = { content: '{"title":"Test board"}', targetType: target.type, targetId: target.id };
-
-				return { currentUser, bodyParams };
-			};
-
-			it('should throw a bad request exception and not start the import', async () => {
-				const { currentUser, bodyParams } = setup();
+			it.each([
+				{ link: 'https://source.example/board/1', sourceType: 'file-source', content: '{"title":"Test board"}' },
+				{ link: 'https://source.example/board/1', sourceType: 'file-source' },
+				{ sourceType: 'file-source' },
+				{ content: '{"title":"Test board"}' },
+			])('should throw a bad request exception and not start the import for %j', async (input) => {
+				const { currentUser, bodyParams } = setup(input);
 
 				await expect(controller.startImport(bodyParams, currentUser)).rejects.toThrow(BadRequestException);
 

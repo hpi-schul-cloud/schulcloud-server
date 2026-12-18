@@ -58,11 +58,17 @@ import {
 } from '../../domain';
 import { BoardImportSourceReaderRegistryService } from '../../domain/service/board-import-source-reader-registry.service';
 import { H5P_ELEMENT_KIND, PlannedCardColor } from '../../domain/type';
+import { BoardImportH5pImportService } from '../../domain/service/board-import-h5p-import.service';
 import { BoardImportRunnerService } from '../../domain/service/board-import-runner.service';
 import { BoardImportSourceHttpClientService } from '../../domain/service/board-import-source-http-client.service';
 import { BoardImportJobEntity } from '../../repo/entity';
 import { type BoardImportJobResponse } from '../dto';
-import { boardImportJobEntityFactory, boardImportJobFactory, boardPlanFactory } from '../../testing';
+import {
+	boardImportJobEntityFactory,
+	boardImportJobFactory,
+	boardPlanFactory,
+	setBoardImportSourceSwitch,
+} from '../../testing';
 
 const baseRouteName = 'board-import/jobs';
 
@@ -95,7 +101,6 @@ describe('Board Import Controller (API)', () => {
 	let config: BoardImportPublicApiConfig;
 	let runtimeConfigService: RuntimeConfigService;
 	let sourceRegistry: BoardImportSourceRegistryService;
-	let sourceService: BoardImportSourceService;
 
 	beforeAll(async () => {
 		const module = await Test.createTestingModule({
@@ -112,7 +117,6 @@ describe('Board Import Controller (API)', () => {
 		config = module.get(BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN);
 		runtimeConfigService = module.get(RuntimeConfigService);
 		sourceRegistry = module.get(BoardImportSourceRegistryService);
-		sourceService = module.get(BoardImportSourceService);
 		await amqpConnection.channel.purgeQueue(BoardImportEvents.IMPORT_JOB);
 	});
 
@@ -129,14 +133,6 @@ describe('Board Import Controller (API)', () => {
 		await app.close();
 	});
 
-	const setSourceSwitch = async (sourceType: string, isEnabled: boolean) => {
-		const switchKey = sourceService.getSwitchKey(sourceType);
-		const value = await runtimeConfigService.getByKey(switchKey);
-		value.setValue(isEnabled);
-		await runtimeConfigService.save(value);
-		em.clear();
-	};
-
 	const setupLoggedInClient = async () => {
 		const { teacherUser, teacherAccount } = UserAndAccountTestFactory.buildTeacher();
 		const loggedInClient = await new TestApiClientBuilder(app, baseRouteName)
@@ -151,10 +147,21 @@ describe('Board Import Controller (API)', () => {
 			['TaskCards', BOARD_IMPORT_TASKCARDS_SOURCE_TYPE],
 			['Edumaps', BOARD_IMPORT_EDUMAPS_SOURCE_TYPE],
 			['Padlet', BOARD_IMPORT_PADLET_SOURCE_TYPE],
-		])('should contain the reader of %s', (_name, sourceType) => {
+		])('should contain the source and the reader of %s', (_name, sourceType) => {
+			const source = sourceRegistry.findByType(sourceType);
 			const reader = app.get(BoardImportSourceReaderRegistryService).findByType(sourceType);
 
+			expect(source).toBeDefined();
 			expect(reader).toBeDefined();
+		});
+
+		it('should find a boolean key in the runtime config for the switch of each source', async () => {
+			const switchKeys = sourceRegistry.getAll().map((definition) => definition.switchKey);
+
+			const values = await Promise.all(switchKeys.map((key) => runtimeConfigService.getBoolean(key)));
+
+			expect(switchKeys.length).toBeGreaterThan(0);
+			expect(values.map((value) => typeof value)).toEqual(switchKeys.map(() => 'boolean'));
 		});
 	});
 
@@ -330,7 +337,7 @@ describe('Board Import Controller (API)', () => {
 				const { source, target } = buildTaskcardsJob();
 				const body = { link: source.link, targetType: target.type, targetId: target.id };
 				const type = 'BOARD_IMPORT_SOURCE_DISABLED';
-				await setSourceSwitch(source.type, false);
+				await setBoardImportSourceSwitch(app, source.type, false);
 
 				return { loggedInClient, body, type };
 			};
@@ -408,9 +415,9 @@ describe('Board Import Controller (API)', () => {
 				const { loggedInClient } = await setupLoggedInClient();
 				const { source, target } = buildTaskcardsJob();
 				const body = { link: source.link, targetType: target.type, targetId: target.id };
-				await setSourceSwitch(source.type, false);
+				await setBoardImportSourceSwitch(app, source.type, false);
 				const rejectedResponse = await loggedInClient.post('', body);
-				await setSourceSwitch(source.type, true);
+				await setBoardImportSourceSwitch(app, source.type, true);
 
 				return { loggedInClient, body, rejectedResponse };
 			};
@@ -644,7 +651,7 @@ describe('Board Import Controller (API)', () => {
 					targetId: target.id,
 				};
 				const type = 'BOARD_IMPORT_SOURCE_DISABLED';
-				await setSourceSwitch(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE, false);
+				await setBoardImportSourceSwitch(app, BOARD_IMPORT_EDUMAPS_SOURCE_TYPE, false);
 
 				return { loggedInClient, body, type };
 			};
@@ -673,49 +680,6 @@ describe('Board Import Controller (API)', () => {
 				});
 
 				expect(response.status).toEqual(201);
-			});
-		});
-
-		describe('when the registered sources are read', () => {
-			const setup = () => {
-				const sourceTypes = sourceRegistry.getAll().map((definition) => definition.type);
-
-				return { sourceTypes };
-			};
-
-			it('should contain the TaskCards source', () => {
-				const { sourceTypes } = setup();
-
-				expect(sourceTypes).toContain(BOARD_IMPORT_TASKCARDS_SOURCE_TYPE);
-			});
-
-			it('should contain the Edumaps source', () => {
-				const { sourceTypes } = setup();
-
-				expect(sourceTypes).toContain(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE);
-			});
-
-			it('should contain the Padlet source', () => {
-				const { sourceTypes } = setup();
-
-				expect(sourceTypes).toContain(BOARD_IMPORT_PADLET_SOURCE_TYPE);
-			});
-		});
-
-		describe('when the switches of all sources are read', () => {
-			const setup = () => {
-				const switchKeys = sourceRegistry.getAll().map((definition) => definition.switchKey);
-
-				return { switchKeys };
-			};
-
-			it('should find a boolean key in the runtime config for each source', async () => {
-				const { switchKeys } = setup();
-
-				const values = await Promise.all(switchKeys.map((key) => runtimeConfigService.getBoolean(key)));
-
-				expect(switchKeys.length).toBeGreaterThan(0);
-				expect(values.map((value) => typeof value)).toEqual(switchKeys.map(() => 'boolean'));
 			});
 		});
 
@@ -1601,6 +1565,9 @@ describe('Board Import Worker (import as the user)', () => {
 			.useValue(createMock<MetaTagsClientAdapter>())
 			.overrideProvider(FilesStorageClientAdapter)
 			.useValue(createMock<FilesStorageClientAdapter>())
+			// No H5P service runs in the test, so each H5P file stays a file. A plain function survives jest.resetAllMocks.
+			.overrideProvider(BoardImportH5pImportService)
+			.useValue({ canImport: (): boolean => false })
 			.compile();
 
 		app = module.createNestApplication();
@@ -2198,20 +2165,12 @@ describe('Board Import Worker (import as the user)', () => {
 	});
 
 	describe('when the app is created', () => {
-		it('should contain the reader of TaskCards', () => {
-			const reader = app.get(BoardImportSourceReaderRegistryService).findByType(sourceType);
-
-			expect(reader).toBeDefined();
-		});
-
-		it('should contain the reader of Edumaps', () => {
-			const reader = app.get(BoardImportSourceReaderRegistryService).findByType(BOARD_IMPORT_EDUMAPS_SOURCE_TYPE);
-
-			expect(reader).toBeDefined();
-		});
-
-		it('should contain the reader of Padlet', () => {
-			const reader = app.get(BoardImportSourceReaderRegistryService).findByType(BOARD_IMPORT_PADLET_SOURCE_TYPE);
+		it.each([
+			['TaskCards', BOARD_IMPORT_TASKCARDS_SOURCE_TYPE],
+			['Edumaps', BOARD_IMPORT_EDUMAPS_SOURCE_TYPE],
+			['Padlet', BOARD_IMPORT_PADLET_SOURCE_TYPE],
+		])('should contain the reader of %s', (_name, type) => {
+			const reader = app.get(BoardImportSourceReaderRegistryService).findByType(type);
 
 			expect(reader).toBeDefined();
 		});

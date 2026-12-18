@@ -5,6 +5,7 @@ import { axiosResponseFactory } from '@testing/factory/axios-response.factory';
 import { AxiosError, AxiosHeaders, type AxiosInstance, type AxiosRequestConfig } from 'axios';
 import { createServer, type Server } from 'node:http';
 import { Readable } from 'node:stream';
+import { gzipSync } from 'node:zlib';
 import { text } from 'node:stream/consumers';
 import { RequestFilteringHttpsAgent } from 'request-filtering-agent';
 import { BOARD_IMPORT_SOURCE_REQUEST_CONFIG_TOKEN, BoardImportSourceRequestConfig } from '../../board-import.config';
@@ -1574,6 +1575,66 @@ describe(BoardImportSourceHttpClientService.name, () => {
 			});
 		});
 	});
+
+	describe('requestFileWithSize', () => {
+		const setupFileRequest = (contentLength?: string) => {
+			const request: BoardImportSourceFileRequest = {
+				url: 'https://files.source.example/attachments/1?signature=abc',
+				sourceType: 'test-source',
+				signal: new AbortController().signal,
+				maxSizeInBytes: Number.MAX_SAFE_INTEGER,
+			};
+			const content = 'file content';
+			const data = Readable.from(['file ', 'content']);
+			const headers = contentLength === undefined ? {} : { 'content-length': contentLength };
+			sourceService.findHostEntry.mockImplementationOnce(getExactHostEntry);
+			axiosInstance.request.mockResolvedValueOnce(axiosResponseFactory.build({ status: 200, data, headers }));
+
+			return { request, content };
+		};
+
+		describe('when the source names the size of the file', () => {
+			it('should return the size and a stream with the content of the file', async () => {
+				const { request, content } = setupFileRequest('12');
+
+				const result = await service.requestFileWithSize(request);
+
+				expect(result.sizeInBytes).toBe(content.length);
+				await expect(text(result.data)).resolves.toEqual(content);
+			});
+		});
+
+		describe('when the source names no size', () => {
+			it('should return no size and a stream with the content of the file', async () => {
+				const { request, content } = setupFileRequest();
+
+				const result = await service.requestFileWithSize(request);
+
+				expect(result.sizeInBytes).toBeUndefined();
+				await expect(text(result.data)).resolves.toEqual(content);
+			});
+		});
+
+		describe('when the file is smaller than the size that the source names', () => {
+			it('should end the stream with an error', async () => {
+				const { request } = setupFileRequest('13');
+
+				const result = await service.requestFileWithSize(request);
+
+				await expect(text(result.data)).rejects.toThrow('differs from the size that the source names');
+			});
+		});
+
+		describe('when the file is larger than the size that the source names', () => {
+			it('should end the stream with an error', async () => {
+				const { request } = setupFileRequest('5');
+
+				const result = await service.requestFileWithSize(request);
+
+				await expect(text(result.data)).rejects.toThrow('differs from the size that the source names');
+			});
+		});
+	});
 });
 
 describe(`${BoardImportSourceHttpClientService.name} with real requests`, () => {
@@ -1616,6 +1677,11 @@ describe(`${BoardImportSourceHttpClientService.name} with real requests`, () => 
 				response.write('start');
 			} else if (request.url === '/large') {
 				response.writeHead(200, { 'content-length': largeBody.length }).end(largeBody);
+			} else if (request.url === '/large-compressed') {
+				const compressedBody = gzipSync(largeBody);
+				response
+					.writeHead(200, { 'content-length': compressedBody.length, 'content-encoding': 'gzip' })
+					.end(compressedBody);
 			} else if (request.url === '/large-without-size') {
 				response.writeHead(200);
 				response.write(largeBody);
@@ -1746,6 +1812,27 @@ describe(`${BoardImportSourceHttpClientService.name} with real requests`, () => 
 
 		return { request, abortController };
 	};
+
+	describe('when the source names the size of a file', () => {
+		it('should return the size and the content of the file', async () => {
+			const { request } = setupFileRequest('/large');
+
+			const result = await service.requestFileWithSize(request);
+
+			expect(result.sizeInBytes).toBe(largeBody.length);
+			await expect(text(result.data)).resolves.toEqual(largeBody);
+		});
+	});
+
+	describe('when the source compresses a file and names the compressed size', () => {
+		it('should end the stream of the file with an error', async () => {
+			const { request } = setupFileRequest('/large-compressed');
+
+			const result = await service.requestFileWithSize(request);
+
+			await expect(text(result.data)).rejects.toThrow('differs from the size that the source names');
+		});
+	});
 
 	describe('when a file is larger than the limit for an answer', () => {
 		const setup = () => {

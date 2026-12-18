@@ -7,6 +7,7 @@ import { type Pagination } from '@shared/domain/interface';
 import { type EntityId } from '@shared/domain/types';
 import { BaseDomainObjectRepo } from '@shared/repo/base-domain-object.repo';
 import {
+	BOARD_IMPORT_OPEN_JOB_STATUSES,
 	type BoardImportJob,
 	type BoardImportJobCount,
 	BoardImportJobLogReason,
@@ -27,8 +28,6 @@ interface AttemptUpdate {
 	$unset?: Record<string, ''>;
 	$push?: Record<string, unknown>;
 }
-
-const OPEN_STATUSES = [BoardImportJobStatus.WAITING, BoardImportJobStatus.RUNNING];
 
 interface JobCountGroup {
 	_id: { sourceType: string; status: BoardImportJobStatus };
@@ -105,7 +104,7 @@ export class BoardImportJobMikroOrmRepo
 	public async countOpenByUser(userId: EntityId, createdAfter: Date): Promise<number> {
 		const count = await this.em.count(BoardImportJobEntity, {
 			userId: new ObjectId(userId),
-			status: { $in: OPEN_STATUSES },
+			status: { $in: BOARD_IMPORT_OPEN_JOB_STATUSES },
 			createdAt: { $gt: createdAfter },
 		});
 
@@ -116,7 +115,7 @@ export class BoardImportJobMikroOrmRepo
 		const document = await this.em.getCollection(BoardImportJobEntity).findOneAndUpdate(
 			{
 				_id: new ObjectId(id),
-				status: { $in: OPEN_STATUSES },
+				status: { $in: BOARD_IMPORT_OPEN_JOB_STATUSES },
 			},
 			[
 				{
@@ -170,7 +169,7 @@ export class BoardImportJobMikroOrmRepo
 
 	public async failIfOpen(id: EntityId): Promise<boolean> {
 		const isFailed = await this.closeIf(
-			{ id, status: { $in: OPEN_STATUSES } },
+			{ id, status: { $in: BOARD_IMPORT_OPEN_JOB_STATUSES } },
 			{ status: BoardImportJobStatus.FAILED }
 		);
 
@@ -181,7 +180,7 @@ export class BoardImportJobMikroOrmRepo
 		const isFailed = await this.closeIf(
 			{
 				id,
-				status: { $in: OPEN_STATUSES },
+				status: { $in: BOARD_IMPORT_OPEN_JOB_STATUSES },
 				$or: [{ startedAt: null, createdAt: { $lt: createdBefore } }, { startedAt: { $lt: startedBefore } }],
 			},
 			{ status: BoardImportJobStatus.FAILED }
@@ -257,6 +256,20 @@ export class BoardImportJobMikroOrmRepo
 		await this.updateInAttempt(id, attempts, {
 			$set: { [`checkpoints.${columnIndex}.openCard.writtenElements`]: writtenElements },
 			$push: this.pushNotes(columnIndex, notes),
+		});
+	}
+
+	public async setOpenCardH5pElement(
+		id: EntityId,
+		attempts: number,
+		columnIndex: number,
+		h5pElement: { elementIndex: number; elementId: EntityId }
+	): Promise<void> {
+		await this.updateInAttempt(id, attempts, {
+			$set: {
+				[`checkpoints.${columnIndex}.openCard.h5pElementIndex`]: h5pElement.elementIndex,
+				[`checkpoints.${columnIndex}.openCard.h5pElementId`]: new ObjectId(h5pElement.elementId),
+			},
 		});
 	}
 

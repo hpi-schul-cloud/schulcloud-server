@@ -11,6 +11,7 @@ import {
 	BoardImportConfig,
 	BoardImportFileConfig,
 } from '../../board-import.config';
+import { MILLISECONDS_PER_MINUTE } from '../../board-import.constants';
 import { type BoardImportJob } from '../do';
 import {
 	BoardImportJobRejectedError,
@@ -18,6 +19,7 @@ import {
 	BoardImportSourceTemporaryError,
 } from '../error';
 import { toLoggableErrorCode } from './board-import-error-data';
+import { getRemainingFileTimeInMs } from './board-import-file-time';
 import {
 	BoardImportFileTransferFailure,
 	type BoardImportFileTransferResult,
@@ -28,7 +30,6 @@ import { BoardImportH5pTitleReader } from './board-import-h5p-title-reader';
 import { BoardImportSourceHttpClientService } from './board-import-source-http-client.service';
 import { type BoardImportUserSession } from './board-import-user-session';
 
-const MILLISECONDS_PER_MINUTE = 60 * 1000;
 // The source does not give the file, and a new attempt cannot change that.
 const FILE_NOT_AVAILABLE_REASONS = new Set<BoardImportJobLogReason>([
 	BoardImportJobLogReason.SOURCE_FILE_NOT_READABLE,
@@ -154,12 +155,9 @@ export class BoardImportFileTransferService {
 		return result;
 	}
 
-	// One file has a time limit of its own, and all files of a job share a time that counts from the first start of
-	// the job. The rest of the maximum duration of the job is for the other content of the board.
+	// One file has a time limit of its own, and all files of a job share a time.
 	private getTimeLimitInMs(job: BoardImportJob): number {
-		const now = new Date();
-		const jobFileTransferTimeInMs = this.config.jobFileTransferTimeInMinutes * MILLISECONDS_PER_MINUTE;
-		const remainingTimeInMs = job.getDeadline(jobFileTransferTimeInMs, now).getTime() - now.getTime();
+		const remainingTimeInMs = getRemainingFileTimeInMs(job, this.config);
 		const maxTransferDurationInMs = this.fileConfig.maxTransferDurationInMinutes * MILLISECONDS_PER_MINUTE;
 		const timeLimitInMs = Math.min(remainingTimeInMs, maxTransferDurationInMs);
 
