@@ -1107,31 +1107,6 @@ paths:
       tags:
         - users
       security: []
-  /users/admin/teachers:
-    post:
-      parameters: []
-      responses:
-        '201':
-          description: created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/userAdmin'
-        '401':
-          description: not authenticated
-        '500':
-          description: general error
-      description: Creates a new resource with data.
-      summary: ''
-      tags:
-        - users
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/userAdmin'
   '/users/admin/teachers/{id}':
     patch:
       parameters:
