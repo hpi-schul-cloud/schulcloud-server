@@ -1,5 +1,6 @@
 const { expect } = require('chai');
 const sinon = require('sinon');
+const { MethodNotAllowed } = require('@feathersjs/errors');
 const { getServiceOptions } = require('@feathersjs/feathers');
 const appPromise = require('../../../../src/app');
 const testObjects = require('../../helpers/testObjects')(appPromise());
@@ -45,7 +46,7 @@ describe('AdminUsersService', () => {
 	for (const kind of ['students', 'teachers']) {
 		it(`rejects removed ${kind} methods over HTTP and internally`, async () => {
 			const service = app.service(`/users/admin/${kind}`);
-			for (const method of ['get', 'create', 'update']) {
+			for (const method of ['create', 'update']) {
 				expect(service[method]).to.equal(undefined);
 			}
 			for (const [method, suffix] of [['GET', ''], ['GET', '/id'], ['POST', ''], ['PUT', '/id'], ['DELETE', '/id']]) {
@@ -142,6 +143,30 @@ describe('AdminUsersService', () => {
 
 		const result = await app.service('users').get(targetUser._id, { query: { $populate: 'roles' } });
 		expect(result.roles[0].name).to.equal('teacher');
+	});
+
+	describe('get', () => {
+		it('returns the user for internal calls', async () => {
+			const user = await testObjects.createTestUser({ roles: ['student'] });
+
+			const result = await adminStudentsService.get(user._id);
+
+			expect(equalIds(result._id, user._id)).to.equal(true);
+			expect(equalIds(result.schoolId, user.schoolId)).to.equal(true);
+		});
+
+		it('throws BadRequest if no id is given', async () => {
+			await expect(adminStudentsService.get(undefined)).to.be.rejectedWith(BadRequest, 'id is required');
+		});
+
+		it('is not available for external requests', async () => {
+			const { _id: otherSchoolId } = await testObjects.createTestSchool();
+			const user = await testObjects.createTestUser({ roles: ['student'] });
+			const admin = await testObjects.createTestUser({ roles: ['administrator'], schoolId: otherSchoolId });
+			const params = await testObjects.generateRequestParamsFromUser(admin);
+
+			await expect(adminStudentsService.get(user._id, params)).to.be.rejectedWith(MethodNotAllowed);
+		});
 	});
 
 	describe('patch', () => {

@@ -18,6 +18,8 @@ const constants = require('../../../utils/constants');
 
 const { userModel } = require('../model');
 
+const getCurrentUserInfo = (id) => userModel.findById(id).select('schoolId').lean().exec();
+
 class AdminUsers {
 	constructor(roleName) {
 		this.roleName = roleName;
@@ -31,6 +33,12 @@ class AdminUsers {
 			});
 			this.role = role.data[0];
 		}
+	}
+
+	async get(_id, _params) {
+		if (!_id) throw new BadRequest('id is required');
+		const user = await this.app.service('usersModel').get(_id, _params);
+		return user;
 	}
 
 	async patch(_id, _data, _params) {
