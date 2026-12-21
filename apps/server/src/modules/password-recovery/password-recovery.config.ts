@@ -12,11 +12,11 @@ export class PasswordRecoveryConfig {
 
 	@ConfigProperty('SC_TITLE')
 	@IsString()
-	public title = 'dBildungscloud';
+	public title!: string;
 
 	@ConfigProperty('SMTP_SENDER')
 	@IsString()
-	public sender = 'noreply@dbildungscloud.de';
+	public sender!: string;
 
 	@ConfigProperty('BLOCK_DISPOSABLE_EMAIL_DOMAINS')
 	@StringToBoolean()
