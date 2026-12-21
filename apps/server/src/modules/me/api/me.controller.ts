@@ -1,7 +1,7 @@
 import { CurrentUser, ICurrentUser, JwtAuthentication } from '@infra/auth-guard';
 import { Body, Controller, Get, HttpCode, Patch } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { MeResponse, UpdatePreferencesBodyParams } from './dto';
+import { MeResponse, UpdatePreferencesBodyParams, UpdateVisibilityBodyParams } from './dto';
 import { MeUc } from './me.uc';
 
 @ApiTags('Me')
@@ -33,5 +33,16 @@ export class MeController {
 		@Body() bodyParams: UpdatePreferencesBodyParams
 	): Promise<void> {
 		await this.meUc.updateMeReleaseDatePreference(currentUser.userId, bodyParams.releaseDate);
+	}
+
+	@ApiOperation({ summary: 'Update whether the current user can be found by users of other schools.' })
+	@ApiResponse({ status: 204 })
+	@HttpCode(204)
+	@Patch('visibility')
+	public async updateMeVisibility(
+		@CurrentUser() currentUser: ICurrentUser,
+		@Body() bodyParams: UpdateVisibilityBodyParams
+	): Promise<void> {
+		await this.meUc.updateMeVisibility(currentUser.userId, bodyParams.discoverable);
 	}
 }

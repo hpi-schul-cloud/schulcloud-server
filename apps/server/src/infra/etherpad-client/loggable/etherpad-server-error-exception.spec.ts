@@ -9,6 +9,8 @@ describe('EtherpadErrorLoggableException', () => {
 			const payload = {
 				userId: 'userId',
 				parentId: 'parentId',
+				groupId: 'groupId',
+				padId: 'padId',
 			};
 			const error = new Error('error');
 			const httpExceptionOptions = ErrorUtils.createHttpExceptionOptions(error);
@@ -22,6 +24,8 @@ describe('EtherpadErrorLoggableException', () => {
 				data: {
 					userId: 'userId',
 					parentId: 'parentId',
+					groupId: 'groupId',
+					padId: 'padId',
 					originalMessage: 'hugo ist nudeln',
 				},
 			});

@@ -1,9 +1,9 @@
 import { Logger } from '@infra/logger';
 import { type MetricConfig, METRICS_CONFIG_TOKEN, MetricsModule, ResponseTimeMetricsInterceptor } from '@infra/metrics';
 import { type INestApplication } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
 import { type Loggable, type LoggableMessage } from '@shared/common/loggable';
 import { AppStartLoggable } from './app-start-loggable';
+import { createNestApp } from './create-nest-app';
 
 export const enum PrometheusMetricsSetupState {
 	API_RESPONSE_TIME_METRIC_MIDDLEWARE_SUCCESSFULLY_ADDED = 'API response time metric middleware successfully added to the app',
@@ -25,7 +25,7 @@ export class PrometheusMetricsSetupStateLoggable implements Loggable {
 }
 
 export const createMetricsServer = async (nestApp: INestApplication, appName: string): Promise<void> => {
-	const metricsApp = await NestFactory.create(MetricsModule);
+	const metricsApp = await createNestApp(MetricsModule);
 	const metricsConfig = await metricsApp.resolve<MetricConfig>(METRICS_CONFIG_TOKEN);
 	const logger = await metricsApp.resolve(Logger);
 	logger.setContext('METRICS');

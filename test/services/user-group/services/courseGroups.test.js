@@ -272,5 +272,126 @@ describe('courseGroup service', () => {
 				expect(check).to.haveOwnProperty('_id');
 			}
 		});
+
+		describe('when user is a teacher of the course, but not a member of the courseGroup', () => {
+			it('PATCH a courseGroup should work', async () => {
+				const { _id: schoolId } = await testObjects.createTestSchool({});
+				const teacher = await testObjects.createTestUser({ roles: ['teacher'], schoolId });
+				const student = await testObjects.createTestUser({ roles: ['student'], schoolId });
+				const { _id: courseId } = await testObjects.createTestCourse({
+					schoolId,
+					teacherIds: [teacher._id],
+					userIds: [student._id],
+				});
+				const courseGroup = await testObjects.createTestCourseGroup({ schoolId, courseId, userIds: [student._id] });
+				const params = await testObjects.generateRequestParamsFromUser(teacher);
+				params.query = {};
+
+				const result = await app.service('courseGroups').patch(courseGroup._id, { name: 'A-Team' }, params);
+
+				expect(result.name).to.eq('A-Team');
+			});
+
+			it('REMOVE a courseGroup should work', async () => {
+				const { _id: schoolId } = await testObjects.createTestSchool({});
+				const substitutionTeacher = await testObjects.createTestUser({ roles: ['teacher'], schoolId });
+				const student = await testObjects.createTestUser({ roles: ['student'], schoolId });
+				const { _id: courseId } = await testObjects.createTestCourse({
+					schoolId,
+					substitutionIds: [substitutionTeacher._id],
+					userIds: [student._id],
+				});
+				const courseGroup = await testObjects.createTestCourseGroup({ schoolId, courseId, userIds: [student._id] });
+				const lesson = await testObjects.createTestLesson({ courseGroupId: courseGroup._id });
+				const params = await testObjects.generateRequestParamsFromUser(substitutionTeacher);
+				params.query = {};
+
+				await app.service('courseGroups').remove(courseGroup._id, params);
+
+				expect(await courseGroupModel.findById(courseGroup._id).lean().exec()).to.be.null;
+				expect(await LessonModel.findById(lesson._id).lean().exec()).to.be.null;
+			});
+		});
+
+		describe('When user is a student and not a memember of the courseGroup, but is a member of the course', () => {
+			it('PATCH fails for student in course who is not a member of the courseGroup', async () => {
+				const { _id: schoolId } = await testObjects.createTestSchool({});
+				const student = await testObjects.createTestUser({ roles: ['student'], schoolId });
+				const groupMember = await testObjects.createTestUser({ roles: ['student'], schoolId });
+				const { _id: courseId } = await testObjects.createTestCourse({
+					schoolId,
+					userIds: [student._id, groupMember._id],
+				});
+				const courseGroup = await testObjects.createTestCourseGroup({ schoolId, courseId, userIds: [groupMember._id] });
+				const params = await testObjects.generateRequestParamsFromUser(student);
+				params.query = {};
+				try {
+					await app.service('courseGroups').patch(courseGroup._id, { $push: { userIds: student._id } }, params);
+					throw new Error('should have failed');
+				} catch (err) {
+					expect(err.message).to.not.equal('should have failed');
+					expect(err.code).to.equal(404);
+					expect(err.message).to.equal(`no record found for id '${courseGroup._id}'`);
+				}
+				const check = await courseGroupModel.findById(courseGroup._id).lean().exec();
+				expect(check.userIds.map(String)).to.deep.equal([groupMember._id.toString()]);
+			});
+
+			it('UPDATE fails for student in course who is not a member of the courseGroup', async () => {
+				const { _id: schoolId } = await testObjects.createTestSchool({});
+				const student = await testObjects.createTestUser({ roles: ['student'], schoolId });
+				const groupMember = await testObjects.createTestUser({ roles: ['student'], schoolId });
+				const { _id: courseId } = await testObjects.createTestCourse({
+					schoolId,
+					userIds: [student._id, groupMember._id],
+				});
+				const courseGroup = await testObjects.createTestCourseGroup({ schoolId, courseId, userIds: [groupMember._id] });
+				const params = await testObjects.generateRequestParamsFromUser(student);
+				params.query = {};
+				try {
+					await app.service('courseGroups').update(
+						courseGroup._id,
+						{
+							name: 'A-Team',
+							schoolId: schoolId.toString(),
+							courseId,
+							userIds: [student._id],
+						},
+						params
+					);
+					throw new Error('should have failed');
+				} catch (err) {
+					expect(err.message).to.not.equal('should have failed');
+					expect(err.code).to.equal(404);
+					expect(err.message).to.equal(`no record found for id '${courseGroup._id}'`);
+				}
+				const check = await courseGroupModel.findById(courseGroup._id).lean().exec();
+				expect(check.name).to.not.equal('A-Team');
+			});
+
+			it('REMOVE fails for student in course who is not a member of the courseGroup and keeps its lessons', async () => {
+				const { _id: schoolId } = await testObjects.createTestSchool({});
+				const student = await testObjects.createTestUser({ roles: ['student'], schoolId });
+				const groupMember = await testObjects.createTestUser({ roles: ['student'], schoolId });
+				const { _id: courseId } = await testObjects.createTestCourse({
+					schoolId,
+					userIds: [student._id, groupMember._id],
+				});
+				const courseGroup = await testObjects.createTestCourseGroup({ schoolId, courseId, userIds: [groupMember._id] });
+				const lesson = await testObjects.createTestLesson({ courseGroupId: courseGroup._id });
+				const params = await testObjects.generateRequestParamsFromUser(student);
+				params.query = {};
+				try {
+					await app.service('courseGroups').remove(courseGroup._id, params);
+					throw new Error('should have failed');
+				} catch (err) {
+					expect(err.message).to.not.equal('should have failed');
+					expect(err.code).to.equal(404);
+					expect(err.message).to.equal(`no record found for id '${courseGroup._id}'`);
+				}
+				expect(await courseGroupModel.findById(courseGroup._id).lean().exec()).to.not.be.null;
+				expect(await LessonModel.findById(lesson._id).lean().exec()).to.not.be.null;
+			});
+		});
 	});
 });

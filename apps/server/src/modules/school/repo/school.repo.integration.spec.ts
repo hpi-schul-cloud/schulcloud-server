@@ -268,6 +268,16 @@ describe('SchoolMikroOrmRepo', () => {
 
 				expect(result).toEqual(schoolDos);
 			});
+
+			it('recognizes external user management from the stored source', async () => {
+				const { schoolId } = await setup();
+				await em.getCollection(SchoolEntity).updateOne({ _id: new ObjectId(schoolId) }, { $set: { source: 'LDAP' } });
+
+				const school = await repo.getSchoolById(schoolId);
+
+				expect(school.hasExternalUserManagement()).toBe(true);
+				expect(school.isExternal()).toBe(false);
+			});
 		});
 	});
 
@@ -422,7 +432,6 @@ describe('SchoolMikroOrmRepo', () => {
 					language: LanguageType.EN,
 					timezone: 'new timezone',
 					permissions: {},
-					enableStudentTeamCreation: true,
 					federalState: newFederalState,
 					features: new Set([SchoolFeature.ENABLE_LDAP_SYNC_DURING_MIGRATION]),
 					currentYear: newSchoolYear,

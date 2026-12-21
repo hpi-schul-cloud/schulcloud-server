@@ -1,17 +1,16 @@
 /* istanbul ignore file */
 
-import { NestFactory } from '@nestjs/core';
-
 // register source-map-support for debugging
 import { install as sourceMapInstall } from 'source-map-support';
 
 // application imports
-import { createRequestLoggerMiddleware, LegacyLogger, LOGGER_CONFIG_TOKEN, type LoggerConfig } from '@infra/logger';
+import { createRequestLoggerMiddleware, LOGGER_CONFIG_TOKEN, type LoggerConfig } from '@infra/logger';
 import { NotificationServerModule } from '@modules/notification/notification-server.app.module';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { type SwaggerDocumentOptions } from '@nestjs/swagger';
 import express from 'express';
-import { enableOpenApiDocs } from './helpers';
+import { createNestApp, enableOpenApiDocs } from './helpers';
+import { mountInternalServer } from './helpers/mount-internal-server';
 import { createMetricsServer } from './helpers/metrics.server';
 
 async function bootstrap(): Promise<void> {
@@ -19,9 +18,7 @@ async function bootstrap(): Promise<void> {
 
 	const nestExpress = express();
 	const nestExpressAdapter = new ExpressAdapter(nestExpress);
-	const nestApp = await NestFactory.create(NotificationServerModule, nestExpressAdapter);
-	const legacyLogger = await nestApp.resolve(LegacyLogger);
-	nestApp.useLogger(legacyLogger);
+	const nestApp = await createNestApp(NotificationServerModule, nestExpressAdapter);
 	nestApp.enableCors();
 
 	const options: SwaggerDocumentOptions = {
@@ -33,6 +30,7 @@ async function bootstrap(): Promise<void> {
 
 	await createMetricsServer(nestApp, 'Notification Server App');
 
+	await mountInternalServer(nestExpress, nestApp, { withMongoDB: true });
 	await nestApp.init();
 
 	const port = 3033;

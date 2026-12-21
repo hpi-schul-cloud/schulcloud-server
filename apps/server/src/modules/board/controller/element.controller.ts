@@ -1,6 +1,7 @@
 import { CurrentUser, ICurrentUser, JwtAuthentication } from '@infra/auth-guard';
 import {
 	Body,
+	ConflictException,
 	Controller,
 	Delete,
 	ForbiddenException,
@@ -10,12 +11,15 @@ import {
 	Param,
 	Patch,
 	Put,
+	UnprocessableEntityException,
 } from '@nestjs/common';
 import { ApiExtraModels, ApiOperation, ApiResponse, ApiTags, getSchemaPath } from '@nestjs/swagger';
 import { ApiValidationError } from '@shared/common/error';
 import { CardUc, ElementUc } from '../uc';
 import {
 	AnyContentElementResponse,
+	CollaborativeTextEditorElementContentBody,
+	CollaborativeTextEditorElementResponse,
 	ContentElementUrlParams,
 	DrawingElementContentBody,
 	DrawingElementResponse,
@@ -103,7 +107,8 @@ export class ElementController {
 		DrawingElementContentBody,
 		VideoConferenceElementContentBody,
 		FileFolderElementContentBody,
-		H5pElementContentBody
+		H5pElementContentBody,
+		CollaborativeTextEditorElementContentBody
 	)
 	@ApiResponse({
 		status: 200,
@@ -117,12 +122,15 @@ export class ElementController {
 				{ $ref: getSchemaPath(VideoConferenceElementResponse) },
 				{ $ref: getSchemaPath(FileFolderElementResponse) },
 				{ $ref: getSchemaPath(H5pElementResponse) },
+				{ $ref: getSchemaPath(CollaborativeTextEditorElementResponse) },
 			],
 		},
 	})
 	@ApiResponse({ status: 400, type: ApiValidationError })
 	@ApiResponse({ status: 403, type: ForbiddenException })
 	@ApiResponse({ status: 404, type: NotFoundException })
+	@ApiResponse({ status: 409, type: ConflictException })
+	@ApiResponse({ status: 422, type: UnprocessableEntityException })
 	@HttpCode(200)
 	@Patch(':contentElementId/content')
 	public async updateElement(

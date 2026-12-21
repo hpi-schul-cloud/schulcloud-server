@@ -14,7 +14,7 @@ export class EtherpadErrorLoggableException extends InternalServerErrorException
 	}
 
 	public getLogMessage(): ErrorLogMessage {
-		const { userId, parentId } = this.payload;
+		const { userId, parentId, groupId, padId } = this.payload;
 
 		const message: ErrorLogMessage = {
 			type: this.type,
@@ -22,6 +22,8 @@ export class EtherpadErrorLoggableException extends InternalServerErrorException
 			data: {
 				userId,
 				parentId,
+				groupId,
+				padId,
 				originalMessage: this.originalMessage,
 			},
 		};

@@ -15,14 +15,12 @@ import { AccountService } from '@modules/account';
 import { AccountUc } from '@modules/account/api/account.uc';
 import { SystemRule } from '@modules/authorization-rules';
 import { ColumnBoardService } from '@modules/board';
-import { CollaborativeStorageUc } from '@modules/collaborative-storage/uc/collaborative-storage.uc';
 import { GroupService } from '@modules/group';
 import { InternalServerModule } from '@modules/internal-server/internal-server.app.module';
 import { FeathersRosterService } from '@modules/roster';
+import { cookieCredentialCsrfMiddleware } from '@modules/server';
 import { ServerModule } from '@modules/server/server.app.module';
-import { TeamService } from '@modules/team';
 import { ContextExternalToolService } from '@modules/tool/context-external-tool';
-import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import express from 'express';
 import { join } from 'node:path';
@@ -30,7 +28,7 @@ import { join } from 'node:path';
 // register source-map-support for debugging
 import { JwtWhitelistAdapter } from '@infra/jwt-whitelist';
 import { install as sourceMapInstall } from 'source-map-support';
-import { AppStartLoggable, enableOpenApiDocs } from './helpers';
+import { AppStartLoggable, createNestApp, enableOpenApiDocs } from './helpers';
 import { createMetricsServer } from './helpers/metrics.server';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import legacyAppPromise = require('../../../../src/app');
@@ -50,13 +48,10 @@ async function bootstrap(): Promise<void> {
 	// See: https://docs.nestjs.com/migration-guide#query-parameters-parsing
 	nestExpress.set('query parser', 'extended');
 	const nestExpressAdapter = new ExpressAdapter(nestExpress);
-	const nestApp = await NestFactory.create(ServerModule, nestExpressAdapter);
+	const nestApp = await createNestApp(ServerModule, nestExpressAdapter);
 	const orm = nestApp.get(MikroORM);
 
-	// WinstonLogger
 	const legacyLogger = await nestApp.resolve(LegacyLogger);
-	nestApp.useLogger(legacyLogger);
-
 	const logger = await nestApp.resolve(Logger);
 	const loggerConfig = await nestApp.resolve<LoggerConfig>(LOGGER_CONFIG_TOKEN);
 	nestApp.use(createRequestLoggerMiddleware(loggerConfig));
@@ -73,6 +68,7 @@ async function bootstrap(): Promise<void> {
 	// customize nest app settings
 	nestApp.enableCors();
 	enableOpenApiDocs(nestApp, 'docs');
+	nestApp.use(cookieCredentialCsrfMiddleware);
 
 	await createMetricsServer(nestApp, 'Schulcloud Server App');
 
@@ -81,7 +77,7 @@ async function bootstrap(): Promise<void> {
 	// create the internal server module on a separate express instance
 	const internalServerExpress = express();
 	const internalServerExpressAdapter = new ExpressAdapter(internalServerExpress);
-	const internalServerApp = await NestFactory.create(InternalServerModule, internalServerExpressAdapter);
+	const internalServerApp = await createNestApp(InternalServerModule.register(nestApp), internalServerExpressAdapter);
 	await internalServerApp.init();
 
 	// provide NestJS mail service to feathers app
@@ -96,10 +92,6 @@ async function bootstrap(): Promise<void> {
 	feathersExpress.services['nest-account-service'] = nestApp.get(AccountService);
 
 	feathersExpress.services['nest-account-uc'] = nestApp.get(AccountUc);
-
-	feathersExpress.services['nest-collaborative-storage-uc'] = nestApp.get(CollaborativeStorageUc);
-
-	feathersExpress.services['nest-team-service'] = nestApp.get(TeamService);
 
 	feathersExpress.services['nest-feathers-roster-service'] = nestApp.get(FeathersRosterService);
 

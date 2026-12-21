@@ -1,0 +1,148 @@
+{
+	"data": {
+		"board": {
+			"id": "9e057459-0ff2-48ae-8122-3b15fd840fb0",
+			"name": "Timeline Test",
+			"description": "This is a timeline",
+			"type": 1,
+			"lists": [],
+			"cards": [
+				{
+					"id": "00c538e0-9af0-4695-b2e1-02641ea2fb6a",
+					"title": "This is the first card",
+					"description": "",
+					"link": "",
+					"videoConference": "None",
+					"color": "#ffffff",
+					"enableContract": false,
+					"attachments": [],
+					"kanbanPosition": null,
+					"worldMapPosition": null,
+					"timeLinePosition": {
+						"position": 0
+					},
+					"storyPosition": null,
+					"chalkBoardPosition": null
+				},
+				{
+					"id": "16b0a287-e45b-4d05-834a-e2787f4de39d",
+					"title": "",
+					"description": "This has no title",
+					"link": "",
+					"videoConference": "None",
+					"color": "#ffffff",
+					"enableContract": false,
+					"attachments": [],
+					"kanbanPosition": null,
+					"worldMapPosition": null,
+					"timeLinePosition": {
+						"position": 6
+					},
+					"storyPosition": null,
+					"chalkBoardPosition": null
+				},
+				{
+					"id": "657f7088-7cba-4945-accc-7efa6a9bae09",
+					"title": "This the second",
+					"description": "Some formatting going on here.<div style=\"text-align:right\">This is on the right.</div><div style=\"text-align:left\"><ul><li>This is a list item.</li><li>This too.</li></ul><div><strike>I was striked through</strike>. <u>I am underlined</u>. And <a href=\"https://www.fwu.de\" target=\"_blank\" rel=\"noopener\">I am a link</a>.</div></div>",
+					"link": "https://www.fwu.de/404",
+					"videoConference": "None",
+					"color": "#dddd3c",
+					"enableContract": false,
+					"attachments": [
+						{
+							"id": "236d156d-b655-4664-a3ee-6f5ec32a30dd",
+							"filename": "SVS.png",
+							"length": "3610",
+							"mimetype": "image/png",
+							"downloadLink": "https://taskcards.s3.hidrive.strato.com/attachments/474f5865-39d2-48e8-b13a-ec3c71c251d7"
+						}
+					],
+					"kanbanPosition": null,
+					"worldMapPosition": null,
+					"timeLinePosition": {
+						"position": 1
+					},
+					"storyPosition": null,
+					"chalkBoardPosition": null
+				},
+				{
+					"id": "99525273-0e3c-45d6-81f5-fc57308e37e2",
+					"title": "6th",
+					"description": "",
+					"link": "",
+					"videoConference": "None",
+					"color": "#ffffff",
+					"enableContract": false,
+					"attachments": [],
+					"kanbanPosition": null,
+					"worldMapPosition": null,
+					"timeLinePosition": {
+						"position": 5
+					},
+					"storyPosition": null,
+					"chalkBoardPosition": null
+				},
+				{
+					"id": "d33470d0-7919-409f-a266-666fad64034f",
+					"title": "5th",
+					"description": "Contains a file",
+					"link": "",
+					"videoConference": "None",
+					"color": "#ffffff",
+					"enableContract": false,
+					"attachments": [
+						{
+							"id": "cc7bb154-5d65-4942-8a37-278b30c1bcd9",
+							"filename": "Hummel_bee.mp3",
+							"length": "994211",
+							"mimetype": "audio/mpeg",
+							"downloadLink": "https://taskcards.s3.hidrive.strato.com/attachments/272c606e-184b-4d70-80e3-4c2bd96cd244"
+						}
+					],
+					"kanbanPosition": null,
+					"worldMapPosition": null,
+					"timeLinePosition": {
+						"position": 4
+					},
+					"storyPosition": null,
+					"chalkBoardPosition": null
+				},
+				{
+					"id": "e581809d-1081-40b4-a35c-7250777f5cc1",
+					"title": "I'm the third!",
+					"description": "FWU link",
+					"link": "https://www.fwu.de",
+					"videoConference": "None",
+					"color": "#ffffff",
+					"enableContract": false,
+					"attachments": [],
+					"kanbanPosition": null,
+					"worldMapPosition": null,
+					"timeLinePosition": {
+						"position": 2
+					},
+					"storyPosition": null,
+					"chalkBoardPosition": null
+				},
+				{
+					"id": "ed97203f-01b0-4364-9dc3-d27e502be108",
+					"title": "4th",
+					"description": "Is green",
+					"link": "",
+					"videoConference": "None",
+					"color": "#3cdd3c",
+					"enableContract": false,
+					"attachments": [],
+					"kanbanPosition": null,
+					"worldMapPosition": null,
+					"timeLinePosition": {
+						"position": 3
+					},
+					"storyPosition": null,
+					"chalkBoardPosition": null
+				}
+			]
+		}
+	}
+}

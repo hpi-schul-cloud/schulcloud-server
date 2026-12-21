@@ -7,7 +7,7 @@ const { userModel, registrationPinModel } = require('./model');
 const registrationPinsHooks = require('./hooks/registrationPins');
 const publicTeachersHooks = require('./hooks/publicTeachers');
 const firstLoginHooks = require('./hooks/firstLogin');
-const { skipRegistrationSingleHooks, skipRegistrationBulkHooks } = require('./hooks/skipRegistration');
+const { skipRegistrationSingleHooks } = require('./hooks/skipRegistration');
 const {
 	AdminUsers,
 	UserLinkImportService,
@@ -15,7 +15,6 @@ const {
 	RegistrationSchoolService,
 	UsersModelService,
 	UserService,
-	MailRegistrationLink,
 	RegistrationConsentService,
 	registrationConsentServiceHooks,
 	ForcePasswordChange: { ForcePasswordChangeService, ForcePasswordChangeServiceHooks },
@@ -112,11 +111,6 @@ module.exports = (app) => {
 	const adminTeachersService = app.service(adminTeachersRoute);
 	adminTeachersService.hooks(AdminUsers.adminHookGenerator('TEACHER'));
 
-	const RegistrationLinkRoute = '/users/mail/registrationLink';
-	app.use(RegistrationLinkRoute, new MailRegistrationLink.Service());
-	const RegistrationLinkService = app.service(RegistrationLinkRoute);
-	RegistrationLinkService.hooks(MailRegistrationLink.Hooks);
-
 	const qrRegistrationLinksRoute = '/users/qrRegistrationLink';
 	app.use(qrRegistrationLinksRoute, new QrRegistrationLinks(userModel));
 	const qrRegistrationLinksService = app.service(qrRegistrationLinksRoute);
@@ -129,8 +123,6 @@ module.exports = (app) => {
 
 	app.use('/users/:userId/skipregistration', new SkipRegistrationService());
 	app.service('/users/:userId/skipregistration').hooks(skipRegistrationSingleHooks);
-	app.use('/users/skipregistration', new SkipRegistrationService());
-	app.service('/users/skipregistration').hooks(skipRegistrationBulkHooks);
 
 	app.use('/registrationSchool', new RegistrationSchoolService());
 };

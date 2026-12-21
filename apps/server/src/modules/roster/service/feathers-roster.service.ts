@@ -174,7 +174,9 @@ export class FeathersRosterService {
 
 		const schoolExternalTool = schoolExternalTools[0];
 
-		const [courses] = await this.courseService.findAllByUserId(userId, schoolId, { onlyActiveCourses: true });
+		// Archived courses are included on purpose:
+		// Bettermarks drops a user's assignments once the user is no longer in the group.
+		const [courses] = await this.courseService.findAllByUserId(userId, schoolId, { onlyActiveCourses: false });
 		const coursesUserGroups = (
 			await Promise.all(
 				courses.map(async (course) => {

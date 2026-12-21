@@ -1,7 +1,7 @@
 const { Configuration } = require('@hpi-schul-cloud/commons');
 const { authenticate } = require('@feathersjs/authentication');
 const { keep } = require('feathers-hooks-common');
-const { Forbidden, NotFound, BadRequest, GeneralError } = require('../../../errors');
+const { Forbidden, BadRequest, GeneralError } = require('../../../errors');
 const logger = require('../../../logger');
 const { ObjectId } = require('../../../helper/compare');
 const { hasRoleNoHook, hasPermissionNoHook, hasPermission } = require('../../../hooks');
@@ -215,48 +215,36 @@ const pinIsVerified = (hook) => {
 		});
 };
 
-const protectImmutableAttributes = async (context) => {
-	const userIsSuperhero = await hasRoleNoHook(context, context.params.account.userId, 'superhero');
-	if (userIsSuperhero) return context;
+const IMMUTABLE_USER_ATTRIBUTES = new Set(['roles', 'schoolId']);
 
-	delete context.data.roles;
-	delete (context.data.$push || {}).roles;
-	delete (context.data.$pull || {}).roles;
-	delete (context.data.$pop || {}).roles;
-	delete (context.data.$addToSet || {}).roles;
-	delete (context.data.$pullAll || {}).roles;
-	delete (context.data.$set || {}).roles;
+const isImmutableUserPath = (path) => typeof path === 'string' && IMMUTABLE_USER_ATTRIBUTES.has(path.split('.')[0]);
 
-	delete context.data.schoolId;
-	delete (context.data.$set || {}).schoolId;
+const removeImmutableUserPaths = (attributes) => {
+	if (!attributes || typeof attributes !== 'object') return;
 
-	return context;
+	Object.keys(attributes).forEach((path) => {
+		const value = attributes[path];
+
+		if (path.startsWith('$')) {
+			if (path === '$rename' && value && typeof value === 'object' && !Array.isArray(value)) {
+				Object.keys(value).forEach((sourcePath) => {
+					if (isImmutableUserPath(sourcePath) || isImmutableUserPath(value[sourcePath])) {
+						delete value[sourcePath];
+					}
+				});
+			} else {
+				removeImmutableUserPaths(value);
+			}
+		} else if (isImmutableUserPath(path)) {
+			delete attributes[path];
+		}
+	});
 };
 
-const securePatching = async (context) => {
-	const targetUser = await context.app.service('users').get(context.id, { query: { $populate: 'roles' } });
-	const actingUser = await context.app
-		.service('users')
-		.get(context.params.account.userId, { query: { $populate: 'roles' } });
-	const isSuperHero = actingUser.roles.find((r) => r.name === 'superhero');
-	const isAdmin = actingUser.roles.find((r) => r.name === 'administrator');
-	const isTeacher = actingUser.roles.find((r) => r.name === 'teacher');
-	const targetIsStudent = targetUser.roles.find((r) => r.name === 'student');
+const protectImmutableAttributes = async (context) => {
+	removeImmutableUserPaths(context.data);
 
-	if (isSuperHero) {
-		return context;
-	}
-
-	if (!ObjectId.equal(targetUser.schoolId, actingUser.schoolId)) {
-		return Promise.reject(new NotFound(`no record found for id '${context.id.toString()}'`));
-	}
-
-	if (!ObjectId.equal(context.id, context.params.account.userId)) {
-		if (!(isAdmin || (isTeacher && targetIsStudent))) {
-			return Promise.reject(new BadRequest('You have not the permissions to change other users'));
-		}
-	}
-	return Promise.resolve(context);
+	return context;
 };
 
 const formatLastName = (name, isOutdated) => `${name}${isOutdated ? ' ~~' : ''}`;
@@ -443,13 +431,9 @@ const generateRegistrationLink = async (context) => {
 	}
 };
 
-const sendRegistrationLink = async (context) => {
-	const { result, data, app } = context;
-	if (data.sendRegistration === true) {
-		delete data.sendRegistration;
-		await app.service('/users/mail/registrationLink').create({
-			users: [result],
-		});
+const rejectLegacySendRegistration = (context) => {
+	if (context.data?.sendRegistration === true) {
+		throw new BadRequest('Use the v3 school-users endpoint to create a user and send a registration email');
 	}
 	return context;
 };
@@ -528,7 +512,6 @@ module.exports = {
 	sanitizeData,
 	pinIsVerified,
 	protectImmutableAttributes,
-	securePatching,
 	decorateUser,
 	decorateAvatar,
 	decorateUsers,
@@ -536,6 +519,6 @@ module.exports = {
 	enforceRoleHierarchyOnCreate,
 	filterResult,
 	generateRegistrationLink,
-	sendRegistrationLink,
+	rejectLegacySendRegistration,
 	includeOnlySchoolRoles,
 };

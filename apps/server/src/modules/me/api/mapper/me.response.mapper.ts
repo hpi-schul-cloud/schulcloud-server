@@ -69,6 +69,8 @@ export class MeResponseMapper {
 			id: userInfo.id,
 			firstName: userInfo.firstName,
 			lastName: userInfo.lastName,
+			email: user.email,
+			discoverable: user.discoverable ?? false,
 			customAvatarBackgroundColor: userInfo.customAvatarBackgroundColor,
 		});
 

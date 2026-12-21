@@ -1,7 +1,9 @@
 import { ICurrentUser, WsJwtAuthentication } from '@infra/auth-guard';
+import { DomainErrorHandler } from '@infra/error';
 import { Socket, WsValidationPipe } from '@infra/socketio';
 import { EnsureRequestContext, MikroORM } from '@mikro-orm/core';
 import { Inject, UsePipes } from '@nestjs/common';
+import { type CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
 import {
 	OnGatewayConnection,
 	OnGatewayDisconnect,
@@ -21,7 +23,8 @@ import {
 	ContentElementResponseFactory,
 } from '../controller/mapper';
 import { MoveCardResponseMapper } from '../controller/mapper/move-card-response.mapper';
-import { AnyBoardNode, ColumnBoard } from '../domain';
+import { AnyBoardNode, ColumnBoard, ContentElementType } from '../domain';
+import { WebsocketOriginRejectedLoggableException } from '../loggable';
 import { MetricsService } from '../metrics/metrics.service';
 import { TrackExecutionTime } from '../metrics/track-execution-time.decorator';
 import { BoardUc, CardUc, ColumnUc, ElementUc } from '../uc';
@@ -53,7 +56,7 @@ import {
 import { UpdateReadersCanEditMessageParams } from './dto/update-users-can-edit.message.param';
 
 // Using a variable here to access the exchange name in the decorator
-const websocketOptions = {
+const websocketOptions: { path: string; cors: CorsOptions } = {
 	path: '',
 	cors: {
 		origin: '',
@@ -70,7 +73,8 @@ export class BoardCollaborationGateway implements OnGatewayConnection, OnGateway
 	@WebSocketServer()
 	private readonly server!: Server;
 
-	// TODO: use loggables instead of legacy logger
+	private readonly connectedSchoolsBySocketId = new Map<string, string>();
+
 	constructor(
 		private readonly orm: MikroORM,
 		private readonly boardUc: BoardUc,
@@ -78,9 +82,19 @@ export class BoardCollaborationGateway implements OnGatewayConnection, OnGateway
 		private readonly cardUc: CardUc,
 		private readonly elementUc: ElementUc,
 		private readonly metricsService: MetricsService,
+		private readonly domainErrorHandler: DomainErrorHandler,
 		@Inject(BOARD_CONFIG_TOKEN) private readonly boardConfig: BoardConfig
 	) {
-		websocketOptions.cors.origin = this.boardConfig.hostUrl;
+		websocketOptions.cors.origin = (requestOrigin, callback): void => {
+			// Allow missing header, as socket.io uses HTTP polling which doesn't send Origin headers on same-origin GET requests.
+			if (requestOrigin === undefined || requestOrigin === this.boardConfig.hostUrl) {
+				callback(null, true);
+			} else {
+				const exception = new WebsocketOriginRejectedLoggableException(requestOrigin, this.boardConfig.hostUrl);
+				this.domainErrorHandler.exec(exception);
+				callback(exception, false);
+			}
+		};
 		websocketOptions.path = this.boardConfig.basePath;
 	}
 
@@ -97,17 +111,40 @@ export class BoardCollaborationGateway implements OnGatewayConnection, OnGateway
 	private getCurrentUser(socket: Socket): ICurrentUser {
 		const { user } = socket.handshake;
 		if (!user) throw new WsException('Not Authenticated.');
+		this.trackSchoolConnection(socket, user.schoolId);
 		return user;
 	}
 
-	public handleConnection(): void {
-		this.updateTotalUserCount();
-		this.updateTotalBoardCount();
+	private trackSchoolConnection(socket: Socket, schoolId: string): void {
+		if (this.connectedSchoolsBySocketId.has(socket.id)) {
+			return;
+		}
+
+		this.connectedSchoolsBySocketId.set(socket.id, schoolId);
+		this.metricsService.incrementSchoolConnectionCount(schoolId);
 	}
 
-	public handleDisconnect(): void {
+	public handleConnection(socket: Socket): void {
 		this.updateTotalUserCount();
 		this.updateTotalBoardCount();
+		const { user } = socket.handshake;
+		if (!user) {
+			return;
+		}
+
+		this.trackSchoolConnection(socket, user.schoolId);
+	}
+
+	public handleDisconnect(socket: Socket): void {
+		this.updateTotalUserCount();
+		this.updateTotalBoardCount();
+		const schoolId = this.connectedSchoolsBySocketId.get(socket.id);
+		if (schoolId === undefined) {
+			return;
+		}
+
+		this.connectedSchoolsBySocketId.delete(socket.id);
+		this.metricsService.decrementSchoolConnectionCount(schoolId);
 	}
 
 	private updateTotalUserCount(): void {
@@ -496,6 +533,14 @@ export class BoardCollaborationGateway implements OnGatewayConnection, OnGateway
 	public async updateElement(socket: Socket, data: UpdateContentElementMessageParams): Promise<void> {
 		const emitter = this.buildBoardSocketEmitter({ socket, action: 'update-element' });
 		const { userId } = this.getCurrentUser(socket);
+
+		// Only the REST API sets the first text of an editor. The room would get the full HTML.
+		if (data.data.type === ContentElementType.COLLABORATIVE_TEXT_EDITOR) {
+			emitter.emitFailure(data);
+
+			return;
+		}
+
 		try {
 			const element = await this.elementUc.updateElement(userId, data.elementId, data.data.content);
 			emitter.emitToClientAndRoom(data, element);

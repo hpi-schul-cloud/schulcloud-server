@@ -1,8 +1,10 @@
+import { CollaborativeTextEditorService } from '@modules/collaborative-text-editor';
 import { Injectable } from '@nestjs/common';
 import { sanitizeRichText } from '@shared/controller/transformer';
 import { InputFormat } from '@shared/domain/types';
 import {
 	type AnyElementContentBody,
+	CollaborativeTextEditorContentBody,
 	DrawingContentBody,
 	ExternalToolContentBody,
 	FileContentBody,
@@ -14,6 +16,7 @@ import {
 } from '../../controller/dto';
 import type {
 	AnyContentElement,
+	CollaborativeTextEditorElement,
 	DrawingElement,
 	ExternalToolElement,
 	FileElement,
@@ -24,6 +27,7 @@ import type {
 } from '../../domain';
 import {
 	H5pElement,
+	isCollaborativeTextEditorElement,
 	isDrawingElement,
 	isExternalToolElement,
 	isFileElement,
@@ -37,7 +41,10 @@ import { BoardNodeRepo } from '../../repo';
 
 @Injectable()
 export class ContentElementUpdateService {
-	constructor(private readonly boardNodeRepo: BoardNodeRepo) {}
+	constructor(
+		private readonly boardNodeRepo: BoardNodeRepo,
+		private readonly collaborativeTextEditorService: CollaborativeTextEditorService
+	) {}
 
 	public async updateContent(element: AnyContentElement, content: AnyElementContentBody): Promise<void> {
 		// TODO refactor if ... else to e.g. discriminated union or non-exhaustive check
@@ -57,6 +64,8 @@ export class ContentElementUpdateService {
 			this.updateFileFolderElement(element, content);
 		} else if (isH5pElement(element) && content instanceof H5pContentBody) {
 			this.updateH5pElement(element, content);
+		} else if (isCollaborativeTextEditorElement(element) && content instanceof CollaborativeTextEditorContentBody) {
+			await this.updateCollaborativeTextEditorElement(element, content);
 		} else {
 			throw new Error(`Cannot update element of type: '${element.constructor.name}'`);
 		}
@@ -115,6 +124,16 @@ export class ContentElementUpdateService {
 	public updateH5pElement(element: H5pElement, content: H5pContentBody): void {
 		if (content.contentId !== undefined && element.contentId === undefined) {
 			element.contentId = content.contentId;
+		}
+	}
+
+	// The content of the editor is in Etherpad, not in the element.
+	public async updateCollaborativeTextEditorElement(
+		element: CollaborativeTextEditorElement,
+		content: CollaborativeTextEditorContentBody
+	): Promise<void> {
+		if (content.html !== undefined) {
+			await this.collaborativeTextEditorService.createCollaborativeTextEditorWithHtml(element.id, content.html);
 		}
 	}
 }

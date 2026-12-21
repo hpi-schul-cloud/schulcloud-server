@@ -275,23 +275,6 @@ const layerRestrictions = [
 		},
 	},
 	{
-		name: 'schulcloud/layer-infra-collaborative-storage',
-		files: ['apps/server/src/infra/collaborative-storage/**/*.ts'],
-		rules: {
-			'no-restricted-imports': [
-				'warn',
-				{
-					patterns: [
-						{
-							group: ['@modules/**'],
-							message: 'infra-modules may NOT import from @modules',
-						},
-					],
-				},
-			],
-		},
-	},
-	{
 		name: 'schulcloud/layer-modules',
 		files: ['apps/server/src/modules/**/*.ts'],
 		rules: {
@@ -358,6 +341,43 @@ const entityFiles = {
 	},
 };
 
+// New log messages use logger.info('message', data) instead of a Loggable class (SVSDEV-345).
+// Exceptions that implement Loggable extend an error class and are not affected.
+// Existing classes are listed in eslint.legacy-loggables.js; remove a file there when converting it.
+const noNewLoggableClasses = [
+	{
+		name: 'schulcloud/no-new-loggable-classes',
+		files: ['apps/server/src/**/*.ts'],
+		ignores: ['apps/server/src/**/*.spec.ts', ...require('./eslint.legacy-loggables')],
+		rules: {
+			'no-restricted-syntax': [
+				'error',
+				{
+					selector: 'ClassDeclaration[superClass=null] > TSClassImplements[expression.name="Loggable"]',
+					message: "Do not add new Loggable classes, log with logger.info('message', data) instead.",
+				},
+			],
+		},
+	},
+];
+
+// Every app has to be created with createNestApp, which sets up the JSON startup logs.
+const noDirectNestFactory = {
+	name: 'schulcloud/no-direct-nest-factory',
+	files: ['apps/server/src/apps/**/*.ts'],
+	ignores: ['apps/server/src/apps/**/*.spec.ts', 'apps/server/src/apps/helpers/create-nest-app.ts'],
+	rules: {
+		'no-restricted-properties': [
+			'error',
+			{
+				object: 'NestFactory',
+				property: 'create',
+				message: "Create the app with createNestApp from './helpers', it sets up the JSON startup logs.",
+			},
+		],
+	},
+};
+
 const dtoFiles = {
 	name: 'schulcloud/dtos',
 	files: [
@@ -412,6 +432,9 @@ module.exports = [
 	tsSpecs,
 	...layerRestrictions,
 	entityFiles,
+	// before dtoFiles, which sets its own no-restricted-syntax rule
+	...noNewLoggableClasses,
+	noDirectNestFactory,
 	dtoFiles,
 	singleClassFiles,
 ];

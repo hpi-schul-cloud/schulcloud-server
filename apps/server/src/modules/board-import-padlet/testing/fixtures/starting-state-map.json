@@ -1,0 +1,813 @@
+{
+	"tenant": {
+		"id": 1,
+		"name": "Padlet",
+		"blocked_content_providers": [],
+		"type": "native",
+		"is_lti_ready": false,
+		"assets": {},
+		"domain_name": "padlet.com"
+	},
+	"user": {
+		"id": 1000000002,
+		"name": ".",
+		"short_name": ".",
+		"username": null,
+		"identities": {},
+		"avatar": "https://padlet.net/identicons/1000000002.png",
+		"lang": null,
+		"status": null,
+		"role": null,
+		"email": "anonymous@padlet.com",
+		"is_teacher": null,
+		"bio": "",
+		"tenant_id": 1,
+		"created_at": "2025-08-13T12:41:22.571Z",
+		"updated_at": "2026-06-01T18:51:21.705Z",
+		"registered_at": null,
+		"paying_for_self_only": false,
+		"period": null,
+		"membership_tier": "neon",
+		"just_registered": false,
+		"is_emailless_library_user": false,
+		"hashid": "user_0000000000000001",
+		"paying": false,
+		"quota": {
+			"walls_used": 0,
+			"walls_limit": 0,
+			"can_make": false,
+			"advertized_max_upload_megabytes": 20.0,
+			"advertized_walls_limit": 3,
+			"max_upload_megabytes": 30.0
+		},
+		"tenant_type": "native",
+		"is_beta_feature_preview_enabled": false,
+		"is_keyboard_shortcuts_enabled": true,
+		"is_app_messages_auto_dismissed": true,
+		"high_contrast_mode_preference": "system",
+		"reduced_motion_preference": "system",
+		"days_before_freeze": -1,
+		"is_over_quota_due_to_sandboxes": false,
+		"is_verified": false,
+		"visible": true,
+		"account_type": null,
+		"is_archive_enabled": false,
+		"trial_duration_days": 60,
+		"eligible_for_self_serve_trial": false,
+		"dir": "ltr",
+		"locale_foreign": false,
+		"can_use_sandbox": true,
+		"can_use_arcade": true,
+		"can_use_learn": true,
+		"can_use_ai_art": true,
+		"is_gar_student": false
+	},
+	"wall": {
+		"id": 275221072,
+		"name": "s0265taldzj712mlhbpm",
+		"address": "owner/test-map-s0265taldzj712mlhbpm",
+		"canonical_address": "owner/test-map-s0265taldzj712mlhbpm",
+		"namespace": "owner",
+		"title": "Test Map",
+		"description": "A map for testing",
+		"hashid": "board_b3MJAj7x8bEzyr8l",
+		"background": {
+			"url": "https://padlet.net/backgrounds/solid_colors/ffffff.png",
+			"fill": "tile",
+			"effect": null,
+			"effects": [],
+			"is_full_page": null,
+			"is_custom": true,
+			"primary_color": [9, 20, 43],
+			"primary_color_as_rgb": "rgb(9,20,43)",
+			"primary_text_color": "white",
+			"accent_color": [255, 64, 129],
+			"accent_color_as_rgb": "rgb(255,64,129)",
+			"accent_text_color": "white",
+			"type": "solid_color",
+			"width": 100,
+			"height": 100,
+			"dominant_color": [255, 255, 255],
+			"dominant_color_as_rgb": "rgb(255,255,255)",
+			"luminance_name": "dark"
+		},
+		"thumbnail": {
+			"url": "https://padlet-artifacts.storage.googleapis.com/58c4c550e172df91194e2446efb1c855d19c3f49/17ec9b1941c9dacb9fba09113831f1f0-h-15344dfaed262aaac07b97129a6b5387.png",
+			"width": 640,
+			"height": 640,
+			"dominant_color": [74, 89, 69],
+			"dominant_color_as_rgb": "rgb(74,89,69)"
+		},
+		"portrait": "https://padlet.net/icons/8.0/svg/1f4cd.svg",
+		"headline": "Test Map",
+		"viz": "map",
+		"notify": false,
+		"public_key": "s0265taldzj712mlhbpm",
+		"domain_name": null,
+		"created_at": "2026-12-07T10:22:36.246Z",
+		"updated_at": "2026-12-07T10:26:04.866Z",
+		"tenant_id": 1,
+		"links": {
+			"show": "https://padlet.com/owner/test-map-s0265taldzj712mlhbpm",
+			"app": "https://padlet.com/owner/test-map-s0265taldzj712mlhbpm",
+			"doodle": "https://padlet.com/owner/test-map-s0265taldzj712mlhbpm",
+			"permanent": "https://padlet.com/padlets/s0265taldzj712mlhbpm",
+			"embed": "https://padlet.com/embed/s0265taldzj712mlhbpm",
+			"preview_embed": "https://padlet.com/padlets/s0265taldzj712mlhbpm/embeds/preview_embed",
+			"snap": "https://padlet.com/padlets/s0265taldzj712mlhbpm/exports/screenshot.png",
+			"peek": "https://assets.padletcdn.com/static/padlets/s0265taldzj712mlhbpm/exports/peek/1796639164/recorded-token",
+			"print": "https://padlet.com/padlets/s0265taldzj712mlhbpm/exports/print.html",
+			"spreadsheet": "https://padlet.com/padlets/s0265taldzj712mlhbpm/exports/1796639164/spreadsheet.xlsx",
+			"list": "https://padlet.com/padlets/s0265taldzj712mlhbpm/exports/1796639164/list.csv",
+			"markdown": "https://padlet.com/padlets/s0265taldzj712mlhbpm/exports/markdown.md",
+			"screenshot": "https://padlet.com/padlets/s0265taldzj712mlhbpm/exports/screenshot.png",
+			"document": "https://padlet.com/padlets/s0265taldzj712mlhbpm/exports/document.pdf",
+			"deeplink": "https://padlet.com/owner/test-map-s0265taldzj712mlhbpm",
+			"qr_code": "https://assets.padletcdn.com/padlets/s0265taldzj712mlhbpm/qr_code.png",
+			"qr_code_pdf": "https://padlet.com/padlets/s0265taldzj712mlhbpm/exports/qr-code",
+			"slideshow_qr_code": "https://assets.padletcdn.com/padlets/s0265taldzj712mlhbpm/slideshow_qr_code.png",
+			"field_trip_qr_code": "https://assets.padletcdn.com/padlets/s0265taldzj712mlhbpm/field_trip_qr_code.png",
+			"field_trip_qr_code_pdf": "https://padlet.com/padlets/s0265taldzj712mlhbpm/exports/qr-code?source=field_trip",
+			"slideshow_document": "https://padlet.com/padlets/s0265taldzj712mlhbpm/exports/slideshow-document.pdf",
+			"bot_viewable": "https://padlet.com/padlets/s0265taldzj712mlhbpm/shares/classroom"
+		},
+		"theme_id": 109,
+		"font_id": 3,
+		"color_scheme": "light",
+		"show_author": true,
+		"is_remakeable": true,
+		"new_wish_loc": "bottom",
+		"attribution_settings": ["comments", "posts"],
+		"reaction_data": {
+			"type": "emoji",
+			"max_value": null
+		},
+		"filter_profanity": false,
+		"require_approval": true,
+		"cover_wish_id": null,
+		"is_premium": false,
+		"is_archived": false,
+		"is_trashed": false,
+		"upload_limit": 31457280,
+		"advertized_upload_limit": 20971520,
+		"video_length_limit": 120,
+		"audio_length_limit": 300,
+		"is_title_bar_transparent": null,
+		"is_template": false,
+		"whiteboard_frame_limit": 20,
+		"builder": {
+			"avatar": "https://padlet.net/monsters/00000000.png",
+			"username": "owner",
+			"name": "",
+			"id": 1000000001,
+			"short_name": "owner",
+			"role": null,
+			"display_name": "owner",
+			"registered": true,
+			"paying": false,
+			"days_before_freeze": -1
+		},
+		"library_id": null,
+		"wish_arrangement": {
+			"default_section_id": 408039963,
+			"group_by": null,
+			"sort_by": "manual_new_posts_last",
+			"is_sectionable": false,
+			"version": 1
+		},
+		"content_moderation": "auto",
+		"content_protection": "none",
+		"post_size": "standard",
+		"map_region": null,
+		"show_onboarding_panel": true,
+		"frozen": false,
+		"breakout_links_visited": false,
+		"breakout_rooms_enabled": false,
+		"reactions_migrated": true,
+		"is_commentable": true,
+		"is_reactable": true,
+		"hide_activity_panel": false,
+		"freeze_banner_information": null,
+		"privacy_policy": {
+			"id": 274832725,
+			"wall_id": 275221072,
+			"owner_id": 1000000001,
+			"tenant_access": 0,
+			"library_access": 0,
+			"users": {},
+			"password_protected": false,
+			"is_moderated": true,
+			"is_listed": false,
+			"public": 1,
+			"public_access": 1,
+			"tenant_id": 1
+		}
+	},
+	"isWallTransferable": false,
+	"library": {},
+	"onboardingFlow": {
+		"showOnboardingPanel": false,
+		"wallCreatedFromType": null,
+		"galleryTemplateData": null,
+		"guidedTemplateData": null,
+		"onboardingDemoCurrentStep": null,
+		"blankTemplateData": null,
+		"simulatedAttributionMapping": null,
+		"isTeacher": false
+	},
+	"isUsedInEducationalContext": false,
+	"hideRoleBadges": false,
+	"xFilterProfanitySetting": false,
+	"brahmsToken": "recorded-token",
+	"brahmsTokenGrantsWall": true,
+	"realtimeUrl": "wss://padlet.com/_/realtime",
+	"environment": "production",
+	"isSubscriptionPaused": false,
+	"canIComment": false,
+	"canIReact": false,
+	"canIWrite": false,
+	"canIModerate": false,
+	"canIAccessContentDirectly": true,
+	"canIAdminister": false,
+	"wallPrivacyOptions": null,
+	"viewAsPreviewPersonas": null,
+	"viewAsPersona": null,
+	"sandboxModeratedAsStudent": null,
+	"surfacePinsight": {
+		"xCanGenerate": false,
+		"xAvailable": false,
+		"xUnseen": false
+	},
+	"canIEdit": false,
+	"canIMakeWalls": false,
+	"canIRemake": false,
+	"canITrash": false,
+	"amIOwner": false,
+	"amILibraryOwner": false,
+	"amICollaborator": false,
+	"canUseLibraryAsMember": false,
+	"canUseLibraryAsTeacher": false,
+	"canAskAi": false,
+	"canMakeWallInTenant": false,
+	"previouslyViewedLanguage": null,
+	"constants": {
+		"allFonts": [
+			{
+				"id": 1,
+				"name": "alps",
+				"full_name": "Alps"
+			},
+			{
+				"id": 2,
+				"name": "thames",
+				"full_name": "Thames"
+			},
+			{
+				"id": 3,
+				"name": "niagara",
+				"full_name": "Niagara"
+			},
+			{
+				"id": 4,
+				"name": "fuji",
+				"full_name": "Fuji"
+			},
+			{
+				"id": 5,
+				"name": "shantell",
+				"full_name": "Shantell Sans"
+			},
+			{
+				"id": 6,
+				"name": "courier",
+				"full_name": "Courier Prime"
+			}
+		],
+		"allLayouts": [
+			{
+				"name": "Wall",
+				"value": "grid",
+				"htmlDescription": "Pack content in a brick-like layout."
+			},
+			{
+				"name": "Stream",
+				"value": "stream",
+				"htmlDescription": "Streamline content in an easy to read, top-to-bottom feed."
+			},
+			{
+				"name": "Rows",
+				"value": "timeline_v2",
+				"htmlDescription": "Showcase content in a clean horizontal layout."
+			},
+			{
+				"name": "Grid",
+				"value": "matrix",
+				"htmlDescription": "Arrange content in rows of boxes."
+			},
+			{
+				"name": "Columns",
+				"value": "shelf",
+				"htmlDescription": "Stack content into vertical columns."
+			},
+			{
+				"name": "Table",
+				"value": "table",
+				"htmlDescription": "A media-rich spreadsheet."
+			},
+			{
+				"name": "Freeform",
+				"value": "free",
+				"htmlDescription": "Scatter, group, and connect content in any way."
+			},
+			{
+				"name": "Map",
+				"value": "map",
+				"htmlDescription": "Add content to points on a map."
+			},
+			{
+				"name": "Timeline",
+				"value": "timeline",
+				"htmlDescription": "Arrange content on a line to highlight chronological order."
+			},
+			{
+				"name": "Sandbox",
+				"value": "whiteboard",
+				"htmlDescription": "Draw, create, and play in real-time with others"
+			},
+			{
+				"name": "Columns",
+				"value": "columns",
+				"htmlDescription": "Stack content into vertical columns."
+			}
+		],
+		"sectionableLayouts": ["shelf", "stream", "matrix", "map", "grid", "timeline_v2", "timeline", "table", "columns"],
+		"newPostLocationConfigurableLayouts": [
+			"shelf",
+			"stream",
+			"matrix",
+			"map",
+			"grid",
+			"timeline_v2",
+			"timeline",
+			"table",
+			"columns"
+		],
+		"allowedToConvertLayoutsMap": {
+			"grid": ["stream", "timeline_v2", "matrix", "shelf", "table", "free", "map", "columns"],
+			"stream": ["grid", "timeline_v2", "matrix", "shelf", "table", "free", "map", "columns"],
+			"timeline_v2": ["grid", "stream", "matrix", "shelf", "table", "free", "map", "columns"],
+			"matrix": ["grid", "stream", "timeline_v2", "shelf", "table", "free", "map", "columns"],
+			"shelf": ["grid", "stream", "timeline_v2", "matrix", "table", "free", "map", "columns"],
+			"table": ["grid", "stream", "timeline_v2", "matrix", "shelf", "free", "map", "columns"],
+			"free": ["grid", "stream", "timeline_v2", "matrix", "shelf", "table", "map", "columns"],
+			"map": ["grid", "stream", "timeline_v2", "matrix", "shelf", "table", "free", "columns"],
+			"timeline": ["grid", "stream", "timeline_v2", "matrix", "shelf", "table", "free", "map", "columns"],
+			"whiteboard": [],
+			"columns": ["grid", "stream", "timeline_v2", "matrix", "shelf", "table", "free", "map"]
+		},
+		"allLayoutsByGroup": {
+			"simple": [
+				{
+					"name": "Freeform",
+					"value": "free",
+					"icon": {
+						"path": "https://padlet.net/wall_layouts/v3/free_icon.png",
+						"original_width": 48,
+						"original_height": 48
+					},
+					"preview": {
+						"path": "https://padlet.net/wall_layouts/v3/free_preview.png",
+						"original_width": 1512,
+						"original_height": 982
+					},
+					"preview_mobile": {
+						"path": "https://padlet.net/wall_layouts/v3/free_preview_mobile.png",
+						"original_width": 625.5,
+						"original_height": 832
+					},
+					"thumbnail": null,
+					"group_by": null
+				},
+				{
+					"name": "Rows",
+					"value": "timeline_v2",
+					"icon": {
+						"path": "https://padlet.net/wall_layouts/v3/timeline_v2_icon.png",
+						"original_width": 48,
+						"original_height": 48
+					},
+					"preview": {
+						"path": "https://padlet.net/wall_layouts/v3/timeline_v2_preview.png",
+						"original_width": 1512,
+						"original_height": 982
+					},
+					"preview_mobile": {
+						"path": "https://padlet.net/wall_layouts/v3/timeline_v2_preview_mobile.png",
+						"original_width": 625.5,
+						"original_height": 832
+					},
+					"thumbnail": null,
+					"group_by": null
+				},
+				{
+					"name": "Timeline",
+					"value": "timeline",
+					"icon": {
+						"path": "https://padlet.net/wall_layouts/v3/timeline_icon.png",
+						"original_width": 48,
+						"original_height": 48
+					},
+					"preview": {
+						"path": "https://padlet.net/wall_layouts/v3/timeline_preview.png",
+						"original_width": 1512,
+						"original_height": 982
+					},
+					"preview_mobile": {
+						"path": "https://padlet.net/wall_layouts/v3/timeline_preview_mobile.png",
+						"original_width": 625.5,
+						"original_height": 832
+					},
+					"thumbnail": null,
+					"group_by": null
+				},
+				{
+					"name": "Grid",
+					"value": "matrix",
+					"icon": {
+						"path": "https://padlet.net/wall_layouts/v3/matrix_icon.png",
+						"original_width": 48,
+						"original_height": 48
+					},
+					"preview": {
+						"path": "https://padlet.net/wall_layouts/v3/matrix_preview.png",
+						"original_width": 1512,
+						"original_height": 982
+					},
+					"preview_mobile": {
+						"path": "https://padlet.net/wall_layouts/v3/matrix_preview_mobile.png",
+						"original_width": 625.5,
+						"original_height": 832
+					},
+					"thumbnail": null,
+					"group_by": null
+				},
+				{
+					"name": "Stream",
+					"value": "stream",
+					"icon": {
+						"path": "https://padlet.net/wall_layouts/v3/stream_icon.png",
+						"original_width": 48,
+						"original_height": 48
+					},
+					"preview": {
+						"path": "https://padlet.net/wall_layouts/v3/stream_preview.png",
+						"original_width": 1512,
+						"original_height": 982
+					},
+					"preview_mobile": {
+						"path": "https://padlet.net/wall_layouts/v3/stream_preview_mobile.png",
+						"original_width": 625.5,
+						"original_height": 832
+					},
+					"thumbnail": null,
+					"group_by": null
+				},
+				{
+					"name": "Wall",
+					"value": "grid",
+					"icon": {
+						"path": "https://padlet.net/wall_layouts/v3/grid_icon.png",
+						"original_width": 48,
+						"original_height": 48
+					},
+					"preview": {
+						"path": "https://padlet.net/wall_layouts/v3/grid_preview.png",
+						"original_width": 1512,
+						"original_height": 982
+					},
+					"preview_mobile": {
+						"path": "https://padlet.net/wall_layouts/v3/grid_preview_mobile.png",
+						"original_width": 625.5,
+						"original_height": 832
+					},
+					"thumbnail": {
+						"path": "https://padlet.net/wall_layouts/v3/grid_shortcut_thumbnail.png",
+						"original_width": 2261,
+						"original_height": 637
+					},
+					"group_by": null
+				},
+				{
+					"name": "Map",
+					"value": "map",
+					"icon": {
+						"path": "https://padlet.net/wall_layouts/v3/map_icon.png",
+						"original_width": 48,
+						"original_height": 48
+					},
+					"preview": {
+						"path": "https://padlet.net/wall_layouts/v3/map_preview.png",
+						"original_width": 1512,
+						"original_height": 982
+					},
+					"preview_mobile": {
+						"path": "https://padlet.net/wall_layouts/v3/map_preview_mobile.png",
+						"original_width": 625.5,
+						"original_height": 832
+					},
+					"thumbnail": null,
+					"group_by": null
+				},
+				{
+					"name": "Table",
+					"value": "table",
+					"icon": {
+						"path": "https://padlet.net/wall_layouts/v3/table_icon.png",
+						"original_width": 48,
+						"original_height": 48
+					},
+					"preview": {
+						"path": "https://padlet.net/wall_layouts/v3/table_preview.png",
+						"original_width": 1512,
+						"original_height": 982
+					},
+					"preview_mobile": {
+						"path": "https://padlet.net/wall_layouts/v3/table_preview_mobile.png",
+						"original_width": 625.5,
+						"original_height": 832
+					},
+					"thumbnail": null,
+					"group_by": null
+				},
+				{
+					"name": "Columns",
+					"value": "columns",
+					"icon": {
+						"path": "https://padlet.net/wall_layouts/v3/columns_icon.png",
+						"original_width": 48,
+						"original_height": 48
+					},
+					"preview": {
+						"path": "https://padlet.net/wall_layouts/v3/columns_preview.png",
+						"original_width": 1512,
+						"original_height": 982
+					},
+					"preview_mobile": {
+						"path": "https://padlet.net/wall_layouts/v3/columns_preview_mobile.png",
+						"original_width": 625.5,
+						"original_height": 832
+					},
+					"thumbnail": null,
+					"group_by": null
+				},
+				{
+					"name": "Columns",
+					"value": "shelf",
+					"icon": {
+						"path": "https://padlet.net/wall_layouts/v3/shelf_icon.png",
+						"original_width": 48,
+						"original_height": 48
+					},
+					"preview": {
+						"path": "https://padlet.net/wall_layouts/v3/shelf_preview.png",
+						"original_width": 1512,
+						"original_height": 982
+					},
+					"preview_mobile": {
+						"path": "https://padlet.net/wall_layouts/v3/shelf_preview_mobile.png",
+						"original_width": 625.5,
+						"original_height": 832
+					},
+					"thumbnail": null,
+					"group_by": null
+				}
+			],
+			"advanced": [
+				{
+					"name": "Rows with sections",
+					"value": "timeline_v2",
+					"icon": {
+						"path": "https://padlet.net/wall_layouts/v3/timeline_v2_with_sections_icon.png",
+						"original_width": 48,
+						"original_height": 48
+					},
+					"preview": {
+						"path": "https://padlet.net/wall_layouts/v3/timeline_v2_with_sections_preview.png",
+						"original_width": 1512,
+						"original_height": 982
+					},
+					"preview_mobile": {
+						"path": "https://padlet.net/wall_layouts/v3/timeline_v2_with_sections_preview_mobile.png",
+						"original_width": 625.5,
+						"original_height": 832
+					},
+					"thumbnail": null,
+					"group_by": "section"
+				},
+				{
+					"name": "Timeline with sections",
+					"value": "timeline",
+					"icon": {
+						"path": "https://padlet.net/wall_layouts/v3/timeline_with_sections_icon.png",
+						"original_width": 48,
+						"original_height": 48
+					},
+					"preview": {
+						"path": "https://padlet.net/wall_layouts/v3/timeline_with_sections_preview.png",
+						"original_width": 1512,
+						"original_height": 982
+					},
+					"preview_mobile": {
+						"path": "https://padlet.net/wall_layouts/v3/timeline_with_sections_preview_mobile.png",
+						"original_width": 625.5,
+						"original_height": 832
+					},
+					"thumbnail": null,
+					"group_by": "section"
+				},
+				{
+					"name": "Grid with sections",
+					"value": "matrix",
+					"icon": {
+						"path": "https://padlet.net/wall_layouts/v3/matrix_with_sections_icon.png",
+						"original_width": 48,
+						"original_height": 48
+					},
+					"preview": {
+						"path": "https://padlet.net/wall_layouts/v3/matrix_with_sections_preview.png",
+						"original_width": 1512,
+						"original_height": 982
+					},
+					"preview_mobile": {
+						"path": "https://padlet.net/wall_layouts/v3/matrix_with_sections_preview_mobile.png",
+						"original_width": 625.5,
+						"original_height": 832
+					},
+					"thumbnail": null,
+					"group_by": "section"
+				},
+				{
+					"name": "Stream with sections",
+					"value": "stream",
+					"icon": {
+						"path": "https://padlet.net/wall_layouts/v3/stream_with_sections_icon.png",
+						"original_width": 48,
+						"original_height": 48
+					},
+					"preview": {
+						"path": "https://padlet.net/wall_layouts/v3/stream_with_sections_preview.png",
+						"original_width": 1512,
+						"original_height": 982
+					},
+					"preview_mobile": {
+						"path": "https://padlet.net/wall_layouts/v3/stream_with_sections_preview_mobile.png",
+						"original_width": 625.5,
+						"original_height": 832
+					},
+					"thumbnail": null,
+					"group_by": "section"
+				},
+				{
+					"name": "Wall with sections (Shelf)",
+					"value": "grid",
+					"icon": {
+						"path": "https://padlet.net/wall_layouts/v3/grid_with_sections_icon.png",
+						"original_width": 48,
+						"original_height": 48
+					},
+					"preview": {
+						"path": "https://padlet.net/wall_layouts/v3/grid_with_sections_preview.png",
+						"original_width": 1512,
+						"original_height": 982
+					},
+					"preview_mobile": {
+						"path": "https://padlet.net/wall_layouts/v3/grid_with_sections_preview_mobile.png",
+						"original_width": 625.5,
+						"original_height": 832
+					},
+					"thumbnail": {
+						"path": "https://padlet.net/wall_layouts/v3/grid_with_sections_shortcut_thumbnail.png",
+						"original_width": 2261,
+						"original_height": 637
+					},
+					"group_by": "section"
+				},
+				{
+					"name": "Map with sections",
+					"value": "map",
+					"icon": {
+						"path": "https://padlet.net/wall_layouts/v3/map_with_sections_icon.png",
+						"original_width": 48,
+						"original_height": 48
+					},
+					"preview": {
+						"path": "https://padlet.net/wall_layouts/v3/map_with_sections_preview.png",
+						"original_width": 1512,
+						"original_height": 982
+					},
+					"preview_mobile": {
+						"path": "https://padlet.net/wall_layouts/v3/map_with_sections_preview_mobile.png",
+						"original_width": 625.5,
+						"original_height": 832
+					},
+					"thumbnail": null,
+					"group_by": "section"
+				},
+				{
+					"name": "Table with sections",
+					"value": "table",
+					"icon": {
+						"path": "https://padlet.net/wall_layouts/v3/table_with_sections_icon.png",
+						"original_width": 48,
+						"original_height": 48
+					},
+					"preview": {
+						"path": "https://padlet.net/wall_layouts/v3/table_with_sections_preview.png",
+						"original_width": 1512,
+						"original_height": 982
+					},
+					"preview_mobile": {
+						"path": "https://padlet.net/wall_layouts/v3/table_with_sections_preview_mobile.png",
+						"original_width": 625.5,
+						"original_height": 832
+					},
+					"thumbnail": null,
+					"group_by": "section"
+				}
+			]
+		},
+		"iosAppUrl": "https://padlet.com/ios-app",
+		"androidAppUrl": "https://padlet.com/android-app",
+		"itunesBadgeUrl": "https://padlet.net/app-stores/itunes/logos/app_store_en.svg",
+		"playStoreBadgeUrl": "https://v1.padlet.pics/1/image?t=c_limit,dpr_1,e_trim&url=https%3A%2F%2Fpadlet.net%2Fapp-stores%2Fgoogle_play%2Flogos%2Fapp_store_en.png",
+		"surfaceExportsScreenshotStatusPath": "https://padlet.com/_/exports/screenshot_status?public_key=recorded-token",
+		"surfaceExportsZipAttachmentsStatusPath": "https://padlet.com/padlets/s0265taldzj712mlhbpm/exports/zip-attachments-status",
+		"surfaceExportsDocumentStatusPath": "https://padlet.com/owner/s0265taldzj712mlhbpm/exports/document-status",
+		"embedCodeUrlTemplate": "<div class=\"padlet-embed\" style=\"border:1px solid rgba(0,0,0,0.1);border-radius:2px;box-sizing:border-box;overflow:hidden;position:relative;width:100%;background:#F4F4F4\"><p style=\"padding:0;margin:0\"><iframe src=\"{embedUrl}\" frameborder=\"0\" allow=\"camera;microphone;geolocation;display-capture;clipboard-write\" style=\"width:100%;height:608px;display:block;padding:0;margin:0\"></iframe></p></div>",
+		"slideshowEmbedCodeUrlTemplate": "<div class=\"padlet-slideshow-embed\" style=\"{embedStyle}\"><p style=\"padding:0;margin:0;width:100%;height:100%\"><iframe src=\"{embedUrl}\" frameborder=\"0\" allow=\"clipboard-write\" style=\"width:100%;height:100%;display:block;padding:0;margin:0\"></iframe></p></div>",
+		"previewEmbedCodeUrlTemplate": "<div class=\"padlet-embed\" style=\"border:1px solid rgba(0,0,0,0.1);border-radius:2px;box-sizing:border-box;overflow:hidden;position:relative;width:480px;height:352px;max-width:100%\"><iframe src=\"{previewEmbedUrl}\" style=\"width:100%;height:100%;display:block;padding:0;margin:0\" frameborder=\"0\"></iframe></div>",
+		"whiteboardEmbedCodeUrlTemplate": "<div class=\"padlet-embed\" style=\"{embedStyle} border:1px solid rgba(0,0,0,0.1);border-radius:2px;box-sizing:border-box;overflow:hidden;position:relative;max-width:100%;\"><p style=\"padding:0;margin:0;width:100%;height:100%\"><iframe src=\"{embedUrl}\" frameborder=\"0\" allow=\"camera;microphone;geolocation;display-capture;clipboard-write;clipboard-read\" style=\"width:100%;height:100%;display:block;padding:0;margin:0\" allowfullscreen webkitallowfullscreen mozallowfullscreen></iframe></p></div>",
+		"mobileAppTransferPostUrlTemplate": "https://_host_/mobile-app/transfer-post/_wallPublicKey_/post/_wishId_",
+		"mobileAppCopyPostUrlTemplate": "https://_host_/mobile-app/copy-post/_wallPublicKey_/post/_wishId_",
+		"wishFrameUrlTemplate": "https://_host_/padlets/_wallPublicKey_/frames/post_v2/_wishId_",
+		"googleApiKeyForMap": "recorded-token",
+		"mapProvider": "google",
+		"amazonPlacesUrl": null,
+		"amazonLocationApiKeyForSearch": null,
+		"googleApiKeyForDrive": "recorded-token",
+		"googleAppId": "892091831180",
+		"cameraKitApiToken": "recorded-token",
+		"presenceCallIntervalInSeconds": 40,
+		"currentCountryCode": "ES",
+		"currentCountry": "Spain"
+	},
+	"padletLiveActivity": null,
+	"isSkoletubeUser": false,
+	"currentUserDataRegion": "us",
+	"wallDataRegion": "us",
+	"loginAndRedirectToWallUrl": null,
+	"loginAndRedirectToBuilderProfileUrl": null,
+	"loginAndRedirectUrlExpireDuration": 900000,
+	"upgradeModalSingleStepExperimentVariant": "control",
+	"selfServeFreeTrialExperimentVariant": "control",
+	"postHeights": {},
+	"billingMaintenanceMode": {
+		"enabled": false,
+		"startDate": 1785392210
+	},
+	"isPresentationView": null,
+	"isSlideshow": false,
+	"isFieldTrip": false,
+	"isGeneratingPDF": false,
+	"breakoutSectionId": null,
+	"sectionBreakoutIdentifier": null,
+	"breakoutLink": null,
+	"isSubmissionRequest": false,
+	"isFirstView": false,
+	"isReadOnly": false,
+	"isSimplifiedView": false,
+	"isScreenshotMode": false,
+	"xLogoInScreenshotMode": true,
+	"xAuthorInScreenshotMode": true,
+	"xReactionsInScreenshotMode": true,
+	"xCommentsInScreenshotMode": true,
+	"isEmbedded": false,
+	"xEmbedHeaderInApp": false,
+	"isLtiEmbedded": false,
+	"isGoogleClassroomEmbedded": false,
+	"googleClassroomAuthorIdFilter": null,
+	"isMicrosoftTeamsEmbedded": false,
+	"isWhiteboardEmbedPlayMode": false,
+	"defaultPdfPageSize": "a4",
+	"arvoConfig": {
+		"cdnHost": "assets.padletcdn.com",
+		"sessionRegion": "us",
+		"token": {
+			"oauthToken": "recorded-token"
+		}
+	},
+	"magicWallType": null,
+	"firstViewAfterInviteAccepted": false,
+	"paramPostModerationActionResult": null,
+	"paramCommentModerationActionResult": null
+}

@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional, getSchemaPath } from '@nestjs/swagger';
 import { InputFormat } from '@shared/domain/types';
 import { Type } from 'class-transformer';
-import { IsEnum, IsMongoId, IsOptional, IsString, ValidateNested } from 'class-validator';
+import { IsEnum, IsMongoId, IsOptional, IsString, MaxLength, ValidateIf, ValidateNested } from 'class-validator';
 import { ContentElementType } from '../../../domain/types';
 
 abstract class ElementContentBody {
@@ -164,6 +164,32 @@ export class H5pElementContentBody extends ElementContentBody {
 	content!: H5pContentBody;
 }
 
+// The request body may have 100 kB at most. Most characters take up to 3 bytes in JSON, so a typical HTML fits.
+// Characters outside the BMP (4 bytes) and escaped control characters (6 bytes) can exceed it and get 413.
+export const COLLABORATIVE_TEXT_EDITOR_HTML_MAX_LENGTH = 30000;
+
+export class CollaborativeTextEditorContentBody {
+	@IsString()
+	@MaxLength(COLLABORATIVE_TEXT_EDITOR_HTML_MAX_LENGTH)
+	// Unlike @IsOptional(), this rejects null. A null would reach Etherpad as the text "null".
+	@ValidateIf((body: CollaborativeTextEditorContentBody) => body.html !== undefined)
+	@ApiPropertyOptional({
+		description:
+			'The first content of the editor, as HTML. The editor keeps only the formats that it knows. An editor that has a pad already is rejected.',
+		maxLength: COLLABORATIVE_TEXT_EDITOR_HTML_MAX_LENGTH,
+	})
+	html?: string;
+}
+
+export class CollaborativeTextEditorElementContentBody extends ElementContentBody {
+	@ApiProperty({ type: () => ContentElementType.COLLABORATIVE_TEXT_EDITOR })
+	type!: ContentElementType.COLLABORATIVE_TEXT_EDITOR;
+
+	@ValidateNested()
+	@ApiProperty()
+	content!: CollaborativeTextEditorContentBody;
+}
+
 export type AnyElementContentBody =
 	| FileContentBody
 	| DrawingContentBody
@@ -172,7 +198,8 @@ export type AnyElementContentBody =
 	| ExternalToolContentBody
 	| VideoConferenceContentBody
 	| FileFolderContentBody
-	| H5pContentBody;
+	| H5pContentBody
+	| CollaborativeTextEditorContentBody;
 
 export class UpdateElementContentBodyParams {
 	@ValidateNested()
@@ -188,6 +215,7 @@ export class UpdateElementContentBodyParams {
 				{ value: VideoConferenceElementContentBody, name: ContentElementType.VIDEO_CONFERENCE },
 				{ value: FileFolderElementContentBody, name: ContentElementType.FILE_FOLDER },
 				{ value: H5pElementContentBody, name: ContentElementType.H5P },
+				{ value: CollaborativeTextEditorElementContentBody, name: ContentElementType.COLLABORATIVE_TEXT_EDITOR },
 			],
 		},
 		keepDiscriminatorProperty: true,
@@ -202,6 +230,7 @@ export class UpdateElementContentBodyParams {
 			{ $ref: getSchemaPath(VideoConferenceElementContentBody) },
 			{ $ref: getSchemaPath(FileFolderElementContentBody) },
 			{ $ref: getSchemaPath(H5pElementContentBody) },
+			{ $ref: getSchemaPath(CollaborativeTextEditorElementContentBody) },
 		],
 	})
 	data!:
@@ -212,5 +241,6 @@ export class UpdateElementContentBodyParams {
 		| DrawingElementContentBody
 		| VideoConferenceElementContentBody
 		| FileFolderElementContentBody
-		| H5pElementContentBody;
+		| H5pElementContentBody
+		| CollaborativeTextEditorElementContentBody;
 }

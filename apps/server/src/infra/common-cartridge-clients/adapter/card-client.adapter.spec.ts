@@ -8,6 +8,7 @@ import {
 	BoardElementApi,
 	type CardListResponse,
 	type CardResponse,
+	Colors,
 	ContentElementType,
 } from '../generated';
 import { AdapterUtils } from './adapter.utils';
@@ -144,6 +145,36 @@ describe(CardClientAdapter.name, () => {
 		});
 	});
 
+	describe('updateCardColor', () => {
+		describe('when updating a card color', () => {
+			const setup = () => {
+				const cardId = faker.string.uuid();
+				const colorBodyParams = {
+					backgroundColor: Colors.GREEN,
+				};
+				const jwt = faker.internet.jwt();
+
+				return {
+					cardId,
+					colorBodyParams,
+					jwt,
+				};
+			};
+
+			it('should call cardApi.cardControllerUpdateCardColor', async () => {
+				const { cardId, colorBodyParams, jwt } = setup();
+
+				await sut.updateCardColor(jwt, cardId, colorBodyParams);
+
+				expect(cardApiMock.cardControllerUpdateCardColor).toHaveBeenCalledWith(
+					cardId,
+					colorBodyParams,
+					AdapterUtils.createAxiosConfigForJwt(jwt)
+				);
+			});
+		});
+	});
+
 	describe('updateCardElement', () => {
 		describe('when updating a card element', () => {
 			const setup = () => {
@@ -180,6 +211,29 @@ describe(CardClientAdapter.name, () => {
 				expect(boardElementApiMock.elementControllerUpdateElement).toHaveBeenCalledWith(
 					elementId,
 					updateElementContentBodyParams,
+					AdapterUtils.createAxiosConfigForJwt(jwt)
+				);
+			});
+		});
+	});
+
+	describe('deleteCardElement', () => {
+		describe('when deleting a card element', () => {
+			const setup = () => {
+				const elementId = faker.string.uuid();
+				const jwt = faker.internet.jwt();
+				boardElementApiMock.elementControllerDeleteElement.mockResolvedValueOnce(axiosResponseFactory.build());
+
+				return { elementId, jwt };
+			};
+
+			it('should call elementAPI.elementControllerDeleteElement', async () => {
+				const { elementId, jwt } = setup();
+
+				await sut.deleteCardElement(jwt, elementId);
+
+				expect(boardElementApiMock.elementControllerDeleteElement).toHaveBeenCalledWith(
+					elementId,
 					AdapterUtils.createAxiosConfigForJwt(jwt)
 				);
 			});

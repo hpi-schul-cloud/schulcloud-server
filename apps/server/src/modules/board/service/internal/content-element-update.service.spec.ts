@@ -1,8 +1,10 @@
 import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { ObjectId } from '@mikro-orm/mongodb';
+import { CollaborativeTextEditorService } from '@modules/collaborative-text-editor';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { InputFormat } from '@shared/domain/types';
 import {
+	CollaborativeTextEditorContentBody,
 	DrawingContentBody,
 	ExternalToolContentBody,
 	FileContentBody,
@@ -14,6 +16,7 @@ import {
 } from '../../controller/dto';
 import { BoardNodeRepo } from '../../repo';
 import {
+	collaborativeTextEditorFactory,
 	drawingElementFactory,
 	externalToolElementFactory,
 	fileElementFactory,
@@ -29,6 +32,7 @@ describe('ContentElementUpdateService', () => {
 	let module: TestingModule;
 	let service: ContentElementUpdateService;
 	let repo: DeepMocked<BoardNodeRepo>;
+	let collaborativeTextEditorService: DeepMocked<CollaborativeTextEditorService>;
 
 	beforeAll(async () => {
 		module = await Test.createTestingModule({
@@ -38,11 +42,16 @@ describe('ContentElementUpdateService', () => {
 					provide: BoardNodeRepo,
 					useValue: createMock<BoardNodeRepo>(),
 				},
+				{
+					provide: CollaborativeTextEditorService,
+					useValue: createMock<CollaborativeTextEditorService>(),
+				},
 			],
 		}).compile();
 
 		service = module.get(ContentElementUpdateService);
 		repo = module.get(BoardNodeRepo);
+		collaborativeTextEditorService = module.get(CollaborativeTextEditorService);
 	});
 
 	afterAll(async () => {
@@ -258,6 +267,46 @@ describe('ContentElementUpdateService', () => {
 
 			expect(element.contentId).toBe(contentId);
 			expect(repo.save).toHaveBeenCalledWith(element);
+		});
+	});
+
+	describe('when the element is a CollaborativeTextEditorElement', () => {
+		describe('when the content has a HTML', () => {
+			const setup = () => {
+				const element = collaborativeTextEditorFactory.build();
+				const content = new CollaborativeTextEditorContentBody();
+				content.html = '<strong>content</strong> of the editor';
+
+				return { element, content };
+			};
+
+			it('should create the editor with the HTML', async () => {
+				const { element, content } = setup();
+
+				await service.updateContent(element, content);
+
+				expect(collaborativeTextEditorService.createCollaborativeTextEditorWithHtml).toHaveBeenCalledWith(
+					element.id,
+					content.html
+				);
+			});
+		});
+
+		describe('when the content has no HTML', () => {
+			const setup = () => {
+				const element = collaborativeTextEditorFactory.build();
+				const content = new CollaborativeTextEditorContentBody();
+
+				return { element, content };
+			};
+
+			it('should not create the editor', async () => {
+				const { element, content } = setup();
+
+				await service.updateContent(element, content);
+
+				expect(collaborativeTextEditorService.createCollaborativeTextEditorWithHtml).not.toHaveBeenCalled();
+			});
 		});
 	});
 

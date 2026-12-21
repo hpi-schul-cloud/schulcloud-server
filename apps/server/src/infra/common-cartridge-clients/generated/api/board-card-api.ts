@@ -28,6 +28,8 @@ import type { CardControllerCreateElement201Response } from '../models';
 // @ts-ignore
 import type { CardListResponse } from '../models';
 // @ts-ignore
+import type { ColorBodyParams } from '../models';
+// @ts-ignore
 import type { CreateContentElementBodyParams } from '../models';
 // @ts-ignore
 import type { RenameBodyParams } from '../models';
@@ -122,6 +124,49 @@ export const BoardCardApiAxiosParamCreator = function (configuration?: Configura
         },
         /**
          * 
+         * @summary Update the color of a single card.
+         * @param {string} cardId The id of the card.
+         * @param {ColorBodyParams} colorBodyParams 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        cardControllerUpdateCardColor: async (cardId: string, colorBodyParams: ColorBodyParams, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'cardId' is not null or undefined
+            assertParamExists('cardControllerUpdateCardColor', 'cardId', cardId)
+            // verify required parameter 'colorBodyParams' is not null or undefined
+            assertParamExists('cardControllerUpdateCardColor', 'colorBodyParams', colorBodyParams)
+            const localVarPath = `/cards/{cardId}/color`
+                .replace('{cardId}', encodeURIComponent(String(cardId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'PATCH', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication bearer required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(colorBodyParams, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Update the title of a single card.
          * @param {string} cardId The id of the card.
          * @param {RenameBodyParams} renameBodyParams 
@@ -201,6 +246,20 @@ export const BoardCardApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Update the color of a single card.
+         * @param {string} cardId The id of the card.
+         * @param {ColorBodyParams} colorBodyParams 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async cardControllerUpdateCardColor(cardId: string, colorBodyParams: ColorBodyParams, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.cardControllerUpdateCardColor(cardId, colorBodyParams, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['BoardCardApi.cardControllerUpdateCardColor']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Update the title of a single card.
          * @param {string} cardId The id of the card.
          * @param {RenameBodyParams} renameBodyParams 
@@ -245,6 +304,17 @@ export const BoardCardApiFactory = function (configuration?: Configuration, base
         },
         /**
          * 
+         * @summary Update the color of a single card.
+         * @param {string} cardId The id of the card.
+         * @param {ColorBodyParams} colorBodyParams 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        cardControllerUpdateCardColor(cardId: string, colorBodyParams: ColorBodyParams, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.cardControllerUpdateCardColor(cardId, colorBodyParams, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Update the title of a single card.
          * @param {string} cardId The id of the card.
          * @param {RenameBodyParams} renameBodyParams 
@@ -279,6 +349,16 @@ export interface BoardCardApiInterface {
      * @throws {RequiredError}
      */
     cardControllerGetCards(ids: Array<string>, options?: RawAxiosRequestConfig): AxiosPromise<CardListResponse>;
+
+    /**
+     * 
+     * @summary Update the color of a single card.
+     * @param {string} cardId The id of the card.
+     * @param {ColorBodyParams} colorBodyParams 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    cardControllerUpdateCardColor(cardId: string, colorBodyParams: ColorBodyParams, options?: RawAxiosRequestConfig): AxiosPromise<void>;
 
     /**
      * 
@@ -317,6 +397,18 @@ export class BoardCardApi extends BaseAPI implements BoardCardApiInterface {
      */
     public cardControllerGetCards(ids: Array<string>, options?: RawAxiosRequestConfig) {
         return BoardCardApiFp(this.configuration).cardControllerGetCards(ids, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Update the color of a single card.
+     * @param {string} cardId The id of the card.
+     * @param {ColorBodyParams} colorBodyParams 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public cardControllerUpdateCardColor(cardId: string, colorBodyParams: ColorBodyParams, options?: RawAxiosRequestConfig) {
+        return BoardCardApiFp(this.configuration).cardControllerUpdateCardColor(cardId, colorBodyParams, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

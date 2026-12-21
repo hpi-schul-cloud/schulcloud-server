@@ -2,6 +2,7 @@ import { RuntimeConfigEntity } from '@infra/runtime-config/repo/entity/runtime-c
 import { AccountEntity } from '@modules/account/repo';
 import { BoardNodeEntity } from '@modules/board/repo/entity';
 import { ClassEntity } from '@modules/class/entity';
+import { Base64FileEntity, ConsentVersionEntity } from '@modules/consent';
 import { CourseEntity } from '@modules/course/repo/course.entity';
 import { CourseGroupEntity } from '@modules/course/repo/coursegroup.entity';
 import { DeletionBatchEntity, DeletionLogEntity, DeletionRequestEntity } from '@modules/deletion/repo/entity';
@@ -21,7 +22,7 @@ import {
 import { SchoolSystemOptionsEntity } from '@modules/legacy-school/entity';
 import { LessonEntity, Material } from '@modules/lesson/repo';
 import { MediaSourceEntity } from '@modules/media-source/entity';
-import { CourseNews, News, SchoolNews, TeamNews } from '@modules/news/repo';
+import { CourseNews, News, SchoolNews } from '@modules/news/repo';
 import { OauthSessionTokenEntity } from '@modules/oauth/entity';
 import { ExternalToolPseudonymEntity } from '@modules/pseudonym/entity';
 import { RegistrationEntity } from '@modules/registration';
@@ -43,7 +44,6 @@ import {
 import { ShareToken } from '@modules/sharing/entity/share-token.entity';
 import { SystemEntity } from '@modules/system/repo';
 import { Submission, Task } from '@modules/task/repo';
-import { TeamEntity, TeamUserEntity } from '@modules/team/repo';
 import { ContextExternalToolEntity, LtiDeepLinkTokenEntity } from '@modules/tool/context-external-tool/repo';
 import { ExternalToolEntity } from '@modules/tool/external-tool/repo';
 import { SchoolExternalToolEntity } from '@modules/tool/school-external-tool/repo';
@@ -56,9 +56,11 @@ import { ReleaseEntity, ReleaseImageEntity } from '@modules/releases/entity';
 
 export const ENTITIES = [
 	AccountEntity,
+	Base64FileEntity,
 	BoardNodeEntity,
 	ClassEntity,
 	ColumnBoardBoardElement,
+	ConsentVersionEntity,
 	DeletionRequestEntity,
 	DeletionLogEntity,
 	DeletionBatchEntity,
@@ -98,9 +100,6 @@ export const ENTITIES = [
 	SystemEntity,
 	Task,
 	TaskBoardElement,
-	TeamEntity,
-	TeamNews,
-	TeamUserEntity,
 	User,
 	UserLoginMigrationEntity,
 	VideoConferenceEntity,

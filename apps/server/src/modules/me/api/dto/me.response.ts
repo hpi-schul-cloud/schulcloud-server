@@ -50,6 +50,12 @@ export class MeUserResponse {
 	@ApiProperty()
 	lastName: string;
 
+	@ApiProperty()
+	email: string;
+
+	@ApiProperty({ description: 'Whether users of other schools can find this user.' })
+	discoverable: boolean;
+
 	@ApiPropertyOptional()
 	customAvatarBackgroundColor?: string;
 
@@ -57,6 +63,8 @@ export class MeUserResponse {
 		this.id = props.id;
 		this.firstName = props.firstName;
 		this.lastName = props.lastName;
+		this.email = props.email;
+		this.discoverable = props.discoverable;
 		this.customAvatarBackgroundColor = props.customAvatarBackgroundColor;
 	}
 }

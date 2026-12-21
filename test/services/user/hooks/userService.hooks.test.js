@@ -11,8 +11,25 @@ const {
 	removeStudentFromCourses,
 	removeStudentFromClasses,
 	generateRegistrationLink,
+	rejectLegacySendRegistration,
 	decorateUsers,
 } = require('../../../../src/services/user/hooks/userService');
+
+describe('rejectLegacySendRegistration', () => {
+	it('rejects stale v1 callers requesting inline registration email before creation', () => {
+		expect(() => rejectLegacySendRegistration({ data: { sendRegistration: true } })).to.throw(
+			'Use the v3 school-users endpoint'
+		);
+	});
+
+	it('allows v1 creation without an invitation', () => {
+		const withoutInvitation = { data: { sendRegistration: false } };
+		const withoutFlag = { data: {} };
+
+		expect(rejectLegacySendRegistration(withoutInvitation)).to.equal(withoutInvitation);
+		expect(rejectLegacySendRegistration(withoutFlag)).to.equal(withoutFlag);
+	});
+});
 
 describe('removeStudentFromCourses', () => {
 	let app;

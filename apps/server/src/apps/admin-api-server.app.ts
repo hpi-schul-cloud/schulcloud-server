@@ -1,18 +1,12 @@
 /* istanbul ignore file */
-import {
-	createRequestLoggerMiddleware,
-	LegacyLogger,
-	Logger,
-	LOGGER_CONFIG_TOKEN,
-	type LoggerConfig,
-} from '@infra/logger';
+import { createRequestLoggerMiddleware, Logger, LOGGER_CONFIG_TOKEN, type LoggerConfig } from '@infra/logger';
 import { ADMIN_API_SERVER_CONFIG_TOKEN, type AdminApiServerConfig } from '@modules/server/admin-api-server.config';
 import { AdminApiServerModule } from '@modules/server/admin-api.server.app.module';
-import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter, type NestExpressApplication } from '@nestjs/platform-express';
 import express from 'express';
 import { install as sourceMapInstall } from 'source-map-support';
-import { AppStartLoggable, enableOpenApiDocs } from './helpers';
+import { AppStartLoggable, createNestApp, enableOpenApiDocs } from './helpers';
+import { mountInternalServer } from './helpers/mount-internal-server';
 import { createMetricsServer } from './helpers/metrics.server';
 
 async function bootstrap(): Promise<void> {
@@ -22,16 +16,14 @@ async function bootstrap(): Promise<void> {
 	const nestAdminServerExpressAdapter = new ExpressAdapter(nestAdminServerExpress);
 	nestAdminServerExpressAdapter.disable('x-powered-by');
 
-	const nestAdminServerApp = await NestFactory.create<NestExpressApplication>(
+	const nestAdminServerApp = await createNestApp<NestExpressApplication>(
 		AdminApiServerModule,
 		nestAdminServerExpressAdapter
 	);
 	const logger = await nestAdminServerApp.resolve(Logger);
-	const legacyLogger = await nestAdminServerApp.resolve(LegacyLogger);
 	const loggerConfig = await nestAdminServerApp.resolve<LoggerConfig>(LOGGER_CONFIG_TOKEN);
 	nestAdminServerApp.use(createRequestLoggerMiddleware(loggerConfig));
 
-	nestAdminServerApp.useLogger(legacyLogger);
 	nestAdminServerApp.enableCors();
 	nestAdminServerApp.useBodyParser('json', { limit: '4mb' });
 
@@ -40,6 +32,7 @@ async function bootstrap(): Promise<void> {
 
 	await createMetricsServer(nestAdminServerApp, 'Admin API Server App');
 
+	await mountInternalServer(nestAdminServerExpress, nestAdminServerApp, { withMongoDB: true });
 	await nestAdminServerApp.init();
 
 	const adminApiServerConfig = await nestAdminServerApp.resolve<AdminApiServerConfig>(ADMIN_API_SERVER_CONFIG_TOKEN);

@@ -2,21 +2,18 @@ import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { Logger } from '@infra/logger';
 import { type MetricConfig, METRICS_CONFIG_TOKEN, MetricsModule, ResponseTimeMetricsInterceptor } from '@infra/metrics';
 import { type INestApplication } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
 import { type LogMessage } from '@shared/common/loggable';
 import { AppStartLoggable } from './app-start-loggable';
+import { createNestApp } from './create-nest-app';
 import {
 	createMetricsServer,
 	PrometheusMetricsSetupState,
 	PrometheusMetricsSetupStateLoggable,
 } from './metrics.server';
 
-// Mock the NestFactory
-jest.mock('@nestjs/core', () => {
+jest.mock('./create-nest-app', () => {
 	return {
-		NestFactory: {
-			create: jest.fn(),
-		},
+		createNestApp: jest.fn(),
 	};
 });
 
@@ -84,7 +81,7 @@ describe('createMetricsServer', () => {
 		mockMetricConfig = createMock<MetricConfig>();
 
 		// Setup default mock behavior
-		(NestFactory.create as jest.Mock).mockResolvedValue(mockMetricsApp);
+		jest.mocked(createNestApp).mockResolvedValue(mockMetricsApp);
 		mockMetricsApp.resolve.mockImplementation((token: unknown) => {
 			if (token === METRICS_CONFIG_TOKEN) {
 				return Promise.resolve(mockMetricConfig);
@@ -109,7 +106,7 @@ describe('createMetricsServer', () => {
 		it('should create metrics app and return early without starting server', async () => {
 			await createMetricsServer(mockNestApp, testAppName);
 
-			expect(NestFactory.create).toHaveBeenCalledWith(MetricsModule);
+			expect(createNestApp).toHaveBeenCalledWith(MetricsModule);
 			expect(mockMetricsApp.resolve).toHaveBeenCalledWith(METRICS_CONFIG_TOKEN);
 			expect(mockMetricsApp.resolve).toHaveBeenCalledWith(Logger);
 			expect(mockLogger.setContext).toHaveBeenCalledWith('METRICS');
@@ -240,9 +237,9 @@ describe('createMetricsServer', () => {
 	});
 
 	describe('error handling', () => {
-		it('should handle errors when NestFactory.create fails', async () => {
+		it('should handle errors when creating the metrics app fails', async () => {
 			const error = new Error('Failed to create app');
-			(NestFactory.create as jest.Mock).mockRejectedValue(error);
+			jest.mocked(createNestApp).mockRejectedValue(error);
 
 			await expect(createMetricsServer(mockNestApp, testAppName)).rejects.toThrow('Failed to create app');
 		});

@@ -119,14 +119,6 @@ class SkipRegistrationService {
 			data.userId = params.route.userId;
 			return this.skipUserRegistration(data);
 		}
-		if (Array.isArray(data.dataObjects)) {
-			const promiseResults = await Promise.allSettled(data.dataObjects.map((d) => this.skipUserRegistration(d)));
-			const result = promiseResults.map((r) => ({
-				success: r.status === 'fulfilled',
-				error: r.reason,
-			}));
-			return result;
-		}
 		throw new BadRequest('invalid data!');
 	}
 

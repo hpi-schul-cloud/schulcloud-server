@@ -1,0 +1,278 @@
+{
+	"data": [
+		{
+			"id": 4175491040,
+			"type": "wish",
+			"attributes": {
+				"id": 4175491040,
+				"wall_id": 275221072,
+				"row_id": null,
+				"col_id": null,
+				"author_id": 1000000001,
+				"color": null,
+				"location_name": "FWU Institut für Film und Bild gGmbH, Bavariafilmplatz, Grünwald, Germany",
+				"width": 256,
+				"wall_section_id": 408039963,
+				"rank": null,
+				"label": null,
+				"attachment_caption": null,
+				"hashid": "post_NvylWEx29vBwZ0OX",
+				"location_point": {
+					"longitude": 11.5469239,
+					"latitude": 48.0676439
+				},
+				"published": true,
+				"visibility": "everyone",
+				"row_span": 1,
+				"col_span": 1,
+				"is_content_hidden": false,
+				"updated_at": "2026-12-07T10:24:04.031Z",
+				"headline": "FWU Institut für Film und Bild gGmbH, Bavariafilmplatz, Grünwald, Germany",
+				"subject": "FWU Institut für Film und Bild gGmbH, Bavariafilmplatz, Grünwald, Germany",
+				"body": "<p>FWU IfFuB</p>",
+				"permalink": "https://padlet.com/owner/test-map-s0265taldzj712mlhbpm/wish/NvylWEx29vBwZ0OX",
+				"author_hashid": "user_0000000000000000",
+				"wall_hashid": "board_b3MJAj7x8bEzyr8l",
+				"wall_section_hashid": "sec_GyPQvXmNDb7k43OL",
+				"created_at": "2026-12-07T10:24:04.031Z",
+				"content_updated_at": "2026-12-07T10:24:04.028Z",
+				"scheduled_at": null,
+				"published_at": "2026-12-07T10:24:04.028Z",
+				"pinned_at": null,
+				"top": null,
+				"left": null,
+				"position": {
+					"left": null,
+					"top": null
+				},
+				"sort_index": -89891840,
+				"custom_properties": null,
+				"wish_content": null,
+				"attachment": "",
+				"attachment_link": null,
+				"moderation_violations": null,
+				"attachments": []
+			}
+		},
+		{
+			"id": 4175491667,
+			"type": "wish",
+			"attributes": {
+				"id": 4175491667,
+				"wall_id": 275221072,
+				"row_id": null,
+				"col_id": null,
+				"author_id": 1000000001,
+				"color": null,
+				"location_name": "MaibornWolff Spain SL (Valencia), Carrer del Comte de Montornés, València",
+				"width": 256,
+				"wall_section_id": 408039963,
+				"rank": null,
+				"label": null,
+				"attachment_caption": null,
+				"hashid": "post_AL83Wzvb6bkXW0Pg",
+				"location_point": {
+					"longitude": -0.3722242,
+					"latitude": 39.4739832
+				},
+				"published": true,
+				"visibility": "everyone",
+				"row_span": 1,
+				"col_span": 1,
+				"is_content_hidden": false,
+				"updated_at": "2026-12-07T10:24:50.365Z",
+				"headline": "MaibornWolff Spain SL (Valencia), Carrer del Comte de Montornés, València",
+				"subject": "MaibornWolff Spain SL (Valencia), Carrer del Comte de Montornés, València",
+				"body": "<p>Spain</p>",
+				"permalink": "https://padlet.com/owner/test-map-s0265taldzj712mlhbpm/wish/AL83Wzvb6bkXW0Pg",
+				"author_hashid": "user_0000000000000000",
+				"wall_hashid": "board_b3MJAj7x8bEzyr8l",
+				"wall_section_hashid": "sec_GyPQvXmNDb7k43OL",
+				"created_at": "2026-12-07T10:24:50.365Z",
+				"content_updated_at": "2026-12-07T10:24:50.361Z",
+				"scheduled_at": null,
+				"published_at": "2026-12-07T10:24:50.361Z",
+				"pinned_at": null,
+				"top": null,
+				"left": null,
+				"position": {
+					"left": null,
+					"top": null
+				},
+				"sort_index": -137337856,
+				"custom_properties": null,
+				"wish_content": null,
+				"attachment": "",
+				"attachment_link": null,
+				"moderation_violations": null,
+				"attachments": []
+			}
+		},
+		{
+			"id": 4175492829,
+			"type": "wish",
+			"attributes": {
+				"id": 4175492829,
+				"wall_id": 275221072,
+				"row_id": null,
+				"col_id": null,
+				"author_id": 1000000001,
+				"color": null,
+				"location_name": "Augsburg, Germany",
+				"width": 256,
+				"wall_section_id": 408039963,
+				"rank": null,
+				"label": null,
+				"attachment_caption": null,
+				"hashid": "post_dMA1W8KEAE3vZ4OV",
+				"location_point": {
+					"longitude": 10.89779,
+					"latitude": 48.3705449
+				},
+				"published": true,
+				"visibility": "everyone",
+				"row_span": 1,
+				"col_span": 1,
+				"is_content_hidden": false,
+				"updated_at": "2026-12-07T10:26:03.156Z",
+				"headline": "Augsburg, Germany",
+				"subject": "Augsburg, Germany",
+				"body": "<p>Skyline</p>",
+				"permalink": "https://padlet.com/owner/test-map-s0265taldzj712mlhbpm/wish/dMA1W8KEAE3vZ4OV",
+				"author_hashid": "user_0000000000000000",
+				"wall_hashid": "board_b3MJAj7x8bEzyr8l",
+				"wall_section_hashid": "sec_GyPQvXmNDb7k43OL",
+				"created_at": "2026-12-07T10:26:03.156Z",
+				"content_updated_at": "2026-12-07T10:26:03.146Z",
+				"scheduled_at": null,
+				"published_at": "2026-12-07T10:26:03.144Z",
+				"pinned_at": null,
+				"top": null,
+				"left": null,
+				"position": {
+					"left": null,
+					"top": null
+				},
+				"sort_index": -211875840,
+				"custom_properties": null,
+				"wish_content": {
+					"id": 1610573916,
+					"subject": null,
+					"body": null,
+					"is_processed": false,
+					"version": null,
+					"attachment_props": {
+						"url": "https://u1.padletusercontent.com/uploads/padlet-uploads-usc1/1000000001/b9cabad31c7772fa5c9b77b8538e51a3/Augsburg_skyline.jpg?expiry_token=recorded-token",
+						"signed_url": "https://u1.padletusercontent.com/uploads/padlet-uploads-usc1/1000000001/b9cabad31c7772fa5c9b77b8538e51a3/Augsburg_skyline.jpg?expiry_token=recorded-token"
+					}
+				},
+				"attachment": "https://u1.padletusercontent.com/uploads/padlet-uploads-usc1/1000000001/b9cabad31c7772fa5c9b77b8538e51a3/Augsburg_skyline.jpg?expiry_token=recorded-token",
+				"attachment_link": {
+					"canonical_url": "https://padlet-uploads-usc1.storage.googleapis.com/1000000001/b9cabad31c7772fa5c9b77b8538e51a3/Augsburg_skyline.jpg",
+					"display_url": "https://padlet-uploads-usc1.storage.googleapis.com/1000000001/b9cabad31c7772fa5c9b77b8538e51a3/Augsburg_skyline.jpg",
+					"provider_name": "Padlet Drive",
+					"provider_url": "https://padlet.com",
+					"provider_display_name": "padlet.com",
+					"content_type": "image/jpeg",
+					"extension": "jpg",
+					"content_category": "photo",
+					"content_subcategory": "jpg",
+					"readable_text": "",
+					"entities": [],
+					"keywords": [],
+					"authors": [],
+					"embed_width": 3867,
+					"embed_height": 2175,
+					"title": "Augsburg_skyline",
+					"description": null,
+					"language": "en",
+					"published_at": null,
+					"status_code": 200,
+					"size": 4329852,
+					"is_securable": true,
+					"is_safe": true,
+					"is_nsfw": false,
+					"is_illegal": null,
+					"is_xframable": true,
+					"created_at": "2026-12-07T10:26:00.297Z",
+					"updated_at": "2026-12-07T10:26:00.297Z",
+					"amp_url": null,
+					"version": 33,
+					"id": "https://u1.padletusercontent.com/uploads/padlet-uploads-usc1/1000000001/b9cabad31c7772fa5c9b77b8538e51a3/Augsburg_skyline.jpg?expiry_token=recorded-token",
+					"url": "https://u1.padletusercontent.com/uploads/padlet-uploads-usc1/1000000001/b9cabad31c7772fa5c9b77b8538e51a3/Augsburg_skyline.jpg?expiry_token=recorded-token",
+					"provider_image": {
+						"url": "https://storage.googleapis.com/padlet-assets/image/favicon.ico",
+						"colors": [
+							{
+								"color": [246, 251, 251],
+								"weight": 0.6911621094
+							},
+							{
+								"color": [218, 137, 137],
+								"weight": 0.099609375
+							},
+							{
+								"color": [155, 62, 62],
+								"weight": 0.0952148438
+							},
+							{
+								"color": [84, 93, 93],
+								"weight": 0.0798339844
+							},
+							{
+								"color": [117, 77, 77],
+								"weight": 0.0202636719
+							}
+						],
+						"tone_value": 209,
+						"tone_name": "light",
+						"dominant_color": [246, 251, 251],
+						"entropy": "2.10253771452",
+						"width": 64,
+						"height": 64,
+						"is_animated": false,
+						"luminance_value": 249,
+						"luminance_name": "light",
+						"recommended_text_color": "black",
+						"has_alpha": false,
+						"is_transparent": false,
+						"version": 2,
+						"props": {}
+					},
+					"preview_image": {
+						"url": "https://u1.padletusercontent.com/uploads/padlet-uploads-usc1/1000000001/b9cabad31c7772fa5c9b77b8538e51a3/Augsburg_skyline.jpg?expiry_token=recorded-token",
+						"colors": [
+							{
+								"color": [252, 198, 167],
+								"weight": 0.12
+							}
+						],
+						"tone_value": 205,
+						"tone_name": "light",
+						"dominant_color": [252, 198, 167],
+						"entropy": "0.5",
+						"width": 3867,
+						"height": 2175,
+						"is_animated": false,
+						"luminance_value": 210,
+						"luminance_name": "light",
+						"recommended_text_color": "black",
+						"has_alpha": false,
+						"is_transparent": false,
+						"version": 2,
+						"props": {}
+					},
+					"embed_code": "<img src=\"https%3A%2F%2Fu1.padletusercontent.com%2Fuploads%2Fpadlet-uploads-usc1%2F1000000001%2Fb9cabad31c7772fa5c9b77b8538e51a3%2FAugsburg_skyline.jpg%3Fexpiry_token%3Drecorded-token\" width=\"3867\" height=\"2175\" />",
+					"metadata": null
+				},
+				"moderation_violations": null,
+				"attachments": []
+			}
+		}
+	],
+	"meta": {
+		"is_first_page": true,
+		"next": null,
+		"pagination_order": "sort_index"
+	}
+}

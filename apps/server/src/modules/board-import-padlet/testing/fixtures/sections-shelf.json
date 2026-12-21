@@ -1,0 +1,43 @@
+{
+	"data": [
+		{
+			"id": "404879731",
+			"type": "wall_section",
+			"attributes": {
+				"id": 404879731,
+				"hashid": "sec_LProvDL6bkeOvOMJ",
+				"title": "Bilders",
+				"sort_index": 1794998553,
+				"updated_at": "2026-11-18T10:43:01.374Z",
+				"created_at": "2026-11-18T10:42:33.574Z",
+				"color": null
+			}
+		},
+		{
+			"id": "404879977",
+			"type": "wall_section",
+			"attributes": {
+				"id": 404879977,
+				"hashid": "sec_ZNL0qaENn9kYqP1d",
+				"title": "Keine Bilders",
+				"sort_index": 1794998638,
+				"updated_at": "2026-11-18T10:44:03.857Z",
+				"created_at": "2026-11-18T10:43:58.614Z",
+				"color": null
+			}
+		},
+		{
+			"id": "404880041",
+			"type": "wall_section",
+			"attributes": {
+				"id": 404880041,
+				"hashid": "sec_nEw64OwVAQMO4aPB",
+				"title": "Leer",
+				"sort_index": 1794998663,
+				"updated_at": "2026-11-18T10:44:29.570Z",
+				"created_at": "2026-11-18T10:44:23.844Z",
+				"color": null
+			}
+		}
+	]
+}

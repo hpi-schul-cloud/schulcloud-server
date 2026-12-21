@@ -2,13 +2,7 @@ import { ValidationError } from '@shared/common/error';
 import { type AuthorizableObject, DomainObject } from '@shared/domain/domain-object';
 import { type LanguageType } from '@shared/domain/interface';
 import { type EntityId } from '@shared/domain/types';
-import {
-	type FileStorageType,
-	type InstanceFeature,
-	type SchoolFeature,
-	type SchoolPermissions,
-	SchoolPurpose,
-} from '../type';
+import { type FileStorageType, type SchoolFeature, type SchoolPermissions, SchoolPurpose } from '../type';
 import { type County } from './county';
 import { type FederalState } from './federal-state';
 import { type SchoolYear } from './school-year';
@@ -91,19 +85,6 @@ export class School extends DomainObject<SchoolProps> {
 		return permissions;
 	}
 
-	public addInstanceFeature(feature: InstanceFeature): void {
-		if (!this.props.instanceFeatures) {
-			this.props.instanceFeatures = new Set();
-		}
-		this.props.instanceFeatures.add(feature);
-	}
-
-	public removeInstanceFeature(feature: InstanceFeature): void {
-		if (this.props.instanceFeatures) {
-			this.props.instanceFeatures.delete(feature);
-		}
-	}
-
 	public updateCounty(countyId: EntityId): void {
 		const { county, federalState } = this.props;
 
@@ -143,6 +124,10 @@ export class School extends DomainObject<SchoolProps> {
 		return result;
 	}
 
+	public hasExternalUserManagement(): boolean {
+		return this.isExternal() || Boolean(this.props.source);
+	}
+
 	public isEligibleForExternalInvite(ownSchoolId: EntityId): boolean {
 		const hasEligiblePurpose =
 			this.props.purpose !== SchoolPurpose.EXTERNAL_PERSON_SCHOOL && this.props.purpose !== SchoolPurpose.TOMBSTONE;
@@ -173,6 +158,7 @@ export interface SchoolProps extends AuthorizableObject {
 	name: string;
 	officialSchoolNumber?: string;
 	externalId?: string;
+	source?: string;
 	previousExternalId?: string;
 	inMaintenanceSince?: Date;
 	inUserMigration?: boolean;
@@ -181,16 +167,11 @@ export interface SchoolProps extends AuthorizableObject {
 	county?: County;
 	purpose?: SchoolPurpose;
 	features: Set<SchoolFeature>;
-	instanceFeatures?: Set<InstanceFeature>;
 	systemIds: EntityId[];
 	logo?: SchoolLogo;
 	fileStorageType?: FileStorageType;
 	language?: LanguageType;
 	timezone?: string;
 	permissions?: SchoolPermissions;
-	// The enableStudentTeamCreation property is for compatibility with the existing data.
-	// It can't be mapped to a feature straight-forwardly,
-	// because the config value STUDENT_TEAM_CREATION has to be taken into account.
-	enableStudentTeamCreation?: boolean;
 	ldapLastSync?: string;
 }

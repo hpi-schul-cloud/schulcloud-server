@@ -1,18 +1,12 @@
 /* istanbul ignore file */
 
-import {
-	createRequestLoggerMiddleware,
-	LegacyLogger,
-	Logger,
-	LOGGER_CONFIG_TOKEN,
-	type LoggerConfig,
-} from '@infra/logger';
+import { createRequestLoggerMiddleware, Logger, LOGGER_CONFIG_TOKEN, type LoggerConfig } from '@infra/logger';
 import { CommonCartridgeApiModule } from '@modules/common-cartridge/common-cartridge-api.app.module';
-import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import express from 'express';
 import { install as sourceMapInstall } from 'source-map-support';
-import { AppStartLoggable, enableOpenApiDocs } from './helpers';
+import { AppStartLoggable, createNestApp, enableOpenApiDocs } from './helpers';
+import { mountInternalServer } from './helpers/mount-internal-server';
 import { createMetricsServer } from './helpers/metrics.server';
 
 async function bootstrap(): Promise<void> {
@@ -20,11 +14,8 @@ async function bootstrap(): Promise<void> {
 
 	const nestExpress = express();
 	const nestExpressAdapter = new ExpressAdapter(nestExpress);
-	const nestApp = await NestFactory.create(CommonCartridgeApiModule, nestExpressAdapter);
+	const nestApp = await createNestApp(CommonCartridgeApiModule, nestExpressAdapter);
 	enableOpenApiDocs(nestApp, 'docs');
-
-	// WinstonLogger
-	nestApp.useLogger(await nestApp.resolve(LegacyLogger));
 
 	await createMetricsServer(nestApp, 'Common Cartridge Server App');
 
@@ -37,6 +28,7 @@ async function bootstrap(): Promise<void> {
 	const basePath = '/api/v3';
 	const port = 3350;
 
+	await mountInternalServer(rootExpress, nestApp, { withMongoDB: true });
 	rootExpress.use(basePath, nestExpress);
 	rootExpress.listen(port, () => {
 		logger.info(

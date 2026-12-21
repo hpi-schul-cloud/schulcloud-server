@@ -1,3 +1,4 @@
+import { createMock } from '@golevelup/ts-jest';
 import {
 	AUTHORIZATION_CONFIG_TOKEN,
 	type AuthorizationContext,
@@ -5,6 +6,7 @@ import {
 	AuthorizationHelper,
 	AuthorizationInjectionService,
 } from '@modules/authorization';
+import type { Role } from '@modules/role/repo';
 import { schoolEntityFactory } from '@modules/school/testing';
 import { schoolFactory } from '@modules/school/testing/school.factory';
 import { User } from '@modules/user/repo';
@@ -90,6 +92,25 @@ describe('SchoolRule', () => {
 	});
 
 	describe('hasPermission', () => {
+		describe('school-user creation', () => {
+			it.each<[Permission.STUDENT_CREATE | Permission.TEACHER_CREATE, Permission, boolean, boolean]>([
+				[Permission.STUDENT_CREATE, Permission.STUDENT_CREATE, true, true],
+				[Permission.TEACHER_CREATE, Permission.TEACHER_CREATE, true, true],
+				[Permission.STUDENT_CREATE, Permission.TEACHER_CREATE, true, false],
+				[Permission.TEACHER_CREATE, Permission.STUDENT_CREATE, true, false],
+				[Permission.STUDENT_CREATE, Permission.STUDENT_CREATE, false, false],
+			])('requires %s when the role has %s and same-school access is %s', (required, granted, sameSchool, expected) => {
+				const school = schoolFactory.build();
+				const role = createMock<Role>({ resolvePermissions: () => [granted] });
+				const user = createMock<User>({
+					school: { id: sameSchool ? school.id : 'other-school' },
+					getRoles: () => [role],
+				});
+
+				expect(rule.hasPermission(user, school, AuthorizationContextBuilder.createSchoolUser(required))).toBe(expected);
+			});
+		});
+
 		describe('Given a invalid operation is requested', () => {
 			const setup = () => {
 				const school = schoolFactory.build();

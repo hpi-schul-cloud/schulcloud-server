@@ -1,5 +1,11 @@
 import { ICurrentUser } from '@infra/auth-guard';
-import { ErrorLogger, LoggingUtils } from '@infra/logger';
+import {
+	Logger,
+	LoggingUtils,
+	redactSecretPathParams,
+	redactSecretQueryParams,
+	redactSecretsInText,
+} from '@infra/logger';
 import { Injectable } from '@nestjs/common';
 import { HttpArgumentsHost } from '@nestjs/common/interfaces';
 import { Loggable, LogMessageDataObject } from '@shared/common/loggable';
@@ -9,7 +15,7 @@ import { ErrorLoggable } from '../loggable';
 
 @Injectable()
 export class DomainErrorHandler {
-	constructor(private readonly logger: ErrorLogger) {}
+	constructor(private readonly logger: Logger) {}
 
 	public exec(error: unknown): void {
 		const loggable = this.createErrorLoggable(error);
@@ -23,9 +29,9 @@ export class DomainErrorHandler {
 			userId: user?.userId,
 			request: {
 				method: request.method,
-				endpoint: request.url,
-				params: JSON.stringify(request.params),
-				query: JSON.stringify(request.query),
+				endpoint: redactSecretsInText(request.url),
+				params: redactSecretPathParams(request.params),
+				query: redactSecretQueryParams(request.query),
 			},
 		};
 		const loggable = this.createErrorLoggable(error, requestInfo);

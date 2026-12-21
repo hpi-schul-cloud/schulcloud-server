@@ -1,19 +1,13 @@
 /* istanbul ignore file */
 
-import {
-	createRequestLoggerMiddleware,
-	LegacyLogger,
-	Logger,
-	LOGGER_CONFIG_TOKEN,
-	type LoggerConfig,
-} from '@infra/logger';
+import { createRequestLoggerMiddleware, Logger, LOGGER_CONFIG_TOKEN, type LoggerConfig } from '@infra/logger';
 import { LegacyFileArchiveApiModule } from '@modules/files/legacy-file-archive.app.module';
-import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import express from 'express';
 import { install as sourceMapInstall } from 'source-map-support';
-import { AppStartLoggable } from './helpers';
+import { AppStartLoggable, createNestApp } from './helpers';
+import { mountInternalServer } from './helpers/mount-internal-server';
 import { createMetricsServer } from './helpers/metrics.server';
 
 async function bootstrap(): Promise<void> {
@@ -21,10 +15,7 @@ async function bootstrap(): Promise<void> {
 
 	const nestExpress = express();
 	const nestExpressAdapter = new ExpressAdapter(nestExpress);
-	const nestApp = await NestFactory.create(LegacyFileArchiveApiModule, nestExpressAdapter);
-
-	// WinstonLogger
-	nestApp.useLogger(await nestApp.resolve(LegacyLogger));
+	const nestApp = await createNestApp(LegacyFileArchiveApiModule, nestExpressAdapter);
 
 	const config = new DocumentBuilder()
 		.addServer('/api/v1/') // add default path as server to have correct urls ald let 'try out' work
@@ -48,6 +39,7 @@ async function bootstrap(): Promise<void> {
 	const basePath = '/api/v1';
 	const port = 3351;
 
+	await mountInternalServer(rootExpress, nestApp, { withMongoDB: false });
 	rootExpress.use(basePath, nestExpress);
 	rootExpress.listen(port, () => {
 		logger.info(

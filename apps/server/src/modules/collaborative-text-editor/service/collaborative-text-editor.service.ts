@@ -1,6 +1,6 @@
 import { EtherpadClientAdapter } from '@infra/etherpad-client';
 import { Logger } from '@infra/logger';
-import { Inject, Injectable } from '@nestjs/common';
+import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { GetCollaborativeTextEditorForParentParams } from '../api/dto/get-collaborative-text-editor-for-parent.params';
 import {
 	COLLABORATIVE_TEXT_EDITOR_CONFIG_TOKEN,
@@ -47,6 +47,34 @@ export class CollaborativeTextEditorService {
 			path: url.pathname,
 			sessionExpiryDate,
 		};
+	}
+
+	// An editor that has a pad is rejected. Etherpad cannot create a pad with content in one call, so a user who opens
+	// the new pad before setHtml can lose what they type in that short time.
+	public async createCollaborativeTextEditorWithHtml(parentId: string, html: string): Promise<void> {
+		const groupId = await this.collaborativeTextEditorAdapter.getOrCreateGroupId(parentId);
+		const padId = await this.collaborativeTextEditorAdapter.createEtherpad(groupId, parentId);
+
+		if (padId === undefined) {
+			throw new ConflictException('The collaborative text editor has a pad already');
+		}
+
+		try {
+			await this.collaborativeTextEditorAdapter.setHtml(padId, html);
+		} catch (error) {
+			await this.deletePadAfterFailedSetHtml(padId, parentId);
+
+			throw error;
+		}
+	}
+
+	// Without the empty pad, a new call can set the HTML.
+	private async deletePadAfterFailedSetHtml(padId: string, parentId: string): Promise<void> {
+		try {
+			await this.collaborativeTextEditorAdapter.deletePad(padId);
+		} catch (error) {
+			this.logger.error('Could not delete the pad after setting its HTML failed', { padId, parentId, error });
+		}
 	}
 
 	public async getSessionIdsOfAuthor(userId: string): Promise<string[]> {

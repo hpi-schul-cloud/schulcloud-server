@@ -113,71 +113,10 @@ module.exports = function setup() {
 		}
 	}
 
-	class ExpertLinkService {
-		constructor(options) {
-			this.options = options || {};
-			this.docs = {};
-		}
-
-		/**
-		 * Generates short expert invite link
-		 * @param data = object {
-		 *      role: user role = string "teamexpert"/"teamadministrator"
-		 *      host: current webaddress from client = string
-		 *      teamId: users teamId = string
-		 *      invitee: email of user who gets invited = string
-		 *      inviter: user id of user who generates the invite = ObjectId/string
-		 *      save: make hash link-friendly? = boolean (might be string)
-		 *  }
-		 */
-		create(data, params) {
-			return new Promise(async (resolve) => {
-				const linkInfo = {};
-				const expertSchoolId = data.esid;
-				const { email } = data;
-				const { teamId } = data;
-
-				if (email) {
-					const { data: userData } = await app.service('users').find({ query: { email } });
-					if (userData && userData[0] && userData[0].importHash) {
-						linkInfo.hash = userData[0].importHash;
-					} else {
-						linkInfo.hash = await app.service('hash').create({
-							toHash: email,
-							save: true,
-							patchUser: true,
-						});
-					}
-				}
-
-				// build final link and remove possible double-slashes in url except the protocol ones
-				if (expertSchoolId && linkInfo.hash) {
-					// expert registration link for new users
-					linkInfo.link = `/registration/${expertSchoolId}/byexternalPerson/?importHash=${linkInfo.hash}`;
-				} else if (teamId) {
-					/** @replaced logic is inside team services now * */
-					// team accept link for existing users
-					linkInfo.link = `/teams/invitation/accept/${teamId}`;
-				} else {
-					logger.warning('Nicht alle Daten für den Experten-Link vorhanden.');
-					return Promise.resolve('Success!');
-				}
-
-				// generate short url
-				// build final short link and remove possible double-slashes in url except the protocol ones
-				linkInfo.shortLink = data.host || Configuration.get('HOST');
-				linkInfo.shortLink += linkInfo.link;
-
-				resolve(linkInfo);
-			});
-		}
-	}
-
 	app.use('/link/api', staticContent(path.join(__dirname, '/docs/openapi.yaml')));
 
 	app.use('/link', redirectToTarget, linkService);
 	app.use('/registrationlink', new RegistrationLinkService());
-	app.use('/expertinvitelink', new ExpertLinkService());
 
 	linkService = app.service('/link');
 	linkService.hooks(hooks);

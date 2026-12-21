@@ -4,6 +4,7 @@ import {
 	BoardElementApi,
 	CardControllerCreateElement201Response,
 	CardListResponse,
+	ColorBodyParams,
 	CreateContentElementBodyParams,
 	ElementControllerUpdateElement200Response,
 	RenameBodyParams,
@@ -49,6 +50,14 @@ export class CardClientAdapter {
 		);
 	}
 
+	public async updateCardColor(jwt: string, cardId: string, colorBodyParams: ColorBodyParams): Promise<void> {
+		await this.cardApi.cardControllerUpdateCardColor(
+			cardId,
+			colorBodyParams,
+			AdapterUtils.createAxiosConfigForJwt(jwt)
+		);
+	}
+
 	public async updateCardElement(
 		jwt: string,
 		elementId: string,
@@ -61,5 +70,9 @@ export class CardClientAdapter {
 		);
 
 		return anyElementResponse.data;
+	}
+
+	public async deleteCardElement(jwt: string, elementId: string): Promise<void> {
+		await this.elementApi.elementControllerDeleteElement(elementId, AdapterUtils.createAxiosConfigForJwt(jwt));
 	}
 }

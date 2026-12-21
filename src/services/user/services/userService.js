@@ -4,7 +4,7 @@ const {
 	modelServices: { prepareInternalParams },
 } = require('../../../utils');
 const { userModel } = require('../model');
-const { hasEditPermissionForUser, hasReadPermissionForUser } = require('../hooks/index.hooks');
+const { hasReadPermissionForUser } = require('../hooks/index.hooks');
 
 const {
 	mapPaginationQuery,
@@ -12,7 +12,6 @@ const {
 	restrictToCurrentSchool,
 	permitGroupOperation,
 	denyIfNotCurrentSchool,
-	denyIfStudentTeamCreationNotAllowed,
 	computeProperty,
 	addCollation,
 	blockDisposableEmail,
@@ -28,8 +27,6 @@ const {
 	updateAccountUsername,
 	sanitizeData,
 	pinIsVerified,
-	protectImmutableAttributes,
-	securePatching,
 	decorateUser,
 	decorateAvatar,
 	decorateUsers,
@@ -37,7 +34,7 @@ const {
 	enforceRoleHierarchyOnCreate,
 	filterResult,
 	generateRegistrationLink,
-	sendRegistrationLink,
+	rejectLegacySendRegistration,
 	includeOnlySchoolRoles,
 } = require('../hooks/userService');
 
@@ -114,6 +111,7 @@ const userHooks = {
 		get: [authenticate('jwt'), iff(isProvider('external'), getRestrictPopulatesHook(populateWhitelist))],
 		create: [
 			checkJwt(),
+			rejectLegacySendRegistration,
 			iff(isProvider('external'), preventPopulate),
 			iff(isProvider('external'), pinIsVerified),
 			iff(isProvider('external'), restrictToCurrentSchool),
@@ -123,7 +121,6 @@ const userHooks = {
 			checkUniqueAccount,
 			blockDisposableEmail('email'),
 			generateRegistrationLink,
-			sendRegistrationLink,
 			resolveToIds('/roles', 'data.roles', 'name'),
 		],
 		update: [
@@ -135,15 +132,11 @@ const userHooks = {
 			resolveToIds('/roles', 'data.$set.roles', 'name'),
 		],
 		patch: [
+			iff(isProvider('external'), disallow()),
 			authenticate('jwt'),
-			iff(isProvider('external'), preventPopulate),
-			iff(isProvider('external'), securePatching),
-			iff(isProvider('external'), protectImmutableAttributes),
 			permitGroupOperation,
 			sanitizeData,
 			checkUniqueEmail,
-			iff(isProvider('external'), hasEditPermissionForUser),
-			iff(isProvider('external'), restrictToCurrentSchool),
 			resolveToIds('/roles', 'data.roles', 'name'),
 			updateAccountUsername,
 		],
@@ -151,16 +144,7 @@ const userHooks = {
 	},
 	after: {
 		all: [],
-		find: [
-			decorateAvatar,
-			decorateUsers,
-			iff(isProvider('external'), [
-				filterResult,
-				denyIfStudentTeamCreationNotAllowed({
-					errorMessage: 'The current user is not allowed to list other users!',
-				}),
-			]),
-		],
+		find: [decorateAvatar, decorateUsers, iff(isProvider('external'), [filterResult])],
 		get: [
 			decorateAvatar,
 			decorateUser,
@@ -174,8 +158,6 @@ const userHooks = {
 			iff(isProvider('external'), filterResult),
 		],
 		create: [handleClassId],
-		update: [iff(isProvider('external'), filterResult)],
-		patch: [iff(isProvider('external'), filterResult)],
 	},
 };
 
