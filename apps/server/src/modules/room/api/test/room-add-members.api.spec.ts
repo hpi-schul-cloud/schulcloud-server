@@ -327,5 +327,120 @@ describe('Room Controller (API)', () => {
 				}
 			);
 		});
+
+		describe('when being a room admin from another school than the room school', () => {
+			const setupRoomWithGuestRoomAdmin = async () => {
+				const roomSchool = schoolEntityFactory.buildWithId();
+				const schoolOfRoomAdmin = schoolEntityFactory.buildWithId();
+				const thirdSchool = schoolEntityFactory.buildWithId();
+
+				const roomRoles = RoomRolesTestFactory.createRoomRoles();
+				const guestStudentRole = roleFactory.buildWithId({ name: RoleName.GUESTSTUDENT });
+				const guestTeacherRole = roleFactory.buildWithId({ name: RoleName.GUESTTEACHER });
+				const guestExternalPersonRole = roleFactory.buildWithId({ name: RoleName.GUESTEXTERNALPERSON });
+
+				const { teacherUser: roomOwnerUser } = UserAndAccountTestFactory.buildTeacher({ school: roomSchool });
+				const { teacherAccount: roomAdminAccount, teacherUser: roomAdminUser } = UserAndAccountTestFactory.buildTeacher(
+					{
+						school: schoolOfRoomAdmin,
+						discoverable: true,
+						secondarySchools: [{ school: roomSchool, role: guestTeacherRole }],
+					}
+				);
+
+				const { roomEntity, userGroup, roomMembership } = createRoomWithUserGroup(roomSchool, [
+					{ role: roomRoles.roomOwnerRole, user: roomOwnerUser },
+					{ role: roomRoles.roomAdminRole, user: roomAdminUser },
+				]);
+
+				await em
+					.persist([
+						roomSchool,
+						schoolOfRoomAdmin,
+						thirdSchool,
+						...Object.values(roomRoles),
+						guestStudentRole,
+						guestTeacherRole,
+						guestExternalPersonRole,
+						roomOwnerUser,
+						roomAdminAccount,
+						roomAdminUser,
+						roomEntity,
+						userGroup,
+						roomMembership,
+					])
+					.flush();
+				em.clear();
+
+				const loggedInClient = await testApiClient.login(roomAdminAccount);
+
+				return { loggedInClient, room: roomEntity, userGroup, roomSchool, schoolOfRoomAdmin, thirdSchool };
+			};
+
+			it.each([
+				['teacher', 'room school', 'and is discoverable', HttpStatus.OK],
+				['teacher', 'room school', 'and is not discoverable', HttpStatus.FORBIDDEN],
+				['student', 'room school', '', HttpStatus.FORBIDDEN],
+				['externalPerson', 'room school', '', HttpStatus.FORBIDDEN],
+				['teacher', 'school of the room admin', 'and is discoverable', HttpStatus.OK],
+				['teacher', 'school of the room admin', 'and is not discoverable', HttpStatus.FORBIDDEN],
+				['teacher', 'school of the room admin', 'and has opted out', HttpStatus.FORBIDDEN],
+				['student', 'school of the room admin', '', HttpStatus.FORBIDDEN],
+				['externalPerson', 'school of the room admin', '', HttpStatus.FORBIDDEN],
+				['teacher', 'third school', 'and is discoverable', HttpStatus.OK],
+				['teacher', 'third school', 'and is not discoverable', HttpStatus.FORBIDDEN],
+				['teacher', 'third school', 'and has opted out', HttpStatus.FORBIDDEN],
+			])(
+				'when the new member is a %s of the %s %s, it should return %i',
+				async (newMemberRole, newMemberSchool, discoverable, httpStatus) => {
+					const { loggedInClient, room, roomSchool, schoolOfRoomAdmin, thirdSchool } =
+						await setupRoomWithGuestRoomAdmin();
+
+					const schools = {
+						'room school': roomSchool,
+						'school of the room admin': schoolOfRoomAdmin,
+						'third school': thirdSchool,
+					};
+					const { user, account } = UserAndAccountTestFactory.buildByRole(
+						newMemberRole as 'student' | 'teacher' | 'externalPerson',
+						{
+							school: schools[newMemberSchool as keyof typeof schools],
+							...(discoverable === 'and is discoverable' ? { discoverable: true } : {}),
+							...(discoverable === 'and has opted out' ? { discoverable: false } : {}),
+						}
+					);
+					await em.persist([user, account]).flush();
+
+					const response = await loggedInClient.patch(`/${room.id}/members/add`, {
+						userIds: [user.id],
+					});
+
+					expect(response.status).toBe(httpStatus);
+				}
+			);
+
+			describe('when trying to add a discoverable and a not discoverable teacher of his own school at once', () => {
+				it('should return 403 and add none of them', async () => {
+					const { loggedInClient, room, userGroup, schoolOfRoomAdmin } = await setupRoomWithGuestRoomAdmin();
+					const { teacherAccount: discoverableAccount, teacherUser: discoverableTeacher } =
+						UserAndAccountTestFactory.buildTeacher({ school: schoolOfRoomAdmin, discoverable: true });
+					const { teacherAccount: notDiscoverableAccount, teacherUser: notDiscoverableTeacher } =
+						UserAndAccountTestFactory.buildTeacher({ school: schoolOfRoomAdmin });
+					await em
+						.persist([discoverableAccount, discoverableTeacher, notDiscoverableAccount, notDiscoverableTeacher])
+						.flush();
+
+					const response = await loggedInClient.patch(`/${room.id}/members/add`, {
+						userIds: [discoverableTeacher.id, notDiscoverableTeacher.id],
+					});
+
+					expect(response.status).toBe(HttpStatus.FORBIDDEN);
+					const refreshedUserGroup = await em.findOneOrFail(GroupEntity, userGroup.id);
+					const memberIds = refreshedUserGroup.users.map((groupUser) => groupUser.user.id);
+					expect(memberIds).not.toContain(discoverableTeacher.id);
+					expect(memberIds).not.toContain(notDiscoverableTeacher.id);
+				});
+			});
+		});
 	});
 });
