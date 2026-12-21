@@ -219,7 +219,7 @@ export class MetaTagExternalUrlService {
 		const supportedImages = images.filter((image) => this.hasSupportedFileExtension(image.url));
 		const sortedImages = [...supportedImages];
 		sortedImages.sort((a, b) => (a.width && b.width ? Number(a.width) - Number(b.width) : 0));
-		const smallestBigEnoughImage = sortedImages.find((i) => i.width && i.width >= minWidth);
+		const smallestBigEnoughImage = sortedImages.find((i) => i.width && Number(i.width) >= minWidth);
 		const fallbackImage = supportedImages[0] && supportedImages[0].width === undefined ? supportedImages[0] : undefined;
 		return smallestBigEnoughImage ?? fallbackImage;
 	}

@@ -18,6 +18,7 @@ import { MoinSchuleClassModule } from '@modules/class-moin-schule/moin-schule-cl
 import { CollaborativeTextEditorApiModule } from '@modules/collaborative-text-editor/collaborative-text-editor-api.module';
 import { BOARD_IMPORT_PUBLIC_API_CONFIG_TOKEN, BoardImportPublicApiConfig } from '@modules/board-import';
 import { COMMON_CARTRIDGE_PUBLIC_API_CONFIG_TOKEN, CommonCartridgePublicApiConfig } from '@modules/common-cartridge';
+import { ConsentApiModule } from '@modules/consent';
 import { CourseApiModule } from '@modules/course/course-api.module';
 import { DeletionPublicApiModule } from '@modules/deletion/deletion-public-api.module';
 import { FWU_PUBLIC_API_CONFIG_TOKEN, FwuPublicApiConfig } from '@modules/fwu-learning-contents';
@@ -149,6 +150,7 @@ const serverModules = [
 	MediaSourceApiModule,
 	MediumMetadataApiModule,
 	CollaborativeTextEditorApiModule,
+	ConsentApiModule,
 	AlertModule,
 	UserLicenseModule,
 	SchoolLicenseApiModule,
