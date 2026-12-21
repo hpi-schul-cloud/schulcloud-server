@@ -43,7 +43,7 @@ export class PasswordRecoveryService {
 		await this.recoveryRepo.invalidateUnusedForAccount(account.id, token, now);
 
 		const host = this.config.host.replace(/\/$/, '');
-		const recoveryLink = `${host}/pwrecovery/${token}`;
+		const recoveryLink = `${host}/pwrecovery#token=${token}`;
 		const plainTextContent = [
 			`Sehr geehrte/r ${user.firstName} ${user.lastName},`,
 			'',

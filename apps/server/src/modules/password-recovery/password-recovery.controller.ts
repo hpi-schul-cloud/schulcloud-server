@@ -1,7 +1,11 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { InvalidPasswordRecoveryTokenError } from './invalid-password-recovery-token.error';
-import { PasswordRecoveryRequestBody, PasswordRecoveryResetBody } from './password-recovery.dto';
+import {
+	PasswordRecoveryRequestBody,
+	PasswordRecoveryResetBody,
+	PasswordRecoveryTokenBody,
+} from './password-recovery.dto';
 import { PasswordRecoveryService } from './password-recovery.service';
 
 @ApiTags('Password Recovery')
@@ -15,6 +19,14 @@ export class PasswordRecoveryController {
 	@ApiResponse({ status: HttpStatus.OK, description: 'The request was accepted.' })
 	public async requestRecovery(@Body() body: PasswordRecoveryRequestBody): Promise<void> {
 		await this.passwordRecoveryService.requestRecovery(body.username);
+	}
+
+	@Post('validate')
+	@HttpCode(HttpStatus.OK)
+	@ApiOperation({ summary: 'Validate a password recovery token' })
+	@ApiResponse({ status: HttpStatus.OK, schema: { example: { valid: true } } })
+	public validateToken(@Body() body: PasswordRecoveryTokenBody): Promise<{ valid: boolean }> {
+		return this.passwordRecoveryService.checkToken(body.token);
 	}
 
 	@Get(':token')

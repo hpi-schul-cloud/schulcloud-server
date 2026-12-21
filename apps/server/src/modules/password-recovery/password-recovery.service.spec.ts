@@ -93,7 +93,7 @@ describe('PasswordRecoveryService', () => {
 			from: 'noreply@example.org',
 			mail: {
 				subject: 'Passwort zurücksetzen für die Schul-Cloud',
-				plainTextContent: expect.stringContaining(`https://school.example.org/pwrecovery/${token}`),
+				plainTextContent: expect.stringContaining(`https://school.example.org/pwrecovery#token=${token}`),
 			},
 		});
 	});

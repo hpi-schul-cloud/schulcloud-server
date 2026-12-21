@@ -22,6 +22,7 @@ describe('PasswordRecoveryController', () => {
 		await controller.requestRecovery({ username: 'user@example.org' });
 		checkToken.mockResolvedValue({ valid: true });
 
+		await expect(controller.validateToken({ token: 'token' })).resolves.toEqual({ valid: true });
 		await expect(controller.checkToken('token')).resolves.toEqual({ valid: true });
 		expect(requestRecovery).toHaveBeenCalledWith('user@example.org');
 		expect(checkToken).toHaveBeenCalledWith('token');

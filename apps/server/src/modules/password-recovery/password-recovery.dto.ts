@@ -9,12 +9,14 @@ export class PasswordRecoveryRequestBody {
 	username!: string;
 }
 
-export class PasswordRecoveryResetBody {
+export class PasswordRecoveryTokenBody {
 	@ApiProperty()
 	@IsString()
 	@IsNotEmpty()
 	token!: string;
+}
 
+export class PasswordRecoveryResetBody extends PasswordRecoveryTokenBody {
 	@ApiProperty()
 	@IsString()
 	@IsNotEmpty()
