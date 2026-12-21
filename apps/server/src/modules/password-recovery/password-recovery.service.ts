@@ -69,11 +69,11 @@ export class PasswordRecoveryService {
 
 	public async checkToken(token: string): Promise<{ valid: boolean }> {
 		const recovery = await this.recoveryRepo.findByToken(token);
-		if (!recovery || recovery.changed !== false) {
+		if (recovery?.changed !== false) {
 			return { valid: false };
 		}
 
-		const createdAt = recovery.createdAt instanceof Date ? recovery.createdAt.getTime() : NaN;
+		const createdAt = recovery.createdAt instanceof Date ? recovery.createdAt.getTime() : Number.NaN;
 		const age = Date.now() - createdAt;
 		return { valid: Number.isFinite(createdAt) && age >= 0 && age < RECOVERY_TOKEN_LIFETIME_MS };
 	}
