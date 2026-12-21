@@ -201,7 +201,7 @@ const adminHookGenerator = (kind) => ({
 	before: {
 		all: [authenticate('jwt')],
 		create: [
-			...(kind === 'TEACHER' ? [disallow('external')] : []),
+			...(kind === 'TEACHER' ? [disallow()] : []),
 			restrictToCurrentSchool,
 			hasPermission(`${kind}_CREATE`),
 			rejectLegacySendRegistration,

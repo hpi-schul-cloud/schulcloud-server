@@ -591,7 +591,7 @@ describe('AdminTeachersService', () => {
 		expect(adminTeachersService).to.not.equal(undefined);
 	});
 
-	it('does not allow external teacher creation through the legacy endpoint', async () => {
+	it('does not allow teacher creation through the legacy service', async () => {
 		const admin = await testObjects.createTestUser({ roles: ['administrator'] });
 		const params = await testObjects.generateRequestParamsFromUser(admin);
 		const teacherData = {
@@ -600,128 +600,13 @@ describe('AdminTeachersService', () => {
 			email: 'legacyEndpointTeacher@test.de',
 		};
 
-		await expect(adminTeachersService.create(teacherData, { ...params, provider: 'rest' })).to.be.rejectedWith(
-			MethodNotAllowed
-		);
+		await expect(adminTeachersService.create(teacherData, params)).to.be.rejectedWith(MethodNotAllowed);
+		await expect(
+			adminTeachersService.create(teacherData, { ...params, provider: 'rest' })
+		).to.be.rejectedWith(MethodNotAllowed);
 
 		const createdUsers = await app.service('usersModel').find({ query: { email: teacherData.email } });
 		expect(createdUsers.total).to.equal(0);
 	});
 
-	it('does not allow teacher user creation if school is external', async () => {
-		const schoolService = app.service('/schools');
-		const serviceCreatedSchool = await schoolService.create({ name: 'test', ldapSchoolIdentifier: 'testId' });
-		const { _id: schoolId } = serviceCreatedSchool;
-		const admin = await testObjects.createTestUser({ roles: ['administrator'], schoolId });
-		const params = await testObjects.generateRequestParamsFromUser(admin);
-		const mockData = {
-			firstName: 'testFirst',
-			lastName: 'testLast',
-			roles: ['teacher'],
-			schoolId,
-		};
-		await expect(adminTeachersService.create(mockData, params)).to.be.rejected;
-	});
-
-	it('does not allow user creation if email already exists', async () => {
-		const admin = await testObjects.createTestUser({ roles: ['administrator'] });
-		const params = await testObjects.generateRequestParamsFromUser(admin);
-		const mockData = {
-			firstName: 'testFirst',
-			lastName: 'testLast',
-			email: 'teacherTestTwo@de.de',
-			roles: ['teacher'],
-			schoolId: admin.schoolId,
-		};
-		// creates first teacher with unique data
-		const teacher = await adminTeachersService.create(mockData, params);
-		// creates second teacher with existent data
-		await expect(adminTeachersService.create(mockData, params)).to.be.rejected;
-		await app.service('usersModel').remove(teacher._id);
-	});
-
-	it('does not allow user creation if email is disposable', async () => {
-		const admin = await testObjects.createTestUser({ roles: ['administrator'] });
-		const params = await testObjects.generateRequestParamsFromUser(admin);
-		const mockData = {
-			firstName: 'testFirst',
-			lastName: 'testLast',
-			email: 'disposable@20minutemail.com',
-			roles: ['teacher'],
-			schoolId: admin.schoolId,
-		};
-		// creates teacher with disposable email
-		await expect(adminTeachersService.create(mockData, params)).to.be.rejected;
-	});
-
-	it('does not allow to create a teacher in another school', async () => {
-		const { _id: schoolId } = await testObjects.createTestSchool();
-		const { _id: otherSchoolId } = await testObjects.createTestSchool();
-		const admin = await testObjects.createTestUser({ roles: ['administrator'], schoolId });
-		const params = await testObjects.generateRequestParamsFromUser(admin);
-		const email = 'teacherotherschool@de.de';
-
-		await expect(
-			adminTeachersService.create(
-				{ firstName: 'testFirst', lastName: 'testLast', email, schoolId: otherSchoolId },
-				params
-			)
-		).to.be.rejectedWith(Forbidden, 'You do not have valid permissions to access this.');
-
-		const usersOfOtherSchool = await app.service('usersModel').find({ query: { schoolId: otherSchoolId } });
-		expect(usersOfOtherSchool.total).to.equal(0);
-	});
-
-	it('users with TEACHER_CREATE permission can access the CREATE method', async () => {
-		await testObjects.createTestRole({
-			name: 'teacherCreatePerm',
-			permissions: ['TEACHER_CREATE'],
-		});
-		const school = await testObjects.createTestSchool({
-			name: 'testSchool',
-		});
-		const testUser = await testObjects.createTestUser({
-			firstName: 'testUser',
-			lastName: 'lastTestUser',
-			roles: ['teacherCreatePerm'],
-			schoolId: school._id,
-		});
-		const params = await testObjects.generateRequestParamsFromUser(testUser);
-		const teacherData = {
-			firstName: 'testCreateTeacher',
-			lastName: 'lastTestCreateTeacher',
-			email: 'testCreateTeacher@de.de',
-			roles: ['teacher'],
-			schoolId: school._id,
-		};
-		const teacher = await adminTeachersService.create(teacherData, params);
-		expect(teacher).to.not.be.undefined;
-		expect(teacher.firstName).to.equals('testCreateTeacher');
-		await app.service('usersModel').remove(teacher._id);
-	});
-
-	it('users without TEACHER_CREATE permission cannot access the CREATE method', async () => {
-		await testObjects.createTestRole({
-			name: 'noTeacherCreatePerm',
-			permissions: [],
-		});
-		const school = await testObjects.createTestSchool({
-			name: 'testSchool',
-		});
-		const testUser = await testObjects.createTestUser({
-			firstName: 'testUser',
-			roles: ['noTeacherCreatePerm'],
-			schoolId: school._id,
-		});
-		const params = await testObjects.generateRequestParamsFromUser(testUser);
-		const teacherData = await testObjects.createTestUser({
-			firstName: 'testCreateTeacher',
-			roles: ['teacher'],
-			schoolId: school._id,
-		});
-		await expect(adminTeachersService.create(teacherData, params)).to.be.rejectedWith(
-			Forbidden,
-			"You don't have one of the permissions: TEACHER_CREATE."
-		);
-	});
 });
