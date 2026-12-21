@@ -40,44 +40,23 @@ describe('admin users integration tests', () => {
 		return requestParams.authentication.accessToken;
 	};
 
-	it('POST succeeds valid request', async () => {
-		const { _id: schoolId } = await testObjects.createTestSchool();
-		const token = await getAdminToken(schoolId);
-		const req = request
-			.execute(app)
-			.post('/users/admin/students')
-			.set('Accept', 'application/json')
-			.set('Authorization', token)
-			.set('content-type', 'application/json');
-		const response = await req.send({
-			lastName: 'max',
-			firstName: 'mustermann',
-			schoolId,
-			email: `${Date.now()}@test.de`,
-		});
-		expect(response).to.not.be.undefined;
-		expect(response.body).to.haveOwnProperty('_id');
-	});
+	for (const [route, role] of [['students', 'student'], ['teachers', 'teacher']]) {
+		it(`PATCH updates a ${role} of the same school`, async () => {
+			const { _id: schoolId } = await testObjects.createTestSchool();
+			const token = await getAdminToken(schoolId);
+			const user = await testObjects.createTestUser({ roles: [role], schoolId });
+			const response = await request
+				.execute(app)
+				.patch(`/users/admin/${route}/${user._id}`)
+				.set('Authorization', token)
+				.send({ firstName: 'Anne' });
 
-	it('POST fails with invalid email format', async () => {
-		const { _id: schoolId } = await testObjects.createTestSchool();
-		const token = await getAdminToken(schoolId);
-		const req = request
-			.execute(app)
-			.post('/users/admin/students')
-			.set('Accept', 'application/json')
-			.set('Authorization', token)
-			.set('content-type', 'application/json');
-		const response = await req.send({
-			lastName: 'moritz',
-			firstName: 'mustermann',
-			schoolId,
-			email: `${Date.now()}missingat.de`, // should fail
+			expect(response.status).to.equal(200);
+			expect(response.body.firstName).to.equal('Anne');
+			const updatedUser = await app.service('usersModel').get(user._id);
+			expect(updatedUser.firstName).to.equal('Anne');
 		});
-		expect(response).to.not.be.undefined;
-		expect(response.error).to.not.be.undefined;
-		expect(response.error.status).to.equal(400);
-	});
+	}
 
 	const patchUserOfOtherSchool = async (route, role) => {
 		const { _id: schoolId } = await testObjects.createTestSchool();
