@@ -451,9 +451,6 @@ describe('AdminUsersService', () => {
 			updateFromDifferentSchool('teacher', 'patch', adminTeachersService));
 		it('do not allow update students from other schools', () =>
 			updateFromDifferentSchool('student', 'update', adminStudentsService));
-		it('do not allow update teacher from other schools', () =>
-			updateFromDifferentSchool('teacher', 'update', adminTeachersService));
-
 		const updateUserWithOtherRole = async (type) => {
 			const school = await testObjects.createTestSchool();
 			const admin = await testObjects.createTestUser({ roles: ['administrator'], schoolId: school._id });
@@ -591,8 +588,9 @@ describe('AdminTeachersService', () => {
 		expect(adminTeachersService).to.not.equal(undefined);
 	});
 
-	it('does not allow teacher creation through the legacy service', async () => {
+	it('does not expose create or update through the legacy service', async () => {
 		expect(adminTeachersService.create).to.equal(undefined);
+		expect(adminTeachersService.update).to.equal(undefined);
 	});
 
 });
