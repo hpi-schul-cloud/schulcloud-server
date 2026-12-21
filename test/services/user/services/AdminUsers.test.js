@@ -588,7 +588,8 @@ describe('AdminTeachersService', () => {
 		expect(adminTeachersService).to.not.equal(undefined);
 	});
 
-	it('does not expose create or update through the legacy service', async () => {
+	it('exposes only patch through the legacy service', async () => {
+		expect(adminTeachersService.get).to.equal(undefined);
 		expect(adminTeachersService.create).to.equal(undefined);
 		expect(adminTeachersService.update).to.equal(undefined);
 	});
