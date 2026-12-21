@@ -1,4 +1,5 @@
 import { RegisterTimeoutConfig } from '@core/interceptor/register-timeout-config.decorator';
+import { AuthorizationModule } from '@modules/authorization';
 import { CourseModule } from '@modules/course';
 import { LearnroomModule } from '@modules/learnroom';
 import { RoomModule } from '@modules/room';
@@ -12,7 +13,15 @@ import { FORMER_MEMBERSHIP_TIMEOUT_CONFIG_TOKEN, FormerMembershipTimeoutConfig }
 
 @RegisterTimeoutConfig(FORMER_MEMBERSHIP_TIMEOUT_CONFIG_TOKEN)
 @Module({
-	imports: [UserModule, CourseModule, RoomModule, RoomMembershipModule, LearnroomModule, SagaModule],
+	imports: [
+		AuthorizationModule,
+		UserModule,
+		CourseModule,
+		RoomModule,
+		RoomMembershipModule,
+		LearnroomModule,
+		SagaModule,
+	],
 	controllers: [FormerMembershipController],
 	providers: [
 		FormerMembershipUc,

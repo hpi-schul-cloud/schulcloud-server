@@ -1,3 +1,4 @@
+import { AuthorizationService } from '@modules/authorization';
 import { CopyStatusEnum } from '@modules/copy-helper';
 import { CourseEntity } from '@modules/course/repo/course.entity';
 import { CourseService } from '@modules/course';
@@ -6,8 +7,9 @@ import { GroupEntity, GroupEntityTypes } from '@modules/group/entity';
 import { RoomMembershipService } from '@modules/room-membership';
 import { RoomService } from '@modules/room';
 import { SagaService } from '@modules/saga';
-import { UserService } from '@modules/user';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { User, UserService } from '@modules/user';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Permission } from '@shared/domain/interface';
 import { EntityId } from '@shared/domain/types';
 import { EntityManager, ObjectId } from '@mikro-orm/mongodb';
 import {
@@ -27,7 +29,8 @@ export class FormerMembershipUc {
 		private readonly roomMembershipService: RoomMembershipService,
 		private readonly courseCopyService: CourseCopyService,
 		private readonly sagaService: SagaService,
-		private readonly transferRequestRepo: SchoolMaterialTransferRequestRepo
+		private readonly transferRequestRepo: SchoolMaterialTransferRequestRepo,
+		private readonly authorizationService: AuthorizationService
 	) {}
 
 	/**
@@ -114,8 +117,8 @@ export class FormerMembershipUc {
 		type: FormerMembershipType,
 		refId: EntityId
 	): Promise<TransferFormerMembershipResponse> {
-		const user = await this.userService.findById(userId);
-		const currentSchoolId = user?.schoolId;
+		const user = await this.authorizationService.getUserWithPermissions(userId);
+		const currentSchoolId = user.school?.id;
 
 		if (!currentSchoolId) {
 			throw new BadRequestException('User is not assigned to a school.');
@@ -133,6 +136,9 @@ export class FormerMembershipUc {
 			({ name } = course);
 			const school = course.school as { id?: string } | undefined;
 			originSchoolId = school?.id ?? '';
+
+			this.checkIsFormerCourseTeacher(user, course.getTeacherIds(), originSchoolId);
+			this.checkHasPermissions(user, [Permission.COURSE_CREATE]);
 
 			const copyStatus = await this.courseCopyService.copyCourse({
 				userId,
@@ -169,6 +175,12 @@ export class FormerMembershipUc {
 
 			({ name } = room);
 			originSchoolId = room.schoolId;
+
+			const roomPermissions = await this.getRoomPermissionsOfMember(user, roomId, originSchoolId);
+			if (!roomPermissions.includes(Permission.ROOM_COPY_ROOM)) {
+				throw new ForbiddenException('User is not allowed to copy this room.');
+			}
+			this.checkHasPermissions(user, [Permission.SCHOOL_CREATE_ROOM]);
 
 			const sagaResult = await this.sagaService.executeSaga('roomCopy', {
 				userId,
@@ -248,17 +260,21 @@ export class FormerMembershipUc {
 	 * Cleans up the teacher from the old course/group and creates an audit record.
 	 */
 	public async discard(userId: EntityId, type: FormerMembershipType, refId: EntityId): Promise<void> {
-		const user = await this.userService.findById(userId);
+		const user = await this.authorizationService.getUserWithPermissions(userId);
 		let name = '';
 		let originSchoolId = '';
 
 		if (type === 'course') {
 			const course = await this.courseService.findById(refId).catch(() => null);
-			if (course) {
-				({ name } = course);
-				const school = course.school as { id?: string } | undefined;
-				originSchoolId = school?.id ?? '';
+			if (!course) {
+				throw new NotFoundException(`Course ${refId} not found.`);
 			}
+			({ name } = course);
+			const school = course.school as { id?: string } | undefined;
+			originSchoolId = school?.id ?? '';
+
+			this.checkIsFormerCourseTeacher(user, course.getTeacherIds(), originSchoolId);
+
 			await this.em.nativeUpdate(
 				CourseEntity,
 				{ _id: new ObjectId(refId) },
@@ -275,17 +291,21 @@ export class FormerMembershipUc {
 					room = await this.roomService.getSingleRoom(roomId).catch(() => null);
 				}
 			}
-			if (room) {
-				({ name } = room);
-				originSchoolId = room.schoolId;
+			if (!room) {
+				throw new NotFoundException(`Room ${refId} not found.`);
 			}
+			({ name } = room);
+			originSchoolId = room.schoolId;
+
+			await this.getRoomPermissionsOfMember(user, roomId, originSchoolId);
+
 			await this.roomMembershipService.removeMembersFromRoom(roomId, [userId]).catch(() => null);
 		}
 
 		await this.transferRequestRepo.create(
 			new SchoolMaterialTransferRequestEntity({
 				requesterUserId: userId,
-				requesterSchoolId: user?.schoolId,
+				requesterSchoolId: user.school?.id,
 				originSchoolId,
 				type,
 				refId,
@@ -294,5 +314,38 @@ export class FormerMembershipUc {
 				transferredAt: new Date(),
 			})
 		);
+	}
+
+	private checkIsFormerCourseTeacher(user: User, teacherIds: EntityId[], courseSchoolId: EntityId): void {
+		if (!teacherIds.includes(user.id) || this.isSchoolOfUser(user, courseSchoolId)) {
+			throw new ForbiddenException('Course is not a former membership of the user.');
+		}
+	}
+
+	private async getRoomPermissionsOfMember(
+		user: User,
+		roomId: EntityId,
+		roomSchoolId: EntityId
+	): Promise<Permission[]> {
+		const roomAuthorizable = await this.roomMembershipService.getRoomAuthorizable(roomId);
+		const member = roomAuthorizable.members.find((m) => m.userId === user.id);
+
+		if (!member || this.isSchoolOfUser(user, roomSchoolId)) {
+			throw new ForbiddenException('Room is not a former membership of the user.');
+		}
+
+		return member.roles.flatMap((role) => role.permissions ?? []);
+	}
+
+	private checkHasPermissions(user: User, permissions: Permission[]): void {
+		if (!this.authorizationService.hasAllPermissions(user, permissions)) {
+			throw new ForbiddenException('User is missing permissions to copy into the current school.');
+		}
+	}
+
+	private isSchoolOfUser(user: User, schoolId: EntityId): boolean {
+		const secondarySchoolIds = (user.secondarySchools ?? []).map(({ school }) => school.id);
+
+		return [user.school?.id, ...secondarySchoolIds].includes(schoolId);
 	}
 }
