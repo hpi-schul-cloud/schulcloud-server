@@ -1,6 +1,7 @@
 const { expect } = require('chai');
 const sinon = require('sinon');
 const { MethodNotAllowed } = require('@feathersjs/errors');
+const { getServiceOptions } = require('@feathersjs/feathers');
 const appPromise = require('../../../../src/app');
 const testObjects = require('../../helpers/testObjects')(appPromise());
 const { setupNestServices, closeNestServices } = require('../../../utils/setup.nest.services');
@@ -588,10 +589,8 @@ describe('AdminTeachersService', () => {
 		expect(adminTeachersService).to.not.equal(undefined);
 	});
 
-	it('exposes only patch through the legacy service', async () => {
-		expect(adminTeachersService.get).to.equal(undefined);
-		expect(adminTeachersService.create).to.equal(undefined);
-		expect(adminTeachersService.update).to.equal(undefined);
+	it('exposes only patch through the legacy service', () => {
+		expect(getServiceOptions(adminTeachersService).methods).to.deep.equal(['patch']);
 	});
 
 });
