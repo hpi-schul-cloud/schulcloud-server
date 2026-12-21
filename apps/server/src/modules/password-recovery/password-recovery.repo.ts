@@ -3,6 +3,9 @@ import { Injectable } from '@nestjs/common';
 
 const PASSWORD_RECOVERY_COLLECTION = 'passwordrecoveries';
 
+// TODO(SVSDEV-766): replace this raw collection access with a registered MikroORM entity and repository.
+// Direct access currently preserves the legacy Feathers document shape, and findOneAndUpdate keeps token
+// consumption atomic so a recovery token cannot be used twice. Keep those guarantees when migrating.
 export type PasswordRecoveryRecord = {
 	_id?: unknown;
 	account: string;
