@@ -591,6 +591,23 @@ describe('AdminTeachersService', () => {
 		expect(adminTeachersService).to.not.equal(undefined);
 	});
 
+	it('does not allow external teacher creation through the legacy endpoint', async () => {
+		const admin = await testObjects.createTestUser({ roles: ['administrator'] });
+		const params = await testObjects.generateRequestParamsFromUser(admin);
+		const teacherData = {
+			firstName: 'legacyEndpointTeacher',
+			lastName: 'test',
+			email: 'legacyEndpointTeacher@test.de',
+		};
+
+		await expect(adminTeachersService.create(teacherData, { ...params, provider: 'rest' })).to.be.rejectedWith(
+			MethodNotAllowed
+		);
+
+		const createdUsers = await app.service('usersModel').find({ query: { email: teacherData.email } });
+		expect(createdUsers.total).to.equal(0);
+	});
+
 	it('does not allow teacher user creation if school is external', async () => {
 		const schoolService = app.service('/schools');
 		const serviceCreatedSchool = await schoolService.create({ name: 'test', ldapSchoolIdentifier: 'testId' });
