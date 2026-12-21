@@ -52,6 +52,7 @@ import { UserLoginMigrationEntity } from '@modules/user-login-migration/repo';
 import { User } from '@modules/user/repo';
 import { VideoConferenceEntity } from '@modules/video-conference/repo';
 import { ReleaseEntity, ReleaseImageEntity } from '@modules/releases/entity';
+import { HelpDocumentEntity } from '@modules/help-documents/entity';
 
 export const ENTITIES = [
 	AccountEntity,
@@ -117,6 +118,7 @@ export const ENTITIES = [
 	RuntimeConfigEntity,
 	ReleaseEntity,
 	ReleaseImageEntity,
+	HelpDocumentEntity,
 ];
 
 export const TEST_ENTITIES = [...ENTITIES];
