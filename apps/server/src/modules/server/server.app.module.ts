@@ -37,6 +37,7 @@ import { OAUTH_PUBLIC_API_CONFIG_TOKEN, OauthPublicApiConfig } from '@modules/oa
 import { OauthProviderApiModule } from '@modules/oauth-provider/oauth-provider-api.module';
 import { OAuthApiModule } from '@modules/oauth/oauth-api.module';
 import { PROVISIONING_PUBLIC_API_CONFIG, ProvisioningPublicApiConfig } from '@modules/provisioning';
+import { PasswordRecoveryApiModule } from '@modules/password-recovery/password-recovery-api.module';
 import { PseudonymApiModule } from '@modules/pseudonym/pseudonym-api.module';
 import {
 	REGISTRATION_PUBLIC_API_CONFIG_TOKEN,
@@ -110,6 +111,7 @@ const serverModules = [
 	CoreModule,
 	CourseApiModule,
 	AuthenticationApiModule,
+	PasswordRecoveryApiModule,
 	AuthGuardModule.register([
 		{
 			option: AuthGuardOptions.JWT,
