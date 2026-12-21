@@ -5,6 +5,7 @@ import {
 	PasswordRecoveryRequestBody,
 	PasswordRecoveryResetBody,
 	PasswordRecoveryTokenBody,
+	PasswordRecoveryValidationResponse,
 } from './password-recovery.dto';
 import { PasswordRecoveryService } from './password-recovery.service';
 
@@ -24,16 +25,16 @@ export class PasswordRecoveryController {
 	@Post('validate')
 	@HttpCode(HttpStatus.OK)
 	@ApiOperation({ summary: 'Validate a password recovery token' })
-	@ApiResponse({ status: HttpStatus.OK, schema: { example: { valid: true } } })
-	public validateToken(@Body() body: PasswordRecoveryTokenBody): Promise<{ valid: boolean }> {
+	@ApiResponse({ status: HttpStatus.OK, type: PasswordRecoveryValidationResponse })
+	public validateToken(@Body() body: PasswordRecoveryTokenBody): Promise<PasswordRecoveryValidationResponse> {
 		return this.passwordRecoveryService.checkToken(body.token);
 	}
 
 	@Get(':token')
 	@HttpCode(HttpStatus.OK)
-	@ApiOperation({ summary: 'Check whether a password recovery token is usable' })
-	@ApiResponse({ status: HttpStatus.OK, schema: { example: { valid: true } } })
-	public checkToken(@Param('token') token: string): Promise<{ valid: boolean }> {
+	@ApiOperation({ summary: 'Check whether a password recovery token is usable', deprecated: true })
+	@ApiResponse({ status: HttpStatus.OK, type: PasswordRecoveryValidationResponse })
+	public checkToken(@Param('token') token: string): Promise<PasswordRecoveryValidationResponse> {
 		return this.passwordRecoveryService.checkToken(token);
 	}
 
