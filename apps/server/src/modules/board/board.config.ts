@@ -12,6 +12,11 @@ export class BoardPublicApiConfig {
 	@IsBoolean()
 	public featureMediaShelfEnabled = false;
 
+	@ConfigProperty('FEATURE_BOARD_READ_ONLY_POLLING_ENABLED')
+	@StringToBoolean()
+	@IsBoolean()
+	public featureBoardReadOnlyPollingEnabled = false;
+
 	@ConfigProperty('FEATURE_BOARD_READERS_CAN_EDIT_TOGGLE')
 	@StringToBoolean()
 	@IsBoolean()

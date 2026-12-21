@@ -1,3 +1,4 @@
+import { JwtWhitelistAdapter } from '@infra/jwt-whitelist';
 import { EntityManager, ObjectId } from '@mikro-orm/mongodb';
 import { accountFactory } from '@modules/account/testing';
 import { GroupEntityTypes } from '@modules/group/entity';
@@ -164,6 +165,21 @@ describe(`board lookup in room (api)`, () => {
 	});
 
 	describe('When user has only view rights in room', () => {
+		it('should authenticate a polling request without extending the session', async () => {
+			const { accountWithViewRole, columnBoardNode } = await setup();
+			const loggedInClient = await new TestApiClientBuilder(app, baseRouteName).build(accountWithViewRole);
+			const spy = jest.spyOn(JwtWhitelistAdapter.prototype, 'isWhitelisted');
+
+			try {
+				const response = await loggedInClient.get(columnBoardNode.id).set('X-SC-Background-Request', 'true');
+
+				expect(response.status).toEqual(200);
+				expect(spy).toHaveBeenCalledWith(expect.any(String), expect.any(String), false);
+			} finally {
+				spy.mockRestore();
+			}
+		});
+
 		it('should return status 200', async () => {
 			const { accountWithViewRole, columnBoardNode } = await setup();
 
