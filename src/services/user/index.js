@@ -102,7 +102,7 @@ module.exports = (app) => {
 	firstLoginService.hooks(firstLoginHooks);
 
 	const adminStudentsRoute = '/users/admin/students';
-	app.use(adminStudentsRoute, new AdminUsers.AdminUsers('student'));
+	app.use(adminStudentsRoute, new AdminUsers.AdminUsers('student'), { methods: ['patch'] });
 	const adminStudentsService = app.service(adminStudentsRoute);
 	adminStudentsService.hooks(AdminUsers.adminHookGenerator('STUDENT'));
 

@@ -1,6 +1,5 @@
 const { expect } = require('chai');
 const sinon = require('sinon');
-const { MethodNotAllowed } = require('@feathersjs/errors');
 const { getServiceOptions } = require('@feathersjs/feathers');
 const appPromise = require('../../../../src/app');
 const testObjects = require('../../helpers/testObjects')(appPromise());
@@ -11,8 +10,6 @@ const { BadRequest, Forbidden, NotFound } = require('../../../../src/errors');
 const chai = require('chai');
 const { default: chaiAsPromised } = require('chai-as-promised');
 chai.use(chaiAsPromised);
-
-const testGenericErrorMessage = "You don't have one of the permissions: STUDENT_LIST.";
 
 describe('AdminUsersService', () => {
 	let app;
@@ -42,72 +39,24 @@ describe('AdminUsersService', () => {
 	});
 
 	it('is properly registered', () => {
-		expect(adminStudentsService).to.not.equal(undefined);
+		expect(getServiceOptions(adminStudentsService).methods).to.deep.equal(['patch']);
 	});
 
-	it('does not allow student user creation if school is external', async () => {
-		const schoolService = app.service('/schools');
-		const serviceCreatedSchool = await schoolService.create({ name: 'test', ldapSchoolIdentifier: 'testId' });
-		const { _id: schoolId } = serviceCreatedSchool;
-		const admin = await testObjects.createTestUser({ roles: ['administrator'], schoolId });
-		const params = await testObjects.generateRequestParamsFromUser(admin);
-		const mockData = {
-			firstName: 'testFirst',
-			lastName: 'testLast',
-			roles: ['student'],
-			schoolId,
-		};
-		await expect(adminStudentsService.create(mockData, params)).to.be.rejected;
-	});
-
-	it('does not allow user creation if email already exists', async () => {
-		const admin = await testObjects.createTestUser({ roles: ['administrator'] });
-		const params = await testObjects.generateRequestParamsFromUser(admin);
-		const mockData = {
-			firstName: 'testFirst',
-			lastName: 'testLast',
-			email: 'studentTestTwo@de.de',
-			roles: ['student'],
-			schoolId: admin.schoolId,
-		};
-		// creates first student with unique data
-		const student = await adminStudentsService.create(mockData, params);
-		// creates second student with existent data
-		await expect(adminStudentsService.create(mockData, params)).to.be.rejected;
-		await app.service('usersModel').remove(student._id);
-	});
-
-	it('does not allow user creation if email is disposable', async () => {
-		const admin = await testObjects.createTestUser({ roles: ['administrator'] });
-		const params = await testObjects.generateRequestParamsFromUser(admin);
-		const mockData = {
-			firstName: 'testFirst',
-			lastName: 'testLast',
-			email: 'disposable@20minutemail.com',
-			roles: ['student'],
-			schoolId: admin.schoolId,
-		};
-		// creates student with disposable email
-		await expect(adminStudentsService.create(mockData, params)).to.be.rejected;
-	});
-
-	it('does not allow to create a student in another school', async () => {
-		const { _id: schoolId } = await testObjects.createTestSchool();
-		const { _id: otherSchoolId } = await testObjects.createTestSchool();
-		const admin = await testObjects.createTestUser({ roles: ['administrator'], schoolId });
-		const params = await testObjects.generateRequestParamsFromUser(admin);
-		const email = 'studentotherschool@de.de';
-
-		await expect(
-			adminStudentsService.create(
-				{ firstName: 'testFirst', lastName: 'testLast', email, schoolId: otherSchoolId },
-				params
-			)
-		).to.be.rejectedWith(Forbidden, 'You do not have valid permissions to access this.');
-
-		const usersOfOtherSchool = await app.service('usersModel').find({ query: { schoolId: otherSchoolId } });
-		expect(usersOfOtherSchool.total).to.equal(0);
-	});
+	for (const kind of ['students', 'teachers']) {
+		it(`rejects removed ${kind} methods over HTTP and internally`, async () => {
+			const service = app.service(`/users/admin/${kind}`);
+			for (const method of ['get', 'create', 'update']) {
+				expect(service[method]).to.equal(undefined);
+			}
+			for (const [method, suffix] of [['GET', ''], ['GET', '/id'], ['POST', ''], ['PUT', '/id'], ['DELETE', '/id']]) {
+				const response = await fetch(`http://localhost:${server.address().port}/users/admin/${kind}${suffix}`, {
+					method,
+				});
+				expect(response.status).to.equal(405);
+				await response.text();
+			}
+		});
+	}
 
 	it('allows to patch with the schoolId of the own school', async () => {
 		const { _id: schoolId } = await testObjects.createTestSchool();
@@ -195,86 +144,7 @@ describe('AdminUsersService', () => {
 		expect(result.roles[0].name).to.equal('teacher');
 	});
 
-	it('allows student creation with the role permission even when a school override denies it', async () => {
-		await testObjects.createTestRole({
-			name: 'studentCreatePerm',
-			permissions: ['STUDENT_CREATE'],
-		});
-		const school = await testObjects.createTestSchool({
-			name: 'testSchool',
-			permissions: { studentCreatePerm: { STUDENT_CREATE: null } },
-		});
-		const testUser = await testObjects.createTestUser({
-			firstName: 'testUser',
-			lastName: 'lastTestUser',
-			roles: ['studentCreatePerm'],
-			schoolId: school._id,
-		});
-		const params = await testObjects.generateRequestParamsFromUser(testUser);
-		const studentData = {
-			firstName: 'testCreateStudent',
-			lastName: 'lastTestCreateStudent',
-			email: 'testCreateStudent@de.de',
-			roles: ['student'],
-			schoolId: school._id,
-		};
-		const student = await adminStudentsService.create(studentData, params);
-		expect(student).to.not.be.undefined;
-		expect(student.firstName).to.equals('testCreateStudent');
-		await app.service('usersModel').remove(student._id);
-	});
-
-	it('denies student creation without the role permission even when a school override grants it', async () => {
-		await testObjects.createTestRole({
-			name: 'noStudentCreatePerm',
-			permissions: [],
-		});
-		const school = await testObjects.createTestSchool({
-			name: 'testSchool',
-			permissions: { noStudentCreatePerm: { STUDENT_CREATE: true } },
-		});
-		const testUser = await testObjects.createTestUser({
-			firstName: 'testUser',
-			roles: ['noStudentCreatePerm'],
-			schoolId: school._id,
-		});
-		const params = await testObjects.generateRequestParamsFromUser(testUser);
-		const studentData = await testObjects.createTestUser({
-			firstName: 'testCreateStudent',
-			roles: ['student'],
-			schoolId: school._id,
-		});
-		await expect(adminStudentsService.create(studentData, params)).to.be.rejectedWith(
-			Forbidden,
-			"You don't have one of the permissions: STUDENT_CREATE."
-		);
-	});
-
-	describe('get', () => {
-		it('returns the user for internal calls', async () => {
-			const user = await testObjects.createTestUser({ roles: ['student'] });
-
-			const result = await adminStudentsService.get(user._id);
-
-			expect(equalIds(result._id, user._id)).to.equal(true);
-			expect(equalIds(result.schoolId, user.schoolId)).to.equal(true);
-		});
-
-		it('throws BadRequest if no id is given', async () => {
-			await expect(adminStudentsService.get(undefined)).to.be.rejectedWith(BadRequest, 'id is required');
-		});
-
-		it('is not available for external requests', async () => {
-			const { _id: otherSchoolId } = await testObjects.createTestSchool();
-			const user = await testObjects.createTestUser({ roles: ['student'] });
-			const admin = await testObjects.createTestUser({ roles: ['administrator'], schoolId: otherSchoolId });
-			const params = await testObjects.generateRequestParamsFromUser(admin);
-
-			await expect(adminStudentsService.get(user._id, params)).to.be.rejectedWith(MethodNotAllowed);
-		});
-	});
-
-	describe('patch and update', () => {
+	describe('patch', () => {
 		afterEach(async () => {
 			await testObjects.cleanup();
 		});
@@ -450,8 +320,6 @@ describe('AdminUsersService', () => {
 			updateFromDifferentSchool('student', 'patch', adminStudentsService));
 		it('do not allow patch teacher from other schools', () =>
 			updateFromDifferentSchool('teacher', 'patch', adminTeachersService));
-		it('do not allow update students from other schools', () =>
-			updateFromDifferentSchool('student', 'update', adminStudentsService));
 		const updateUserWithOtherRole = async (type) => {
 			const school = await testObjects.createTestSchool();
 			const admin = await testObjects.createTestUser({ roles: ['administrator'], schoolId: school._id });
@@ -485,8 +353,6 @@ describe('AdminUsersService', () => {
 
 		it('do not allow patch users without the student role via the students route', () =>
 			updateUserWithOtherRole('patch'));
-		it('do not allow update users without the student role via the students route', () =>
-			updateUserWithOtherRole('update'));
 
 		const useEmailTwice = async (role, type, service) => {
 			const school = await testObjects.createTestSchool({

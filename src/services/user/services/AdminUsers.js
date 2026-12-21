@@ -6,20 +6,17 @@ const moment = require('moment');
 
 const { Forbidden, BadRequest } = require('../../../errors');
 const {
-	hasPermission,
 	hasSchoolPermission,
 	blockDisposableEmail,
 	restrictToCurrentSchool,
 	transformToDataTransferObject,
 } = require('../../../hooks');
 const { equal: equalIds } = require('../../../helper/compare').ObjectId;
-const { protectImmutableAttributes, rejectLegacySendRegistration } = require('../hooks/userService');
+const { protectImmutableAttributes } = require('../hooks/userService');
 
 const constants = require('../../../utils/constants');
 
 const { userModel } = require('../model');
-
-const getCurrentUserInfo = (id) => userModel.findById(id).select('schoolId').lean().exec();
 
 class AdminUsers {
 	constructor(roleName) {
@@ -34,31 +31,6 @@ class AdminUsers {
 			});
 			this.role = role.data[0];
 		}
-	}
-
-	async get(_id, _params) {
-		if (!_id) throw new BadRequest('id is required');
-		const user = await this.app.service('usersModel').get(_id, _params);
-		return user;
-	}
-
-	async create(_data, _params) {
-		const currentUserId = _params.account.userId.toString();
-		const { schoolId } = await getCurrentUserInfo(currentUserId);
-		await this.checkIfExternallyManaged(schoolId);
-		const { email } = _data;
-		await this.checkMail(email);
-		await this.setRole();
-		return this.app.service('usersModel').create({
-			..._data,
-			schoolId,
-			roles: [this.role._id],
-		});
-	}
-
-	async update(_id, _data, _params) {
-		// route should be blocked
-		return this.patch(_id, _data, _params);
 	}
 
 	async patch(_id, _data, _params) {
@@ -94,11 +66,6 @@ class AdminUsers {
 		return createdUser;
 	}
 
-	/**
-	 * Should be used only in create in future, t
-	 * he user itself should get a flag to define if it is from a external system
-	 * @param {*} schoolId
-	 */
 	async checkIfExternallyManaged(schoolId) {
 		const { isExternal } = await this.app.service('schools').get(schoolId);
 		if (isExternal) {
@@ -199,13 +166,6 @@ class AdminUsers {
 const adminHookGenerator = (kind) => ({
 	before: {
 		all: [authenticate('jwt')],
-		create: [
-			restrictToCurrentSchool,
-			hasPermission(`${kind}_CREATE`),
-			rejectLegacySendRegistration,
-			blockDisposableEmail('email'),
-		],
-		update: [restrictToCurrentSchool,hasSchoolPermission(`${kind}_EDIT`), protectImmutableAttributes, blockDisposableEmail('email')],
 		patch: [restrictToCurrentSchool, hasSchoolPermission(`${kind}_EDIT`), protectImmutableAttributes, blockDisposableEmail('email')],
 	},
 	after: {
