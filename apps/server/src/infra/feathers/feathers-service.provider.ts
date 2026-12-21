@@ -41,6 +41,11 @@ export type FeathersServiceResponse = Record<string, any> | any[];
 export class FeathersServiceProvider {
 	constructor(@Inject(REQUEST) private request: Request) {}
 
+	/**
+	 * @deprecated Avoid adding new Nest dependencies on Feathers services. Prefer moving the required V1 behavior into Nest;
+	 * most V1 functionality can be replaced there directly. Keep this bridge only as a temporary exception when that
+	 * migration is unusually difficult, for example because other Feathers services still depend on the implementation.
+	 */
 	public getService(path: string): FeathersService {
 		const feathersApp = this.request.app.get('feathersApp') as Application;
 		if (feathersApp == null) {

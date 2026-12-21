@@ -991,64 +991,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/firstLogin'
-  /users/admin/students:
-    post:
-      parameters: []
-      responses:
-        '201':
-          description: created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/userAdmin'
-        '401':
-          description: not authenticated
-        '500':
-          description: general error
-      description: Creates a new resource with data.
-      summary: ''
-      tags:
-        - users
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/userAdmin'
   '/users/admin/students/{id}':
-    put:
-      parameters:
-        - in: path
-          name: id
-          description: ID of admin to update
-          schema:
-            type: string
-          required: true
-      responses:
-        '200':
-          description: success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/userAdmin'
-        '401':
-          description: not authenticated
-        '404':
-          description: not found
-        '500':
-          description: general error
-      description: Updates the resource identified by id using data.
-      summary: ''
-      tags:
-        - users
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/userAdmin'
     patch:
       parameters:
         - in: path
@@ -1081,57 +1024,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/userAdminBase'
-    delete:
-      parameters:
-        - in: path
-          name: id
-          description: ID of admin to remove
-          schema:
-            type: string
-          required: true
-      responses:
-        '200':
-          description: success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/userAdmin'
-        '401':
-          description: not authenticated
-        '404':
-          description: not found
-        '500':
-          description: general error
-      description: Removes the resource with id.
-      summary: ''
-      tags:
-        - users
-      security: []
-  /users/admin/teachers:
-    post:
-      parameters: []
-      responses:
-        '201':
-          description: created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/userAdmin'
-        '401':
-          description: not authenticated
-        '500':
-          description: general error
-      description: Creates a new resource with data.
-      summary: ''
-      tags:
-        - users
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/userAdmin'
   '/users/admin/teachers/{id}':
     patch:
       parameters:
@@ -1165,32 +1057,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/userAdminBase'
-    delete:
-      parameters:
-        - in: path
-          name: id
-          description: ID of admin to remove
-          schema:
-            type: string
-          required: true
-      responses:
-        '200':
-          description: success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/userAdmin'
-        '401':
-          description: not authenticated
-        '404':
-          description: not found
-        '500':
-          description: general error
-      description: Removes the resource with id.
-      summary: ''
-      tags:
-        - users
-      security: []
   /users/qrRegistrationLink:
     post:
       parameters: []
