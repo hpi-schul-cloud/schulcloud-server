@@ -107,7 +107,7 @@ module.exports = (app) => {
 	adminStudentsService.hooks(AdminUsers.adminHookGenerator('STUDENT'));
 
 	const adminTeachersRoute = '/users/admin/teachers';
-	app.use(adminTeachersRoute, new AdminUsers.AdminUsers('teacher'));
+	app.use(adminTeachersRoute, new AdminUsers.AdminUsers('teacher'), { methods: ['get', 'update', 'patch'] });
 	const adminTeachersService = app.service(adminTeachersRoute);
 	adminTeachersService.hooks(AdminUsers.adminHookGenerator('TEACHER'));
 

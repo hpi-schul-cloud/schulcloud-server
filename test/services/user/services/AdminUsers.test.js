@@ -592,23 +592,7 @@ describe('AdminTeachersService', () => {
 	});
 
 	it('does not allow teacher creation through the legacy service', async () => {
-		const admin = await testObjects.createTestUser({ roles: ['administrator'] });
-		const params = await testObjects.generateRequestParamsFromUser(admin);
-		const internalParams = { ...params };
-		delete internalParams.provider;
-		const teacherData = {
-			firstName: 'legacyEndpointTeacher',
-			lastName: 'test',
-			email: 'legacyEndpointTeacher@test.de',
-		};
-
-		await expect(adminTeachersService.create(teacherData, internalParams)).to.be.rejectedWith(MethodNotAllowed);
-		await expect(
-			adminTeachersService.create(teacherData, { ...params, provider: 'rest' })
-		).to.be.rejectedWith(MethodNotAllowed);
-
-		const createdUsers = await app.service('usersModel').find({ query: { email: teacherData.email } });
-		expect(createdUsers.total).to.equal(0);
+		expect(adminTeachersService.create).to.equal(undefined);
 	});
 
 });

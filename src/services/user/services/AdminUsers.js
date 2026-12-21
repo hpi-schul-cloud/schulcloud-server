@@ -2,7 +2,6 @@
 /* eslint-disable class-methods-use-this */
 /* eslint-disable no-underscore-dangle */
 const { authenticate } = require('@feathersjs/authentication').hooks;
-const { disallow } = require('feathers-hooks-common');
 const moment = require('moment');
 
 const { Forbidden, BadRequest } = require('../../../errors');
@@ -201,7 +200,6 @@ const adminHookGenerator = (kind) => ({
 	before: {
 		all: [authenticate('jwt')],
 		create: [
-			...(kind === 'TEACHER' ? [disallow()] : []),
 			restrictToCurrentSchool,
 			hasPermission(`${kind}_CREATE`),
 			rejectLegacySendRegistration,
