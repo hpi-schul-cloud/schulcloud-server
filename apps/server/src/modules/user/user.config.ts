@@ -28,6 +28,11 @@ export class UserPublicApiConfig {
 	@IsBoolean()
 	@StringToBoolean()
 	public calendarServiceEnabled = true;
+
+	@ConfigProperty('FEATURE_SCHOOL_MATERIAL_TRANSFER_ENABLED')
+	@IsBoolean()
+	@StringToBoolean()
+	public featureSchoolMaterialTransferEnabled = false;
 }
 
 @Configuration()

@@ -974,4 +974,44 @@ describe(GroupRepo.name, () => {
 			expect(updatedGroup?.users[0].user.id).toEqual(otherUserId);
 		});
 	});
+
+	describe('removeUserReferenceExceptRoomGroups', () => {
+		const setup = async () => {
+			const user = userFactory.buildWithId();
+			const role = roleFactory.buildWithId({ name: RoleName.ROOMOWNER });
+			const roomGroup = groupEntityFactory.buildWithId({
+				type: GroupEntityTypes.ROOM,
+				users: [new GroupUserEmbeddable({ user, role })],
+			});
+			const classGroup = groupEntityFactory.buildWithId({
+				type: GroupEntityTypes.CLASS,
+				users: [new GroupUserEmbeddable({ user, role })],
+			});
+
+			await em.persist([user, role, roomGroup, classGroup]).flush();
+			em.clear();
+
+			return { userId: user.id, roomGroup, classGroup };
+		};
+
+		it('should remove the user from groups that are not room groups', async () => {
+			const { userId, classGroup } = await setup();
+
+			const numberOfUpdatedGroups = await repo.removeUserReferenceExceptRoomGroups(userId);
+
+			const updatedClassGroup = await em.findOneOrFail(GroupEntity, classGroup.id);
+			expect(updatedClassGroup.users).toHaveLength(0);
+			expect(numberOfUpdatedGroups).toEqual(1);
+		});
+
+		it('should keep the user in room groups', async () => {
+			const { userId, roomGroup } = await setup();
+
+			await repo.removeUserReferenceExceptRoomGroups(userId);
+
+			const updatedRoomGroup = await em.findOneOrFail(GroupEntity, roomGroup.id);
+			expect(updatedRoomGroup.users).toHaveLength(1);
+			expect(updatedRoomGroup.users[0].user.id).toEqual(userId);
+		});
+	});
 });

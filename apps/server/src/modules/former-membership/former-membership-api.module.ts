@@ -1,11 +1,12 @@
 import { RegisterTimeoutConfig } from '@core/interceptor/register-timeout-config.decorator';
+import { ConfigurationModule } from '@infra/configuration';
 import { AuthorizationModule } from '@modules/authorization';
 import { CourseModule } from '@modules/course';
 import { LearnroomModule } from '@modules/learnroom';
 import { RoomModule } from '@modules/room';
 import { RoomMembershipModule } from '@modules/room-membership';
 import { SagaModule } from '@modules/saga';
-import { UserModule } from '@modules/user';
+import { USER_PUBLIC_API_CONFIG_TOKEN, UserModule, UserPublicApiConfig } from '@modules/user';
 import { Module } from '@nestjs/common';
 import { FormerMembershipController, FormerMembershipUc } from './api';
 import { SchoolMaterialTransferRequestRepo } from './repo';
@@ -21,6 +22,7 @@ import { FORMER_MEMBERSHIP_TIMEOUT_CONFIG_TOKEN, FormerMembershipTimeoutConfig }
 		RoomMembershipModule,
 		LearnroomModule,
 		SagaModule,
+		ConfigurationModule.register(USER_PUBLIC_API_CONFIG_TOKEN, UserPublicApiConfig),
 	],
 	controllers: [FormerMembershipController],
 	providers: [

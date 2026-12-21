@@ -146,6 +146,9 @@ export class ConfigResponse {
 	CALENDAR_SERVICE_ENABLED: boolean;
 
 	@ApiProperty()
+	FEATURE_SCHOOL_MATERIAL_TRANSFER_ENABLED: boolean;
+
+	@ApiProperty()
 	FEATURE_COPY_SERVICE_ENABLED: boolean;
 
 	@ApiProperty()
@@ -301,6 +304,7 @@ export class ConfigResponse {
 		this.ADMIN_TABLES_DISPLAY_CONSENT_COLUMN = config.adminTablesDisplayConsentColumn;
 		this.ALERT_STATUS_URL = config.alertStatusUrl;
 		this.CALENDAR_SERVICE_ENABLED = config.calendarServiceEnabled;
+		this.FEATURE_SCHOOL_MATERIAL_TRANSFER_ENABLED = config.featureSchoolMaterialTransferEnabled;
 		this.FEATURE_QUICK_NAVIGATION_ENABLED = config.featureQuickNavigationEnabled;
 		this.FEATURE_FWU_CONTENT_ENABLED = config.fwuContentEnabled;
 		this.TEACHER_STUDENT_VISIBILITY__IS_CONFIGURABLE = config.teacherStudentVisibilityIsConfigurable;

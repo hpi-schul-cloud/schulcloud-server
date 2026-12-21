@@ -7,8 +7,9 @@ import { GroupEntity, GroupEntityTypes } from '@modules/group/entity';
 import { RoomMembershipService } from '@modules/room-membership';
 import { RoomService } from '@modules/room';
 import { SagaService } from '@modules/saga';
-import { User, UserService } from '@modules/user';
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { User, USER_PUBLIC_API_CONFIG_TOKEN, UserPublicApiConfig, UserService } from '@modules/user';
+import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { FeatureDisabledLoggableException } from '@shared/common/loggable-exception';
 import { Permission } from '@shared/domain/interface';
 import { EntityId } from '@shared/domain/types';
 import { EntityManager, ObjectId } from '@mikro-orm/mongodb';
@@ -30,7 +31,8 @@ export class FormerMembershipUc {
 		private readonly courseCopyService: CourseCopyService,
 		private readonly sagaService: SagaService,
 		private readonly transferRequestRepo: SchoolMaterialTransferRequestRepo,
-		private readonly authorizationService: AuthorizationService
+		private readonly authorizationService: AuthorizationService,
+		@Inject(USER_PUBLIC_API_CONFIG_TOKEN) private readonly userConfig: UserPublicApiConfig
 	) {}
 
 	/**
@@ -39,6 +41,8 @@ export class FormerMembershipUc {
 	 * - Rooms: where user is in room group users and group.organization != user.schoolId
 	 */
 	public async list(userId: EntityId): Promise<FormerMembershipListItemResponse[]> {
+		this.checkFeatureEnabled();
+
 		const user = await this.userService.findById(userId);
 		const currentSchoolId = user?.schoolId;
 
@@ -117,6 +121,8 @@ export class FormerMembershipUc {
 		type: FormerMembershipType,
 		refId: EntityId
 	): Promise<TransferFormerMembershipResponse> {
+		this.checkFeatureEnabled();
+
 		const user = await this.authorizationService.getUserWithPermissions(userId);
 		const currentSchoolId = user.school?.id;
 
@@ -223,6 +229,8 @@ export class FormerMembershipUc {
 	 * Bulk transfers all available former course and room memberships into the user's current school.
 	 */
 	public async transferAll(userId: EntityId): Promise<TransferAllFormerMembershipsResponse> {
+		this.checkFeatureEnabled();
+
 		const items = await this.list(userId);
 		const results: TransferFormerMembershipResponse[] = [];
 		let transferred = 0;
@@ -260,6 +268,8 @@ export class FormerMembershipUc {
 	 * Cleans up the teacher from the old course/group and creates an audit record.
 	 */
 	public async discard(userId: EntityId, type: FormerMembershipType, refId: EntityId): Promise<void> {
+		this.checkFeatureEnabled();
+
 		const user = await this.authorizationService.getUserWithPermissions(userId);
 		let name = '';
 		let originSchoolId = '';
@@ -347,5 +357,11 @@ export class FormerMembershipUc {
 		const secondarySchoolIds = (user.secondarySchools ?? []).map(({ school }) => school.id);
 
 		return [user.school?.id, ...secondarySchoolIds].includes(schoolId);
+	}
+
+	private checkFeatureEnabled(): void {
+		if (!this.userConfig.featureSchoolMaterialTransferEnabled) {
+			throw new FeatureDisabledLoggableException('FEATURE_SCHOOL_MATERIAL_TRANSFER_ENABLED');
+		}
 	}
 }

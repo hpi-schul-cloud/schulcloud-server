@@ -8,7 +8,7 @@ import { EntityId } from '@shared/domain/types';
 import { BaseDomainObjectRepo } from '@shared/repo/base-domain-object.repo';
 import { MongoPatterns } from '@shared/repo/mongo.patterns';
 import { Group, GroupAggregateScope, GroupFilter, GroupTypes } from '../domain';
-import { GroupEntity } from '../entity';
+import { GroupEntity, GroupEntityTypes } from '../entity';
 import { GroupDomainMapper, GroupTypesToGroupEntityTypesMapping } from './group-domain.mapper';
 import { GroupScope } from './group.scope';
 
@@ -152,6 +152,17 @@ export class GroupRepo extends BaseDomainObjectRepo<Group, GroupEntity> {
 	public async removeUserReference(userId: EntityId): Promise<number> {
 		const scope: GroupScope = new GroupScope();
 		scope.byUserId(userId);
+
+		const count = await this.em.nativeUpdate(GroupEntity, scope.query, {
+			$pull: { users: { user: new ObjectId(userId) } },
+		} as Partial<GroupEntity>);
+		return count;
+	}
+
+	public async removeUserReferenceExceptRoomGroups(userId: EntityId): Promise<number> {
+		const scope: GroupScope = new GroupScope();
+		scope.byUserId(userId);
+		scope.addQuery({ type: { $ne: GroupEntityTypes.ROOM } });
 
 		const count = await this.em.nativeUpdate(GroupEntity, scope.query, {
 			$pull: { users: { user: new ObjectId(userId) } },

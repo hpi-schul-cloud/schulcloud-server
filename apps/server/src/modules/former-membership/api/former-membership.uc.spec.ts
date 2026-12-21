@@ -8,9 +8,10 @@ import { CourseCopyService } from '@modules/learnroom';
 import { RoomService } from '@modules/room';
 import { RoomMembershipService } from '@modules/room-membership';
 import { SagaService } from '@modules/saga';
-import { UserService } from '@modules/user';
+import { USER_PUBLIC_API_CONFIG_TOKEN, UserPublicApiConfig, UserService } from '@modules/user';
 import { userDoFactory } from '@modules/user/testing';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { FeatureDisabledLoggableException } from '@shared/common/loggable-exception';
 import { Permission } from '@shared/domain/interface';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { EntityManager, ObjectId } from '@mikro-orm/mongodb';
@@ -29,6 +30,7 @@ describe('FormerMembershipUc', () => {
 	let sagaService: DeepMocked<SagaService>;
 	let transferRequestRepo: DeepMocked<SchoolMaterialTransferRequestRepo>;
 	let authorizationService: DeepMocked<AuthorizationService>;
+	let userConfig: UserPublicApiConfig;
 
 	beforeAll(async () => {
 		module = await Test.createTestingModule({
@@ -43,6 +45,7 @@ describe('FormerMembershipUc', () => {
 				{ provide: SagaService, useValue: createMock<SagaService>() },
 				{ provide: SchoolMaterialTransferRequestRepo, useValue: createMock<SchoolMaterialTransferRequestRepo>() },
 				{ provide: AuthorizationService, useValue: createMock<AuthorizationService>() },
+				{ provide: USER_PUBLIC_API_CONFIG_TOKEN, useValue: new UserPublicApiConfig() },
 			],
 		}).compile();
 
@@ -56,6 +59,11 @@ describe('FormerMembershipUc', () => {
 		sagaService = module.get(SagaService);
 		transferRequestRepo = module.get(SchoolMaterialTransferRequestRepo);
 		authorizationService = module.get(AuthorizationService);
+		userConfig = module.get(USER_PUBLIC_API_CONFIG_TOKEN);
+	});
+
+	beforeEach(() => {
+		userConfig.featureSchoolMaterialTransferEnabled = true;
 	});
 
 	afterAll(async () => {
@@ -444,6 +452,32 @@ describe('FormerMembershipUc', () => {
 			await expect(uc.discard(userId, 'room', roomId)).rejects.toThrow(ForbiddenException);
 			expect(roomMembershipService.removeMembersFromRoom).not.toHaveBeenCalled();
 			expect(transferRequestRepo.create).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('when the school material transfer feature is disabled', () => {
+		beforeEach(() => {
+			userConfig.featureSchoolMaterialTransferEnabled = false;
+		});
+
+		it('list should throw FeatureDisabledLoggableException', async () => {
+			await expect(uc.list(userId)).rejects.toThrow(FeatureDisabledLoggableException);
+		});
+
+		it('transfer should throw FeatureDisabledLoggableException', async () => {
+			await expect(uc.transfer(userId, 'course', new ObjectId().toHexString())).rejects.toThrow(
+				FeatureDisabledLoggableException
+			);
+		});
+
+		it('transferAll should throw FeatureDisabledLoggableException', async () => {
+			await expect(uc.transferAll(userId)).rejects.toThrow(FeatureDisabledLoggableException);
+		});
+
+		it('discard should throw FeatureDisabledLoggableException', async () => {
+			await expect(uc.discard(userId, 'room', new ObjectId().toHexString())).rejects.toThrow(
+				FeatureDisabledLoggableException
+			);
 		});
 	});
 });
