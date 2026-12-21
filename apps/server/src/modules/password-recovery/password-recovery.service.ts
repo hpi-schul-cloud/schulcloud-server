@@ -21,12 +21,12 @@ export class PasswordRecoveryService {
 	) {}
 
 	public async requestRecovery(username: string): Promise<void> {
-		const normalizedUsername = username.trim().toLowerCase();
-		if (this.config.blockDisposableEmail && isDisposableEmail(normalizedUsername)) {
+		const trimmedUsername = username.trim();
+		if (this.config.blockDisposableEmail && isDisposableEmail(trimmedUsername)) {
 			return;
 		}
 
-		const [accounts] = await this.accountService.searchByUsernameExactMatch(normalizedUsername);
+		const [accounts] = await this.accountService.searchByUsernameExactMatch(trimmedUsername);
 		const account = accounts[0];
 		if (!account?.userId) {
 			return;

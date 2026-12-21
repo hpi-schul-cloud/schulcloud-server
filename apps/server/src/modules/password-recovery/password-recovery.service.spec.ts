@@ -44,7 +44,7 @@ describe('PasswordRecoveryService', () => {
 		accountService.searchByUsernameExactMatch.mockResolvedValue([[], 0]);
 
 		await expect(service.requestRecovery(' MISSING@example.org ')).resolves.toBeUndefined();
-		expect(accountService.searchByUsernameExactMatch).toHaveBeenCalledWith('missing@example.org');
+		expect(accountService.searchByUsernameExactMatch).toHaveBeenCalledWith('MISSING@example.org');
 		expect(mailService.send).not.toHaveBeenCalled();
 	});
 
@@ -79,8 +79,9 @@ describe('PasswordRecoveryService', () => {
 			lastName: 'Lovelace',
 		});
 
-		await service.requestRecovery('user@example.org');
+		await service.requestRecovery(' User@example.org ');
 
+		expect(accountService.searchByUsernameExactMatch).toHaveBeenCalledWith('User@example.org');
 		expect(recoveryRepo.create).toHaveBeenCalledWith(
 			'account-id',
 			expect.stringMatching(/^[\w-]{32}$/),
