@@ -2,6 +2,7 @@ import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { JwtWhitelistAdapter } from '@infra/jwt-whitelist';
 import { UnauthorizedException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
+import { type Request } from 'express';
 import { JWT_AUTH_GUARD_CONFIG_TOKEN, type JwtAuthGuardConfig } from '../config';
 import { jwtPayloadFactory } from '../testing';
 import { JwtStrategy } from './jwt.strategy';
@@ -56,13 +57,31 @@ describe('jwt strategy', () => {
 
 		it('should check jwt for being whitelisted', async () => {
 			const { mockJwtPayload } = setup();
-			await strategy.validate(mockJwtPayload);
-			expect(validationAdapter.isWhitelisted).toHaveBeenCalledWith(mockJwtPayload.accountId, mockJwtPayload.jti);
+			await strategy.validate(createMock<Request>({ method: 'GET', headers: {} }), mockJwtPayload);
+			expect(validationAdapter.isWhitelisted).toHaveBeenCalledWith(mockJwtPayload.accountId, mockJwtPayload.jti, true);
+		});
+
+		it('should authenticate a background GET without extending the session', async () => {
+			const { mockJwtPayload } = setup();
+			const request = createMock<Request>({ method: 'GET', headers: { 'x-sc-background-request': 'true' } });
+
+			await strategy.validate(request, mockJwtPayload);
+
+			expect(validationAdapter.isWhitelisted).toHaveBeenCalledWith(mockJwtPayload.accountId, mockJwtPayload.jti, false);
+		});
+
+		it('should extend the session for a write request', async () => {
+			const { mockJwtPayload } = setup();
+			const request = createMock<Request>({ method: 'POST', headers: { 'x-sc-background-request': 'true' } });
+
+			await strategy.validate(request, mockJwtPayload);
+
+			expect(validationAdapter.isWhitelisted).toHaveBeenCalledWith(mockJwtPayload.accountId, mockJwtPayload.jti, true);
 		});
 
 		it('should return user', async () => {
 			const { mockJwtPayload } = setup();
-			const user = await strategy.validate(mockJwtPayload);
+			const user = await strategy.validate(createMock<Request>({ method: 'GET', headers: {} }), mockJwtPayload);
 			expect(user).toMatchObject({
 				userId: mockJwtPayload.userId,
 				roles: [mockJwtPayload.roles[0]],
@@ -86,7 +105,9 @@ describe('jwt strategy', () => {
 
 		it('should throw an UnauthorizedException', async () => {
 			const { mockJwtPayload } = setup();
-			await expect(() => strategy.validate(mockJwtPayload)).rejects.toThrow(UnauthorizedException);
+			await expect(() =>
+				strategy.validate(createMock<Request>({ method: 'GET', headers: {} }), mockJwtPayload)
+			).rejects.toThrow(UnauthorizedException);
 		});
 	});
 
@@ -105,7 +126,7 @@ describe('jwt strategy', () => {
 		it('should return user with isServiceAccount flag preserved', async () => {
 			const { mockJwtPayload } = setup();
 
-			const user = await strategy.validate(mockJwtPayload);
+			const user = await strategy.validate(createMock<Request>({ method: 'GET', headers: {} }), mockJwtPayload);
 
 			expect(user.isServiceAccount).toBe(true);
 		});
