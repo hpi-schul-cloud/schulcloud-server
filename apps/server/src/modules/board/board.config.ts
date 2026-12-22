@@ -1,12 +1,20 @@
 import { ConfigProperty, Configuration } from '@infra/configuration';
 import { StringToBoolean } from '@shared/controller/transformer';
-import { IsBoolean, IsString, IsUrl } from 'class-validator';
+import { IsBoolean, IsInt, IsString, IsUrl, Min } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export const BOARD_CONFIG_TOKEN = 'BOARD_CONFIG_TOKEN';
 export const BOARD_PUBLIC_API_CONFIG_TOKEN = 'BOARD_PUBLIC_API_CONFIG_TOKEN';
 
 @Configuration()
 export class BoardPublicApiConfig {
+	/** Delay between reader refreshes, in milliseconds. */
+	@ConfigProperty('BOARD_READER_REFRESH_INTERVAL_MS')
+	@Type(() => Number)
+	@IsInt()
+	@Min(5000)
+	public boardReaderRefreshIntervalMs = 5000;
+
 	@ConfigProperty('FEATURE_MEDIA_SHELF_ENABLED')
 	@StringToBoolean()
 	@IsBoolean()
