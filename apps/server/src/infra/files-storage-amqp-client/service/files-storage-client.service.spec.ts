@@ -5,6 +5,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { FileRecordParentType } from '../interfaces';
 import { FilesStorageClientMapper } from '../mapper';
 import { copyFilesRequestInfoFactory, fileRequestInfoFactory } from '../testing';
+import { FileCopyRetryContext } from './file-copy-retry.context';
 import { FilesStorageClientAdapterService } from './files-storage-client.service';
 import { FilesStorageProducer } from './files-storage.producer';
 
@@ -38,6 +39,143 @@ describe('FilesStorageClientAdapterService', () => {
 
 	afterEach(() => {
 		jest.resetAllMocks();
+	});
+
+	describe('copyFilesOfParent inside a file copy retry context', () => {
+		const options = { budgetMs: 1000, delayMs: 1, maxAttempts: 3 };
+
+		afterEach(() => {
+			jest.restoreAllMocks();
+		});
+
+		const setup = () => {
+			const param = copyFilesRequestInfoFactory.build({
+				userId: new ObjectId().toHexString(),
+				source: fileRequestInfoFactory.build(),
+				target: fileRequestInfoFactory.build(),
+			});
+			const sourceId = new ObjectId().toHexString();
+			const failedResponse = [{ sourceId, name: 'arbeitsblatt.pdf' }];
+			const successResponse = [{ id: new ObjectId().toHexString(), sourceId, name: 'arbeitsblatt.pdf' }];
+			client.deleteFilesOfParent.mockResolvedValue([]);
+
+			return { param, failedResponse, successResponse };
+		};
+
+		it('should copy only once if all files were copied', async () => {
+			const { param, successResponse } = setup();
+			client.copyFilesOfParent.mockResolvedValueOnce(successResponse);
+
+			const { result, failedFiles } = await FileCopyRetryContext.run(options, () => service.copyFilesOfParent(param));
+
+			expect(client.copyFilesOfParent).toHaveBeenCalledTimes(1);
+			expect(client.deleteFilesOfParent).not.toHaveBeenCalled();
+			expect(result[0].id).toEqual(successResponse[0].id);
+			expect(failedFiles).toEqual([]);
+		});
+
+		it('should delete the files of the target and copy again if a file was not copied', async () => {
+			const { param, failedResponse, successResponse } = setup();
+			client.copyFilesOfParent.mockResolvedValueOnce(failedResponse).mockResolvedValueOnce(successResponse);
+
+			const { result, failedFiles } = await FileCopyRetryContext.run(options, () => service.copyFilesOfParent(param));
+
+			expect(client.copyFilesOfParent).toHaveBeenCalledTimes(2);
+			expect(client.deleteFilesOfParent).toHaveBeenCalledTimes(1);
+			expect(client.deleteFilesOfParent).toHaveBeenCalledWith(param.target.parentId);
+			expect(result[0].id).toEqual(successResponse[0].id);
+			expect(failedFiles).toEqual([]);
+		});
+
+		it('should copy again if the copy request failed', async () => {
+			const { param, successResponse } = setup();
+			client.copyFilesOfParent.mockRejectedValueOnce(new Error('rpc failed')).mockResolvedValueOnce(successResponse);
+
+			const { result, failedFiles } = await FileCopyRetryContext.run(options, () => service.copyFilesOfParent(param));
+
+			expect(client.copyFilesOfParent).toHaveBeenCalledTimes(2);
+			expect(result[0].id).toEqual(successResponse[0].id);
+			expect(failedFiles).toEqual([]);
+		});
+
+		it('should stop after the maximum number of attempts and report the failed file', async () => {
+			const { param, failedResponse } = setup();
+			client.copyFilesOfParent.mockResolvedValue(failedResponse);
+
+			const { result, failedFiles } = await FileCopyRetryContext.run(options, () => service.copyFilesOfParent(param));
+
+			expect(client.copyFilesOfParent).toHaveBeenCalledTimes(3);
+			expect(result[0].id).toBeUndefined();
+			expect(failedFiles).toEqual(['arbeitsblatt.pdf']);
+		});
+
+		it('should not copy again if the budget is used up', async () => {
+			const { param, failedResponse } = setup();
+			client.copyFilesOfParent.mockResolvedValue(failedResponse);
+
+			const { failedFiles } = await FileCopyRetryContext.run({ budgetMs: 0, delayMs: 1, maxAttempts: 3 }, () =>
+				service.copyFilesOfParent(param)
+			);
+
+			expect(client.copyFilesOfParent).toHaveBeenCalledTimes(1);
+			expect(failedFiles).toEqual(['arbeitsblatt.pdf']);
+		});
+
+		it('should share the budget between several copies', async () => {
+			const { param, failedResponse } = setup();
+			client.copyFilesOfParent.mockResolvedValue(failedResponse);
+
+			await FileCopyRetryContext.run({ budgetMs: 30, delayMs: 20, maxAttempts: 3 }, async () => {
+				await service.copyFilesOfParent(param);
+				await service.copyFilesOfParent(param);
+			});
+
+			// first copy: 1 attempt + 1 retry that uses up the budget, second copy: 1 attempt
+			expect(client.copyFilesOfParent).toHaveBeenCalledTimes(3);
+		});
+
+		it('should not copy again if the files of the target could not be deleted', async () => {
+			const { param, failedResponse } = setup();
+			client.copyFilesOfParent.mockResolvedValue(failedResponse);
+			client.deleteFilesOfParent.mockRejectedValueOnce(new Error('rpc failed'));
+
+			const { failedFiles } = await FileCopyRetryContext.run(options, () => service.copyFilesOfParent(param));
+
+			expect(client.copyFilesOfParent).toHaveBeenCalledTimes(1);
+			expect(failedFiles).toEqual(['arbeitsblatt.pdf']);
+		});
+
+		it('should report the files of the source and throw if the copy request still fails', async () => {
+			const { param } = setup();
+			const error = new Error('rpc failed');
+			client.copyFilesOfParent.mockRejectedValue(error);
+			jest.spyOn(service, 'listFilesOfParent').mockResolvedValueOnce([{ name: 'bild.png' }] as never);
+
+			const { failedFiles } = await FileCopyRetryContext.run(options, () =>
+				service.copyFilesOfParent(param).catch(() => [])
+			);
+
+			expect(client.copyFilesOfParent).toHaveBeenCalledTimes(3);
+			expect(failedFiles).toEqual(['bild.png']);
+		});
+
+		it('should throw the error of the copy request if it still fails', async () => {
+			const { param } = setup();
+			const error = new Error('rpc failed');
+			client.copyFilesOfParent.mockRejectedValue(error);
+			jest.spyOn(service, 'listFilesOfParent').mockRejectedValueOnce(new Error('rpc failed'));
+
+			await expect(FileCopyRetryContext.run(options, () => service.copyFilesOfParent(param))).rejects.toThrow(error);
+		});
+
+		it('should copy only once outside of a retry context', async () => {
+			const { param, failedResponse } = setup();
+			client.copyFilesOfParent.mockResolvedValue(failedResponse);
+
+			await service.copyFilesOfParent(param);
+
+			expect(client.copyFilesOfParent).toHaveBeenCalledTimes(1);
+		});
 	});
 
 	describe('copyFilesOfParent', () => {
