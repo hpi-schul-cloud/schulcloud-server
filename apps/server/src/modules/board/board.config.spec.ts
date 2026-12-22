@@ -13,13 +13,12 @@ describe('Board reader refresh interval', () => {
 		expect(await validate(config)).toEqual([]);
 	});
 
-	it('accepts a configured interval below the default', async () => {
+	it('accepts the minimum interval of one second', async () => {
 		const config = plainToInstance(BoardPublicApiConfig, { boardReaderRefreshIntervalMs: 1000 });
 		expect(await validate(config)).toEqual([]);
 	});
 
-	it('rejects a fractional interval', async () => {
-		const interval = 5000.5;
+	it.each([-1, 0, 999, 5000.5])('rejects invalid interval %s', async (interval) => {
 		const config = plainToInstance(BoardPublicApiConfig, { boardReaderRefreshIntervalMs: interval });
 		expect((await validate(config)).some((error) => error.property === 'boardReaderRefreshIntervalMs')).toBe(true);
 	});
