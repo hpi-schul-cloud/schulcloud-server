@@ -193,7 +193,7 @@ class AdminUsers {
 const adminHookGenerator = (kind) => ({
 	before: {
 		all: [authenticate('jwt')],
-		create: [restrictToCurrentSchool, hasSchoolPermission(`${kind}_CREATE`), blockDisposableEmail('email')],
+		create: [restrictToCurrentSchool, hasSchoolPermission(`${kind}_CREATE`), protectImmutableAttributes, blockDisposableEmail('email')],
 		update: [restrictToCurrentSchool,hasSchoolPermission(`${kind}_EDIT`), protectImmutableAttributes, blockDisposableEmail('email')],
 		patch: [restrictToCurrentSchool, hasSchoolPermission(`${kind}_EDIT`), protectImmutableAttributes, blockDisposableEmail('email')],
 	},

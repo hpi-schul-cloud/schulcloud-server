@@ -108,6 +108,33 @@ describe('AdminUsersService', () => {
 		expect(usersOfOtherSchool.total).to.equal(0);
 	});
 
+	['teacher', 'student'].forEach((roleName) => {
+		it(`ignores indexed superhero roles when creating a ${roleName}`, async () => {
+			const actingUser = await testObjects.createTestUser({ roles: ['teacher'] });
+			const params = await testObjects.generateRequestParamsFromUser(actingUser);
+			const superheroRole = (await app.service('/roles').find({ query: { name: 'superhero' } })).data[0];
+			const service = roleName === 'teacher' ? adminTeachersService : adminStudentsService;
+
+			const createdUser = await service.create(
+				{
+					firstName: 'Test',
+					lastName: 'User',
+					email: `${roleName}-indexed-role@test.de`,
+					schoolId: actingUser.schoolId,
+					'roles.1': [superheroRole._id],
+				},
+				params
+			);
+			try {
+				const user = await app.service('users').get(createdUser._id, { query: { $populate: 'roles' } });
+				expect(user.roles.map((role) => role.name)).to.deep.equal([roleName]);
+				expect(equalIds(user.schoolId, actingUser.schoolId)).to.equal(true);
+			} finally {
+				await app.service('usersModel').remove(createdUser._id);
+			}
+		});
+	});
+
 	it('allows to patch with the schoolId of the own school', async () => {
 		const { _id: schoolId } = await testObjects.createTestSchool();
 		const targetUser = await testObjects.createTestUser({ roles: ['student'], schoolId });
