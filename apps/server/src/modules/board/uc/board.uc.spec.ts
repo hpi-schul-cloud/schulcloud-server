@@ -11,7 +11,7 @@ import { userFactory } from '@modules/user/testing';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { setupEntities } from '@testing/database';
 import { CopyElementType, type CopyStatus, CopyStatusEnum } from '../../copy-helper';
-import { BoardNodeRule } from '../authorisation/board-node.rule';
+import { BoardNodeRule, type BoardOperation } from '../authorisation/board-node.rule';
 import { BOARD_CONFIG_TOKEN, BoardConfig } from '../board.config';
 import { BoardNodeFactory } from '../domain';
 import { BoardNodeAuthorizableService, BoardNodeService, ColumnBoardService } from '../service';
@@ -120,7 +120,7 @@ describe(BoardUc.name, () => {
 			const { user, board, boardId } = setup();
 			const boardAuthorizable = boardNodeAuthorizableFactory.build({ boardNode: board });
 			const features = [];
-			const allowedOperations = {};
+			const allowedOperations = {} as Record<BoardOperation, boolean>;
 
 			boardNodeService.findByClassAndId.mockResolvedValueOnce(board);
 			boardNodeAuthorizableService.getBoardAuthorizable.mockResolvedValueOnce(boardAuthorizable);
