@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsIn, IsNotEmpty, IsString } from 'class-validator';
+import { IsIn, IsMongoId } from 'class-validator';
 import { FormerMembershipType } from '../../repo/entity/school-material-transfer-request.entity';
 
 export class FormerMembershipUrlParams {
@@ -7,8 +7,7 @@ export class FormerMembershipUrlParams {
 	@IsIn(['course', 'room'])
 	type!: FormerMembershipType;
 
-	@ApiProperty()
-	@IsString()
-	@IsNotEmpty()
+	@ApiProperty({ description: 'The id of the former course or room.' })
+	@IsMongoId()
 	refId!: string;
 }

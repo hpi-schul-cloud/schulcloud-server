@@ -17,30 +17,26 @@ export class TransferFormerMembershipResponse {
 	@ApiProperty({ required: false })
 	error?: string;
 
+	@ApiProperty({
+		type: [String],
+		required: false,
+		description: 'Names of the files that could not be copied. The rest of the content was transferred.',
+	})
+	failedFiles?: string[];
+
 	constructor(props: {
 		success: boolean;
 		type: FormerMembershipType;
 		refId: string;
 		newRefId?: string;
 		error?: string;
+		failedFiles?: string[];
 	}) {
 		this.success = props.success;
 		this.type = props.type;
 		this.refId = props.refId;
 		this.newRefId = props.newRefId;
 		this.error = props.error;
-	}
-}
-
-export class ReclaimFormerMembershipResponse {
-	@ApiProperty({ description: 'Whether the membership was restored or transferred.' })
-	reclaimed: boolean;
-
-	@ApiProperty({ required: false })
-	newRefId?: string;
-
-	constructor(reclaimed: boolean, newRefId?: string) {
-		this.reclaimed = reclaimed;
-		this.newRefId = newRefId;
+		this.failedFiles = props.failedFiles;
 	}
 }

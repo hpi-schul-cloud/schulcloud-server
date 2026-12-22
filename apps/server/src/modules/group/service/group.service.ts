@@ -19,7 +19,7 @@ import {
 	GroupVisibilityPermission,
 } from '../domain';
 import { GROUP_CONFIG_TOKEN, GroupConfig } from '../group.config';
-import { type GroupMembershipReference, GroupRepo } from '../repo';
+import { type FormerRoomGroup, type GroupMembershipReference, GroupRepo } from '../repo';
 
 @Injectable()
 export class GroupService implements AuthorizationLoaderServiceGeneric<Group> {
@@ -185,8 +185,21 @@ export class GroupService implements AuthorizationLoaderServiceGeneric<Group> {
 
 	public async removeUserReference(userId: EntityId): Promise<number> {
 		const numberOfUpdatedGroups = await this.groupRepo.removeUserReference(userId);
+		await this.groupRepo.removeFormerUser(userId);
 
 		return numberOfUpdatedGroups;
+	}
+
+	public async findFormerRoomGroupsOfUser(userId: EntityId): Promise<FormerRoomGroup[]> {
+		const formerRoomGroups = await this.groupRepo.findRoomGroupsByFormerUser(userId);
+
+		return formerRoomGroups;
+	}
+
+	public async removeFormerUserFromGroup(userId: EntityId, groupId: EntityId): Promise<number> {
+		const count = await this.groupRepo.removeFormerUser(userId, groupId);
+
+		return count;
 	}
 
 	public async findAllGroupsForUser(userId: EntityId): Promise<Group[]> {

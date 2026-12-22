@@ -92,6 +92,14 @@ export class CourseEntity extends BaseEntityWithTimestamps implements TaskParent
 	@ManyToMany('User', undefined, { fieldName: 'substitutionIds' })
 	substitutionTeachers = new Collection<User>(this);
 
+	/**
+	 * Teachers who left the school of this course and may still copy it into their new school.
+	 * This field grants no access to the course.
+	 */
+	@Index()
+	@ManyToMany('User', undefined, { fieldName: 'formerTeacherIds' })
+	formerTeachers = new Collection<User>(this);
+
 	@OneToMany(() => CourseGroupEntity, 'course', { orphanRemoval: true })
 	courseGroups = new Collection<CourseGroupEntity>(this);
 

@@ -17,9 +17,9 @@ export class UserChangedSchoolHandlerService implements IEventHandler<UserChange
 	@EnsureRequestContext()
 	public async handle(event: UserChangedSchoolEvent): Promise<void> {
 		if (this.userConfig.featureSchoolMaterialTransferEnabled) {
-			// The teacher is kept in the courses so they show up as former memberships and can be transferred.
-			// Access isolation is enforced by checking user.school.id against course.school.
-			return;
+			// The teacher loses access like every other user, but is remembered as former teacher,
+			// so the course can be listed and copied into the new school.
+			await this.courseRepo.moveTeacherToFormerTeachers(event.userId, event.oldSchoolId);
 		}
 
 		await this.courseRepo.removeUserFromCourses(event.userId, event.oldSchoolId);

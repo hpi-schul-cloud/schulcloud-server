@@ -77,24 +77,6 @@ describe('FormerMembershipController', () => {
 		});
 	});
 
-	describe('reclaim', () => {
-		it('delegates to the uc transfer and returns reclaimed status', async () => {
-			const transferResult = new TransferFormerMembershipResponse({
-				success: true,
-				type: 'course',
-				refId: 'course-id',
-				newRefId: 'new-course-id',
-			});
-			ucMock.transfer.mockResolvedValueOnce(transferResult);
-
-			const result = await sut.reclaim(currentUser, params);
-
-			expect(ucMock.transfer).toHaveBeenCalledWith(currentUser.userId, params.type, params.refId);
-			expect(result.reclaimed).toBe(true);
-			expect(result.newRefId).toBe('new-course-id');
-		});
-	});
-
 	describe('transferAll', () => {
 		it('delegates to the uc transferAll and returns the summary response', async () => {
 			const expectedResponse = new TransferAllFormerMembershipsResponse({

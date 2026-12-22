@@ -2,6 +2,7 @@ import { RegisterTimeoutConfig } from '@core/interceptor/register-timeout-config
 import { ConfigurationModule } from '@infra/configuration';
 import { AuthorizationModule } from '@modules/authorization';
 import { CourseModule } from '@modules/course';
+import { GroupModule } from '@modules/group';
 import { LearnroomModule } from '@modules/learnroom';
 import { RoomModule } from '@modules/room';
 import { RoomMembershipModule } from '@modules/room-membership';
@@ -18,18 +19,16 @@ import { FORMER_MEMBERSHIP_TIMEOUT_CONFIG_TOKEN, FormerMembershipTimeoutConfig }
 		AuthorizationModule,
 		UserModule,
 		CourseModule,
+		GroupModule,
 		RoomModule,
 		RoomMembershipModule,
 		LearnroomModule,
 		SagaModule,
 		ConfigurationModule.register(USER_PUBLIC_API_CONFIG_TOKEN, UserPublicApiConfig),
+		ConfigurationModule.register(FORMER_MEMBERSHIP_TIMEOUT_CONFIG_TOKEN, FormerMembershipTimeoutConfig),
 	],
 	controllers: [FormerMembershipController],
-	providers: [
-		FormerMembershipUc,
-		SchoolMaterialTransferRequestRepo,
-		{ provide: FORMER_MEMBERSHIP_TIMEOUT_CONFIG_TOKEN, useClass: FormerMembershipTimeoutConfig },
-	],
+	providers: [FormerMembershipUc, SchoolMaterialTransferRequestRepo],
 	exports: [FormerMembershipUc, SchoolMaterialTransferRequestRepo],
 })
 export class FormerMembershipApiModule {}

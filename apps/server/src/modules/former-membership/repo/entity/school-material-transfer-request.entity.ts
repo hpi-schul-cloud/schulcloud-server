@@ -17,6 +17,7 @@ export interface SchoolMaterialTransferRequestEntityProps {
 	targetRefId?: EntityId;
 	name: string;
 	status?: SchoolMaterialTransferStatus;
+	failedFiles?: string[];
 	transferredAt?: Date;
 	createdAt?: Date;
 	updatedAt?: Date;
@@ -61,6 +62,9 @@ export class SchoolMaterialTransferRequestEntity
 	status!: SchoolMaterialTransferStatus;
 
 	@Property({ nullable: true })
+	failedFiles?: string[];
+
+	@Property({ nullable: true })
 	transferredAt?: Date;
 
 	constructor(props?: SchoolMaterialTransferRequestEntityProps) {
@@ -78,6 +82,7 @@ export class SchoolMaterialTransferRequestEntity
 		this.targetRefId = props.targetRefId;
 		this.name = props.name;
 		this.status = props.status ?? 'completed';
+		this.failedFiles = props.failedFiles;
 		this.transferredAt = props.transferredAt;
 		if (props.createdAt) {
 			this.createdAt = props.createdAt;

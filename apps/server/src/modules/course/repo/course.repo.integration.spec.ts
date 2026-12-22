@@ -81,6 +81,7 @@ describe('course repo', () => {
 				'groups',
 				'syncedWithGroup',
 				'excludeFromSync',
+				'formerTeachers',
 			].sort();
 			expect(keysOfFirstElements).toEqual(expectedResult);
 		});
@@ -626,6 +627,120 @@ describe('course repo', () => {
 
 			expect(updatedCourse1.teachers).not.toContain(userId);
 			expect(updatedCourse2.students).not.toContain(userId);
+		});
+	});
+
+	describe('former teachers', () => {
+		const setup = async () => {
+			const school = schoolEntityFactory.buildWithId();
+			const otherSchool = schoolEntityFactory.buildWithId();
+			const user = userFactory.buildWithId({ school });
+			const otherTeacher = userFactory.buildWithId({ school });
+
+			const teacherCourse = courseEntityFactory.buildWithId({ school, teachers: [user, otherTeacher] });
+			const studentCourse = courseEntityFactory.buildWithId({ school, students: [user], teachers: [otherTeacher] });
+			const otherSchoolCourse = courseEntityFactory.buildWithId({ school: otherSchool, teachers: [user] });
+
+			await em.persist([user, otherTeacher, teacherCourse, studentCourse, otherSchoolCourse]).flush();
+			em.clear();
+
+			return { school, user, otherTeacher, teacherCourse, studentCourse, otherSchoolCourse };
+		};
+
+		describe('moveTeacherToFormerTeachers', () => {
+			it('should move the user from the teachers to the former teachers in the courses of the school', async () => {
+				const { school, user, otherTeacher, teacherCourse } = await setup();
+
+				const count = await repo.moveTeacherToFormerTeachers(user.id, school.id);
+
+				const course = await repo.findById(teacherCourse.id);
+				expect(count).toEqual(1);
+				expect(course.getTeacherIds()).toEqual([otherTeacher.id]);
+				expect(course.formerTeachers.getIdentifiers('id')).toEqual([user.id]);
+				expect(await repo.isFormerTeacher(user.id, teacherCourse.id)).toBe(true);
+			});
+
+			it('should not touch courses where the user is a student or courses of other schools', async () => {
+				const { school, user, studentCourse, otherSchoolCourse } = await setup();
+
+				await repo.moveTeacherToFormerTeachers(user.id, school.id);
+
+				const unchangedStudentCourse = await repo.findById(studentCourse.id);
+				const unchangedOtherSchoolCourse = await repo.findById(otherSchoolCourse.id);
+				expect(await repo.isFormerTeacher(user.id, studentCourse.id)).toBe(false);
+				expect(unchangedStudentCourse.getStudentIds()).toEqual([user.id]);
+				expect(await repo.isFormerTeacher(user.id, otherSchoolCourse.id)).toBe(false);
+				expect(unchangedOtherSchoolCourse.getTeacherIds()).toEqual([user.id]);
+			});
+		});
+
+		describe('findByFormerTeacher', () => {
+			it('should return only the courses where the user is a former teacher, with the school', async () => {
+				const { school, user, teacherCourse } = await setup();
+				await repo.moveTeacherToFormerTeachers(user.id, school.id);
+				em.clear();
+
+				const courses = await repo.findByFormerTeacher(user.id);
+
+				expect(courses.map((course) => course.id)).toEqual([teacherCourse.id]);
+				expect(courses[0].school.name).toEqual(school.name);
+			});
+
+			it('should not return courses where the user is still a teacher', async () => {
+				const { user } = await setup();
+
+				const courses = await repo.findByFormerTeacher(user.id);
+
+				expect(courses).toEqual([]);
+			});
+		});
+
+		describe('removeFormerTeacher', () => {
+			it('should remove the former teacher from the given course', async () => {
+				const { school, user, teacherCourse } = await setup();
+				await repo.moveTeacherToFormerTeachers(user.id, school.id);
+
+				const count = await repo.removeFormerTeacher(user.id, teacherCourse.id);
+
+				em.clear();
+				expect(count).toEqual(1);
+				expect(await repo.findByFormerTeacher(user.id)).toEqual([]);
+			});
+
+			it('should not be undone by a flush while the course is loaded', async () => {
+				const { school, user, teacherCourse } = await setup();
+				await repo.moveTeacherToFormerTeachers(user.id, school.id);
+				em.clear();
+				await repo.findById(teacherCourse.id);
+
+				await repo.removeFormerTeacher(user.id, teacherCourse.id);
+				await em.flush();
+
+				em.clear();
+				expect(await repo.isFormerTeacher(user.id, teacherCourse.id)).toBe(false);
+			});
+
+			it('should not remove the former teacher from another course', async () => {
+				const { school, user, studentCourse } = await setup();
+				await repo.moveTeacherToFormerTeachers(user.id, school.id);
+
+				const count = await repo.removeFormerTeacher(user.id, studentCourse.id);
+
+				em.clear();
+				expect(count).toEqual(0);
+				expect(await repo.findByFormerTeacher(user.id)).toHaveLength(1);
+			});
+
+			it('should remove the former teacher from all courses if no course is given', async () => {
+				const { school, user } = await setup();
+				await repo.moveTeacherToFormerTeachers(user.id, school.id);
+
+				const count = await repo.removeFormerTeacher(user.id);
+
+				em.clear();
+				expect(count).toEqual(1);
+				expect(await repo.findByFormerTeacher(user.id)).toEqual([]);
+			});
 		});
 	});
 });

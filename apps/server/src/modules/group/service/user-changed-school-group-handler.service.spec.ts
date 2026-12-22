@@ -1,6 +1,9 @@
 import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { MikroORM } from '@mikro-orm/core';
+import { RoleService } from '@modules/role';
+import { roleDtoFactory } from '@modules/role/testing';
 import { Test, type TestingModule } from '@nestjs/testing';
+import { Permission } from '@shared/domain/interface';
 import { setupEntities } from '@testing/database';
 import { UserChangedSchoolEvent } from '../../user/domain/events/user-changed-school.event';
 import { USER_PUBLIC_API_CONFIG_TOKEN, UserPublicApiConfig } from '../../user/user.config';
@@ -12,6 +15,7 @@ describe(UserChangedSchoolGroupHandlerService.name, () => {
 	let module: TestingModule;
 	let service: UserChangedSchoolGroupHandlerService;
 	let groupRepo: DeepMocked<GroupRepo>;
+	let roleService: DeepMocked<RoleService>;
 	let userConfig: UserPublicApiConfig;
 
 	beforeAll(async () => {
@@ -21,6 +25,10 @@ describe(UserChangedSchoolGroupHandlerService.name, () => {
 				{
 					provide: GroupRepo,
 					useValue: createMock<GroupRepo>(),
+				},
+				{
+					provide: RoleService,
+					useValue: createMock<RoleService>(),
 				},
 				{
 					provide: MikroORM,
@@ -35,6 +43,7 @@ describe(UserChangedSchoolGroupHandlerService.name, () => {
 
 		service = module.get(UserChangedSchoolGroupHandlerService);
 		groupRepo = module.get(GroupRepo);
+		roleService = module.get(RoleService);
 		userConfig = module.get(USER_PUBLIC_API_CONFIG_TOKEN);
 	});
 
@@ -61,18 +70,38 @@ describe(UserChangedSchoolGroupHandlerService.name, () => {
 				await service.handle(event);
 
 				expect(groupRepo.removeUserReference).toHaveBeenCalledWith('user123');
-				expect(groupRepo.removeUserReferenceExceptRoomGroups).not.toHaveBeenCalled();
+				expect(groupRepo.moveUserToFormerUsersOfRoomGroups).not.toHaveBeenCalled();
 			});
 		});
 
 		describe('when the school material transfer feature is enabled', () => {
-			it('should remove user reference from all groups except room groups', async () => {
+			const setupRoles = () => {
+				const ownerRole = roleDtoFactory.build({ permissions: [Permission.ROOM_COPY_ROOM] });
+				const viewerRole = roleDtoFactory.build({ permissions: [Permission.ROOM_LIST_CONTENT] });
+				const roleWithoutPermissions = roleDtoFactory.build({ permissions: undefined });
+				roleService.findAll.mockResolvedValueOnce([ownerRole, viewerRole, roleWithoutPermissions]);
+
+				return { ownerRole };
+			};
+
+			it('should remember the user as former user of the room groups they were allowed to copy', async () => {
 				const { event } = setup(true);
+				const { ownerRole } = setupRoles();
 
 				await service.handle(event);
 
-				expect(groupRepo.removeUserReferenceExceptRoomGroups).toHaveBeenCalledWith('user123');
-				expect(groupRepo.removeUserReference).not.toHaveBeenCalled();
+				expect(groupRepo.moveUserToFormerUsersOfRoomGroups).toHaveBeenCalledWith('user123', 'school456', [
+					ownerRole.id,
+				]);
+			});
+
+			it('should still remove user reference from all groups the user is part of', async () => {
+				const { event } = setup(true);
+				setupRoles();
+
+				await service.handle(event);
+
+				expect(groupRepo.removeUserReference).toHaveBeenCalledWith('user123');
 			});
 		});
 	});

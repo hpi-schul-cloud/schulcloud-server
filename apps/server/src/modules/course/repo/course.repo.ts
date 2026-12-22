@@ -113,6 +113,54 @@ export class CourseRepo extends BaseRepo<CourseEntity> {
 		);
 	}
 
+	/**
+	 * Marks the user as former teacher in the courses of the given school where the user is a teacher,
+	 * and removes the user from the teachers of these courses in the same update.
+	 */
+	public async moveTeacherToFormerTeachers(userId: EntityId, schoolId: EntityId): Promise<number> {
+		const id = new ObjectId(userId);
+		const teachersFieldName = getFieldName(this._em, 'teachers', CourseEntity.name);
+		const formerTeachersFieldName = getFieldName(this._em, 'formerTeachers', CourseEntity.name);
+
+		const count = await this._em.nativeUpdate(CourseEntity, { teachers: id, school: schoolId }, {
+			$addToSet: { [formerTeachersFieldName]: id },
+			$pull: { [teachersFieldName]: id },
+		} as Partial<CourseEntity>);
+
+		return count;
+	}
+
+	public async findByFormerTeacher(userId: EntityId): Promise<CourseEntity[]> {
+		const courses = await this._em.find(
+			CourseEntity,
+			{ formerTeachers: new ObjectId(userId) },
+			{ populate: ['school'] }
+		);
+
+		return courses;
+	}
+
+	public async isFormerTeacher(userId: EntityId, courseId: EntityId): Promise<boolean> {
+		const count = await this._em.count(CourseEntity, { id: courseId, formerTeachers: new ObjectId(userId) });
+
+		return count > 0;
+	}
+
+	public async removeFormerTeacher(userId: EntityId, courseId?: EntityId): Promise<number> {
+		const id = new ObjectId(userId);
+		const formerTeachersFieldName = getFieldName(this._em, 'formerTeachers', CourseEntity.name);
+		const query: FilterQuery<CourseEntity> = { formerTeachers: id };
+		if (courseId) {
+			query._id = new ObjectId(courseId);
+		}
+
+		const count = await this._em.nativeUpdate(CourseEntity, query, {
+			$pull: { [formerTeachersFieldName]: id },
+		} as Partial<CourseEntity>);
+
+		return count;
+	}
+
 	public async removeUserReference(userId: EntityId, courseIdsFilter?: EntityId[]): Promise<Counted<EntityId[]>> {
 		const id = new ObjectId(userId);
 

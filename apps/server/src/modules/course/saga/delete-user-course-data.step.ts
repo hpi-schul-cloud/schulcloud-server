@@ -50,6 +50,7 @@ export class DeleteUserCourseDataStep extends SagaStep<'deleteUserData'> {
 		);
 
 		const [courseIds, count] = await this.courseRepo.removeUserReference(userId);
+		await this.courseRepo.removeFormerTeacher(userId);
 
 		const result = StepOperationReportBuilder.build(StepOperationType.UPDATE, count, courseIds);
 

@@ -61,16 +61,25 @@ describe(UserChangedSchoolHandlerService.name, () => {
 				await service.handle(event);
 
 				expect(courseRepo.removeUserFromCourses).toHaveBeenCalledWith('user123', 'school456');
+				expect(courseRepo.moveTeacherToFormerTeachers).not.toHaveBeenCalled();
 			});
 		});
 
 		describe('when the school material transfer feature is enabled', () => {
-			it('should keep the user in the courses of the old school', async () => {
+			it('should remember the user as former teacher of the courses of the old school', async () => {
 				const { event } = setup(true);
 
 				await service.handle(event);
 
-				expect(courseRepo.removeUserFromCourses).not.toHaveBeenCalled();
+				expect(courseRepo.moveTeacherToFormerTeachers).toHaveBeenCalledWith('user123', 'school456');
+			});
+
+			it('should still remove the user from the courses of the old school', async () => {
+				const { event } = setup(true);
+
+				await service.handle(event);
+
+				expect(courseRepo.removeUserFromCourses).toHaveBeenCalledWith('user123', 'school456');
 			});
 		});
 	});

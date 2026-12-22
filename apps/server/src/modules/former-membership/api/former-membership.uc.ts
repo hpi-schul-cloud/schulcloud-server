@@ -1,31 +1,47 @@
+import { FileCopyRetryContext, FileCopyRetryOptions } from '@infra/files-storage-amqp-client';
 import { AuthorizationService } from '@modules/authorization';
 import { CopyStatusEnum } from '@modules/copy-helper';
-import { CourseEntity } from '@modules/course/repo/course.entity';
 import { CourseService } from '@modules/course';
+import { GroupService } from '@modules/group';
 import { CourseCopyService } from '@modules/learnroom';
-import { GroupEntity, GroupEntityTypes } from '@modules/group/entity';
-import { RoomMembershipService } from '@modules/room-membership';
 import { RoomService } from '@modules/room';
+import { RoomMembershipService } from '@modules/room-membership';
 import { SagaService } from '@modules/saga';
-import { User, USER_PUBLIC_API_CONFIG_TOKEN, UserPublicApiConfig, UserService } from '@modules/user';
-import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { User, USER_PUBLIC_API_CONFIG_TOKEN, UserPublicApiConfig } from '@modules/user';
+import { BadRequestException, ForbiddenException, HttpException, Inject, Injectable } from '@nestjs/common';
 import { FeatureDisabledLoggableException } from '@shared/common/loggable-exception';
 import { Permission } from '@shared/domain/interface';
 import { EntityId } from '@shared/domain/types';
-import { EntityManager, ObjectId } from '@mikro-orm/mongodb';
+import { FormerMembershipType, SchoolMaterialTransferRequestEntity, SchoolMaterialTransferRequestRepo } from '../repo';
 import {
 	FormerMembershipListItemResponse,
 	TransferAllFormerMembershipsResponse,
 	TransferFormerMembershipResponse,
 } from './dto';
-import { FormerMembershipType, SchoolMaterialTransferRequestEntity, SchoolMaterialTransferRequestRepo } from '../repo';
+
+interface FormerRoom {
+	roomId: EntityId;
+	groupId: EntityId;
+	name: string;
+	schoolId: EntityId;
+	schoolName?: string;
+}
+
+/**
+ * A file that could not be copied is tried again during the transfer.
+ * The budget is shared by all files of one request, so the request stays below its timeout.
+ */
+export const FILE_COPY_RETRY_OPTIONS: FileCopyRetryOptions = {
+	budgetMs: 20000,
+	delayMs: 5000,
+	maxAttempts: 3,
+};
 
 @Injectable()
 export class FormerMembershipUc {
 	constructor(
-		private readonly em: EntityManager,
-		private readonly userService: UserService,
 		private readonly courseService: CourseService,
+		private readonly groupService: GroupService,
 		private readonly roomService: RoomService,
 		private readonly roomMembershipService: RoomMembershipService,
 		private readonly courseCopyService: CourseCopyService,
@@ -36,84 +52,46 @@ export class FormerMembershipUc {
 	) {}
 
 	/**
-	 * Lists former course and room memberships for the given user dynamically:
-	 * - Courses: where user is in teacherIds and course.school != user.schoolId
-	 * - Rooms: where user is in room group users and group.organization != user.schoolId
+	 * Lists the former course and room memberships of the user.
+	 * They are recorded when the user changes the school: the user loses the access to the course or room,
+	 * but is remembered as former teacher of the course or as former user of the room group.
 	 */
 	public async list(userId: EntityId): Promise<FormerMembershipListItemResponse[]> {
 		this.checkFeatureEnabled();
 
-		const user = await this.userService.findById(userId);
-		const currentSchoolId = user?.schoolId;
+		const [courses, rooms] = await Promise.all([
+			this.courseService.findByFormerTeacher(userId),
+			this.findFormerRooms(userId),
+		]);
 
-		if (!currentSchoolId) {
-			return [];
-		}
-
-		const items: FormerMembershipListItemResponse[] = [];
-
-		// 1. Dynamic Courses
-		const courses = await this.em.find(
-			CourseEntity,
-			{
-				teachers: userId,
-				school: { $ne: currentSchoolId },
-			},
-			{ populate: ['school'] }
-		);
-
-		for (const course of courses) {
-			const school = course.school as { id?: string; name?: string } | undefined;
-			const courseSchoolId = school?.id ?? '';
-			items.push(
+		const courseItems = courses.map(
+			(course) =>
 				new FormerMembershipListItemResponse({
 					type: 'course',
 					refId: course.id,
 					name: course.name,
-					schoolId: courseSchoolId.toString(),
-					schoolName: school?.name,
+					schoolId: course.school.id,
+					schoolName: course.school.name,
 				})
-			);
-		}
-
-		// 2. Dynamic Rooms
-		const roomGroups = await this.em.find(
-			GroupEntity,
-			{
-				type: GroupEntityTypes.ROOM,
-				users: { user: new ObjectId(userId) },
-				organization: { $ne: currentSchoolId },
-			},
-			{ populate: ['organization'] }
+		);
+		const roomItems = rooms.map(
+			(room) =>
+				new FormerMembershipListItemResponse({
+					type: 'room',
+					refId: room.roomId,
+					name: room.name,
+					schoolId: room.schoolId,
+					schoolName: room.schoolName,
+				})
 		);
 
-		for (const group of roomGroups) {
-			const roomId = await this.roomMembershipService.getRoomIdByUserGroupId(group.id);
-			if (!roomId) continue;
-
-			try {
-				const room = await this.roomService.getSingleRoom(roomId);
-				items.push(
-					new FormerMembershipListItemResponse({
-						type: 'room',
-						refId: roomId,
-						name: room.name,
-						schoolId: room.schoolId ?? group.organization?.id ?? '',
-						schoolName: group.organization?.name,
-					})
-				);
-			} catch {
-				// Room might have been deleted in the meantime
-			}
-		}
-
-		return items;
+		return [...courseItems, ...roomItems];
 	}
 
 	/**
-	 * Directly transfers a former course or room membership into the current user's new school:
-	 * 1. Deep copies the course or room into the user's current school.
-	 * 2. Unlinks the user from the origin school's course or room group.
+	 * Transfers a former course or room into the current school of the user:
+	 * 1. Deep copies the course or room into the current school.
+	 * 2. Removes the former membership, the original stays at the origin school.
 	 * 3. Records an audit entry in school_material_transfer_requests.
 	 */
 	public async transfer(
@@ -133,23 +111,21 @@ export class FormerMembershipUc {
 		let name = '';
 		let originSchoolId = '';
 		let newRefId: EntityId | undefined;
+		let failedFiles: string[] = [];
 
 		if (type === 'course') {
 			const course = await this.courseService.findById(refId);
-			if (!course) {
-				throw new NotFoundException(`Course ${refId} not found.`);
-			}
 			({ name } = course);
-			const school = course.school as { id?: string } | undefined;
-			originSchoolId = school?.id ?? '';
+			originSchoolId = course.school.id;
 
-			this.checkIsFormerCourseTeacher(user, course.getTeacherIds(), originSchoolId);
+			await this.checkIsFormerTeacher(userId, refId);
 			this.checkHasPermissions(user, [Permission.COURSE_CREATE]);
 
-			const copyStatus = await this.courseCopyService.copyCourse({
-				userId,
-				courseId: refId,
-			});
+			const copy = await FileCopyRetryContext.run(FILE_COPY_RETRY_OPTIONS, () =>
+				this.courseCopyService.copyCourse({ userId, courseId: refId })
+			);
+			const copyStatus = copy.result;
+			({ failedFiles } = copy);
 
 			if (copyStatus.status === CopyStatusEnum.FAIL) {
 				throw new BadRequestException('Failed to copy course to new school.');
@@ -157,52 +133,28 @@ export class FormerMembershipUc {
 
 			newRefId = copyStatus.copyEntity?.id;
 
-			// Unlink teacher from origin course
-			await this.em.nativeUpdate(
-				CourseEntity,
-				{ _id: new ObjectId(refId) },
-				// eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
-				{ $pull: { teacherIds: new ObjectId(userId) } } as any
-			);
+			await this.courseService.removeFormerTeacher(userId, refId);
 		} else {
-			let roomId = refId;
-			let room = await this.roomService.getSingleRoom(roomId).catch(() => null);
-			if (!room) {
-				const resolvedRoomId = await this.roomMembershipService.getRoomIdByUserGroupId(refId);
-				if (resolvedRoomId) {
-					roomId = resolvedRoomId;
-					room = await this.roomService.getSingleRoom(roomId).catch(() => null);
-				}
-			}
+			const formerRoom = await this.getFormerRoom(userId, refId);
+			({ name } = formerRoom);
+			originSchoolId = formerRoom.schoolId;
 
-			if (!room) {
-				throw new NotFoundException(`Room ${refId} not found.`);
-			}
-
-			({ name } = room);
-			originSchoolId = room.schoolId;
-
-			const roomPermissions = await this.getRoomPermissionsOfMember(user, roomId, originSchoolId);
-			if (!roomPermissions.includes(Permission.ROOM_COPY_ROOM)) {
-				throw new ForbiddenException('User is not allowed to copy this room.');
-			}
 			this.checkHasPermissions(user, [Permission.SCHOOL_CREATE_ROOM]);
 
-			const sagaResult = await this.sagaService.executeSaga('roomCopy', {
-				userId,
-				roomId,
-			});
+			const copy = await FileCopyRetryContext.run(FILE_COPY_RETRY_OPTIONS, () =>
+				this.sagaService.executeSaga('roomCopy', { userId, roomId: refId })
+			);
+			const sagaResult = copy.result;
+			({ failedFiles } = copy);
 
 			newRefId = sagaResult?.roomCopied?.id;
 			if (!newRefId) {
 				throw new BadRequestException('Failed to copy room to new school.');
 			}
 
-			// Unlink member from origin room
-			await this.roomMembershipService.removeMembersFromRoom(roomId, [userId]).catch(() => null);
+			await this.groupService.removeFormerUserFromGroup(userId, formerRoom.groupId);
 		}
 
-		// Save audit log
 		await this.transferRequestRepo.create(
 			new SchoolMaterialTransferRequestEntity({
 				requesterUserId: userId,
@@ -213,6 +165,7 @@ export class FormerMembershipUc {
 				targetRefId: newRefId,
 				name,
 				status: 'completed',
+				failedFiles: failedFiles.length > 0 ? failedFiles : undefined,
 				transferredAt: new Date(),
 			})
 		);
@@ -222,15 +175,23 @@ export class FormerMembershipUc {
 			type,
 			refId,
 			newRefId,
+			failedFiles: failedFiles.length > 0 ? failedFiles : undefined,
 		});
 	}
 
 	/**
-	 * Bulk transfers all available former course and room memberships into the user's current school.
+	 * Transfers all former courses and rooms of the user into the current school.
 	 */
 	public async transferAll(userId: EntityId): Promise<TransferAllFormerMembershipsResponse> {
 		this.checkFeatureEnabled();
 
+		// one retry budget for all items, so the request stays below its timeout
+		const { result } = await FileCopyRetryContext.run(FILE_COPY_RETRY_OPTIONS, () => this.transferAllItems(userId));
+
+		return result;
+	}
+
+	private async transferAllItems(userId: EntityId): Promise<TransferAllFormerMembershipsResponse> {
 		const items = await this.list(userId);
 		const results: TransferFormerMembershipResponse[] = [];
 		let transferred = 0;
@@ -242,7 +203,7 @@ export class FormerMembershipUc {
 				results.push(result);
 				transferred++;
 			} catch (err: unknown) {
-				const errorMessage = err instanceof Error ? err.message : 'Transfer failed';
+				const errorMessage = err instanceof HttpException ? err.message : 'Transfer failed';
 				results.push(
 					new TransferFormerMembershipResponse({
 						success: false,
@@ -255,17 +216,11 @@ export class FormerMembershipUc {
 			}
 		}
 
-		return new TransferAllFormerMembershipsResponse({
-			total: items.length,
-			transferred,
-			failed,
-			results,
-		});
+		return new TransferAllFormerMembershipsResponse({ total: items.length, transferred, failed, results });
 	}
 
 	/**
-	 * Discard a former membership: Teacher declines to transfer it.
-	 * Cleans up the teacher from the old course/group and creates an audit record.
+	 * Discards a former membership without copying. The original stays at the origin school.
 	 */
 	public async discard(userId: EntityId, type: FormerMembershipType, refId: EntityId): Promise<void> {
 		this.checkFeatureEnabled();
@@ -275,41 +230,19 @@ export class FormerMembershipUc {
 		let originSchoolId = '';
 
 		if (type === 'course') {
-			const course = await this.courseService.findById(refId).catch(() => null);
-			if (!course) {
-				throw new NotFoundException(`Course ${refId} not found.`);
-			}
+			const course = await this.courseService.findById(refId);
 			({ name } = course);
-			const school = course.school as { id?: string } | undefined;
-			originSchoolId = school?.id ?? '';
+			originSchoolId = course.school.id;
 
-			this.checkIsFormerCourseTeacher(user, course.getTeacherIds(), originSchoolId);
+			await this.checkIsFormerTeacher(userId, refId);
 
-			await this.em.nativeUpdate(
-				CourseEntity,
-				{ _id: new ObjectId(refId) },
-				// eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
-				{ $pull: { teacherIds: new ObjectId(userId) } } as any
-			);
+			await this.courseService.removeFormerTeacher(userId, refId);
 		} else {
-			let roomId = refId;
-			let room = await this.roomService.getSingleRoom(roomId).catch(() => null);
-			if (!room) {
-				const resolved = await this.roomMembershipService.getRoomIdByUserGroupId(refId);
-				if (resolved) {
-					roomId = resolved;
-					room = await this.roomService.getSingleRoom(roomId).catch(() => null);
-				}
-			}
-			if (!room) {
-				throw new NotFoundException(`Room ${refId} not found.`);
-			}
-			({ name } = room);
-			originSchoolId = room.schoolId;
+			const formerRoom = await this.getFormerRoom(userId, refId);
+			({ name } = formerRoom);
+			originSchoolId = formerRoom.schoolId;
 
-			await this.getRoomPermissionsOfMember(user, roomId, originSchoolId);
-
-			await this.roomMembershipService.removeMembersFromRoom(roomId, [userId]).catch(() => null);
+			await this.groupService.removeFormerUserFromGroup(userId, formerRoom.groupId);
 		}
 
 		await this.transferRequestRepo.create(
@@ -326,37 +259,58 @@ export class FormerMembershipUc {
 		);
 	}
 
-	private checkIsFormerCourseTeacher(user: User, teacherIds: EntityId[], courseSchoolId: EntityId): void {
-		if (!teacherIds.includes(user.id) || this.isSchoolOfUser(user, courseSchoolId)) {
-			throw new ForbiddenException('Course is not a former membership of the user.');
-		}
+	private async findFormerRooms(userId: EntityId): Promise<FormerRoom[]> {
+		const formerRoomGroups = await this.groupService.findFormerRoomGroupsOfUser(userId);
+
+		const formerRooms = await Promise.all(
+			formerRoomGroups.map(async (group): Promise<FormerRoom | undefined> => {
+				const roomId = await this.roomMembershipService.getRoomIdByUserGroupId(group.groupId);
+				if (!roomId) {
+					return undefined;
+				}
+
+				// The room might have been deleted in the meantime.
+				const room = await this.roomService.getSingleRoom(roomId).catch(() => undefined);
+				if (!room) {
+					return undefined;
+				}
+
+				return {
+					roomId,
+					groupId: group.groupId,
+					name: room.name,
+					schoolId: room.schoolId,
+					schoolName: group.schoolName,
+				};
+			})
+		);
+
+		return formerRooms.filter((room): room is FormerRoom => room !== undefined);
 	}
 
-	private async getRoomPermissionsOfMember(
-		user: User,
-		roomId: EntityId,
-		roomSchoolId: EntityId
-	): Promise<Permission[]> {
-		const roomAuthorizable = await this.roomMembershipService.getRoomAuthorizable(roomId);
-		const member = roomAuthorizable.members.find((m) => m.userId === user.id);
+	private async getFormerRoom(userId: EntityId, roomId: EntityId): Promise<FormerRoom> {
+		const formerRooms = await this.findFormerRooms(userId);
+		const formerRoom = formerRooms.find((room) => room.roomId === roomId);
 
-		if (!member || this.isSchoolOfUser(user, roomSchoolId)) {
+		if (!formerRoom) {
 			throw new ForbiddenException('Room is not a former membership of the user.');
 		}
 
-		return member.roles.flatMap((role) => role.permissions ?? []);
+		return formerRoom;
+	}
+
+	private async checkIsFormerTeacher(userId: EntityId, courseId: EntityId): Promise<void> {
+		const isFormerTeacher = await this.courseService.isFormerTeacher(userId, courseId);
+
+		if (!isFormerTeacher) {
+			throw new ForbiddenException('Course is not a former membership of the user.');
+		}
 	}
 
 	private checkHasPermissions(user: User, permissions: Permission[]): void {
 		if (!this.authorizationService.hasAllPermissions(user, permissions)) {
 			throw new ForbiddenException('User is missing permissions to copy into the current school.');
 		}
-	}
-
-	private isSchoolOfUser(user: User, schoolId: EntityId): boolean {
-		const secondarySchoolIds = (user.secondarySchools ?? []).map(({ school }) => school.id);
-
-		return [user.school?.id, ...secondarySchoolIds].includes(schoolId);
 	}
 
 	private checkFeatureEnabled(): void {
