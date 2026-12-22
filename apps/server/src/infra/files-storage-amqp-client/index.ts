@@ -19,4 +19,4 @@ export {
 	ScanStatus,
 	StorageLocation,
 } from './interfaces';
-export { FilesStorageClientAdapterService } from './service';
+export { FileCopyRetryContext, FileCopyRetryOptions, FilesStorageClientAdapterService } from './service';

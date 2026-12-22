@@ -974,4 +974,180 @@ describe(GroupRepo.name, () => {
 			expect(updatedGroup?.users[0].user.id).toEqual(otherUserId);
 		});
 	});
+
+	describe('former users of room groups', () => {
+		const setup = async () => {
+			const school = schoolEntityFactory.buildWithId();
+			const otherSchool = schoolEntityFactory.buildWithId();
+			const user = userFactory.buildWithId();
+			const otherUser = userFactory.buildWithId();
+			const ownerRole = roleFactory.buildWithId({ name: RoleName.ROOMOWNER });
+			const viewerRole = roleFactory.buildWithId({ name: RoleName.ROOMVIEWER });
+
+			const ownedRoomGroup = groupEntityFactory.buildWithId({
+				type: GroupEntityTypes.ROOM,
+				organization: school,
+				users: [
+					new GroupUserEmbeddable({ user, role: ownerRole }),
+					new GroupUserEmbeddable({ user: otherUser, role: viewerRole }),
+				],
+			});
+			const viewedRoomGroup = groupEntityFactory.buildWithId({
+				type: GroupEntityTypes.ROOM,
+				organization: school,
+				users: [
+					new GroupUserEmbeddable({ user, role: viewerRole }),
+					new GroupUserEmbeddable({ user: otherUser, role: ownerRole }),
+				],
+			});
+			const otherSchoolRoomGroup = groupEntityFactory.buildWithId({
+				type: GroupEntityTypes.ROOM,
+				organization: otherSchool,
+				users: [new GroupUserEmbeddable({ user, role: ownerRole })],
+			});
+			const classGroup = groupEntityFactory.buildWithId({
+				type: GroupEntityTypes.CLASS,
+				organization: school,
+				users: [new GroupUserEmbeddable({ user, role: ownerRole })],
+			});
+
+			await em
+				.persist([
+					school,
+					otherSchool,
+					user,
+					otherUser,
+					ownerRole,
+					viewerRole,
+					ownedRoomGroup,
+					viewedRoomGroup,
+					otherSchoolRoomGroup,
+					classGroup,
+				])
+				.flush();
+			em.clear();
+
+			return {
+				school,
+				userId: user.id,
+				otherUserId: otherUser.id,
+				ownerRoleId: ownerRole.id,
+				ownedRoomGroup,
+				viewedRoomGroup,
+				otherSchoolRoomGroup,
+				classGroup,
+			};
+		};
+
+		describe('moveUserToFormerUsersOfRoomGroups', () => {
+			it('should move the user to the former users of the room groups where the user has one of the roles', async () => {
+				const { school, userId, otherUserId, ownerRoleId, ownedRoomGroup } = await setup();
+
+				const count = await repo.moveUserToFormerUsersOfRoomGroups(userId, school.id, [ownerRoleId]);
+				em.clear();
+
+				const group = await em.findOneOrFail(GroupEntity, ownedRoomGroup.id);
+				expect(count).toEqual(1);
+				expect(group.users.map((groupUser) => groupUser.user.id)).toEqual([otherUserId]);
+				expect(group.formerUsers?.map((groupUser) => groupUser.user.id)).toEqual([userId]);
+				expect(group.formerUsers?.[0].role.id).toEqual(ownerRoleId);
+			});
+
+			it('should not touch room groups where the user has another role, even if another member has the role', async () => {
+				const { school, userId, ownerRoleId, viewedRoomGroup } = await setup();
+
+				await repo.moveUserToFormerUsersOfRoomGroups(userId, school.id, [ownerRoleId]);
+				em.clear();
+
+				const group = await em.findOneOrFail(GroupEntity, viewedRoomGroup.id);
+				expect(group.users).toHaveLength(2);
+				expect(group.formerUsers ?? []).toEqual([]);
+			});
+
+			it('should not touch room groups of other schools or groups of other types', async () => {
+				const { school, userId, ownerRoleId, otherSchoolRoomGroup, classGroup } = await setup();
+
+				await repo.moveUserToFormerUsersOfRoomGroups(userId, school.id, [ownerRoleId]);
+				em.clear();
+
+				const otherSchoolGroup = await em.findOneOrFail(GroupEntity, otherSchoolRoomGroup.id);
+				const unchangedClassGroup = await em.findOneOrFail(GroupEntity, classGroup.id);
+				expect(otherSchoolGroup.users).toHaveLength(1);
+				expect(otherSchoolGroup.formerUsers ?? []).toEqual([]);
+				expect(unchangedClassGroup.users).toHaveLength(1);
+				expect(unchangedClassGroup.formerUsers ?? []).toEqual([]);
+			});
+		});
+
+		describe('findRoomGroupsByFormerUser', () => {
+			it('should return the room groups where the user is a former user', async () => {
+				const { school, userId, ownerRoleId, ownedRoomGroup } = await setup();
+				await repo.moveUserToFormerUsersOfRoomGroups(userId, school.id, [ownerRoleId]);
+				em.clear();
+
+				const result = await repo.findRoomGroupsByFormerUser(userId);
+
+				expect(result).toEqual([{ groupId: ownedRoomGroup.id, schoolId: school.id, schoolName: school.name }]);
+			});
+
+			it('should not return room groups where the user is a member', async () => {
+				const { userId } = await setup();
+
+				const result = await repo.findRoomGroupsByFormerUser(userId);
+
+				expect(result).toEqual([]);
+			});
+		});
+
+		describe('removeFormerUser', () => {
+			it('should remove the former user from the given group', async () => {
+				const { school, userId, ownerRoleId, ownedRoomGroup } = await setup();
+				await repo.moveUserToFormerUsersOfRoomGroups(userId, school.id, [ownerRoleId]);
+				em.clear();
+
+				const count = await repo.removeFormerUser(userId, ownedRoomGroup.id);
+
+				em.clear();
+				expect(count).toEqual(1);
+				expect(await repo.findRoomGroupsByFormerUser(userId)).toEqual([]);
+			});
+
+			it('should not be undone by a flush after the former room groups were read', async () => {
+				const { school, userId, ownerRoleId, ownedRoomGroup } = await setup();
+				await repo.moveUserToFormerUsersOfRoomGroups(userId, school.id, [ownerRoleId]);
+				em.clear();
+				await repo.findRoomGroupsByFormerUser(userId);
+
+				await repo.removeFormerUser(userId, ownedRoomGroup.id);
+				await em.flush();
+
+				em.clear();
+				expect(await repo.findRoomGroupsByFormerUser(userId)).toEqual([]);
+			});
+
+			it('should not remove the former user from another group', async () => {
+				const { school, userId, ownerRoleId, viewedRoomGroup } = await setup();
+				await repo.moveUserToFormerUsersOfRoomGroups(userId, school.id, [ownerRoleId]);
+				em.clear();
+
+				const count = await repo.removeFormerUser(userId, viewedRoomGroup.id);
+
+				em.clear();
+				expect(count).toEqual(0);
+				expect(await repo.findRoomGroupsByFormerUser(userId)).toHaveLength(1);
+			});
+
+			it('should remove the former user from all groups if no group is given', async () => {
+				const { school, userId, ownerRoleId } = await setup();
+				await repo.moveUserToFormerUsersOfRoomGroups(userId, school.id, [ownerRoleId]);
+				em.clear();
+
+				const count = await repo.removeFormerUser(userId);
+
+				em.clear();
+				expect(count).toEqual(1);
+				expect(await repo.findRoomGroupsByFormerUser(userId)).toEqual([]);
+			});
+		});
+	});
 });

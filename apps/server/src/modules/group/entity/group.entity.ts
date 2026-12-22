@@ -48,6 +48,14 @@ export class GroupEntity extends BaseEntityWithTimestamps {
 	@Embedded(() => GroupUserEmbeddable, { array: true })
 	users: GroupUserEmbeddable[];
 
+	/**
+	 * Users who left the school of this group and may still copy its room into their new school.
+	 * This field grants no access; it is not mapped into the domain object.
+	 */
+	@Index()
+	@Embedded(() => GroupUserEmbeddable, { array: true, nullable: true })
+	formerUsers?: GroupUserEmbeddable[];
+
 	@Index()
 	@ManyToOne(() => SchoolEntity, { nullable: true })
 	organization?: SchoolEntity;

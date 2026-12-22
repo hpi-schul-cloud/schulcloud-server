@@ -1,3 +1,4 @@
+import { ConfigurationModule } from '@infra/configuration';
 import { LoggerModule } from '@infra/logger';
 import { AuthorizationModule } from '@modules/authorization';
 import { RoleModule } from '@modules/role';
@@ -18,9 +19,16 @@ import { UserChangedSchoolHandlerService } from './domain/service/user-changed-s
 import { CourseGroupRepo, CourseRepo } from './repo';
 import { CourseMikroOrmRepo } from './repo/course-mikro-orm.repo';
 import { DeleteUserCourseDataStep, DeleteUserCourseGroupDataStep } from './saga';
+import { USER_PUBLIC_API_CONFIG_TOKEN, UserPublicApiConfig } from '../user/user.config';
 
 @Module({
-	imports: [RoleModule, LoggerModule, AuthorizationModule, SagaModule],
+	imports: [
+		RoleModule,
+		LoggerModule,
+		AuthorizationModule,
+		SagaModule,
+		ConfigurationModule.register(USER_PUBLIC_API_CONFIG_TOKEN, UserPublicApiConfig),
+	],
 	providers: [
 		CourseAuthorizableService,
 		CourseGroupAuthorizableService,
