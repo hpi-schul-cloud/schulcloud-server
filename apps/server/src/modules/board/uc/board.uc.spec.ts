@@ -26,6 +26,7 @@ describe(BoardUc.name, () => {
 	let boardNodeRule: DeepMocked<BoardNodeRule>;
 	let boardNodeAuthorizableService: DeepMocked<BoardNodeAuthorizableService>;
 	let authorizationService: DeepMocked<AuthorizationService>;
+	let boardContextApiHelperService: DeepMocked<BoardContextApiHelperService>;
 
 	beforeAll(async () => {
 		module = await Test.createTestingModule({
@@ -92,6 +93,7 @@ describe(BoardUc.name, () => {
 		boardNodeRule = module.get(BoardNodeRule);
 		authorizationService = module.get(AuthorizationService);
 		boardNodeAuthorizableService = module.get(BoardNodeAuthorizableService);
+		boardContextApiHelperService = module.get(BoardContextApiHelperService);
 		await setupEntities([User, CourseEntity, CourseGroupEntity]);
 	});
 
@@ -112,6 +114,25 @@ describe(BoardUc.name, () => {
 
 		return { user, board, boardId, column };
 	};
+
+	describe('findBoard', () => {
+		it('loads only the board skeleton through columns and cards', async () => {
+			const { user, board, boardId } = setup();
+			const boardAuthorizable = boardNodeAuthorizableFactory.build({ boardNode: board });
+			const features = [];
+			const allowedOperations = {};
+
+			boardNodeService.findByClassAndId.mockResolvedValueOnce(board);
+			boardNodeAuthorizableService.getBoardAuthorizable.mockResolvedValueOnce(boardAuthorizable);
+			authorizationService.getUserWithPermissions.mockResolvedValueOnce(user);
+			boardNodeRule.can.mockReturnValueOnce(true);
+			boardContextApiHelperService.getFeaturesForBoardNode.mockResolvedValueOnce(features);
+			boardNodeRule.listAllowedOperations.mockReturnValueOnce(allowedOperations);
+
+			await expect(uc.findBoard(user.id, boardId)).resolves.toEqual({ board, features, allowedOperations });
+			expect(boardNodeService.findByClassAndId).toHaveBeenCalledWith(expect.anything(), boardId, 2);
+		});
+	});
 
 	describe('copyColumnBoard', () => {
 		describe('when something goes wrong', () => {
