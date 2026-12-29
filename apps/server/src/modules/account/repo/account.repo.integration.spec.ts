@@ -104,6 +104,33 @@ describe('AccountMikroOrmRepo', () => {
 				expect(foundAccounts.length).toBe(accounts.length);
 			});
 		});
+
+		describe('When multiple existing accounts are changed', () => {
+			const setup = async () => {
+				const entities = accountFactory.buildList(2);
+				await em.persist(entities).flush();
+				em.clear();
+
+				const accounts = entities.map((entity) => AccountEntityToDoMapper.mapToDo(entity));
+				accounts.forEach((account) => {
+					account.username = `changed-${account.username}`;
+				});
+
+				return { accounts };
+			};
+
+			it('should save the changes of all accounts', async () => {
+				const { accounts } = await setup();
+
+				await repo.saveAll(accounts);
+				em.clear();
+
+				const foundAccounts = await em.find(AccountEntity, { id: { $in: accounts.map((account) => account.id) } });
+				expect(foundAccounts.map((account) => account.username).sort()).toEqual(
+					accounts.map((account) => account.username).sort()
+				);
+			});
+		});
 	});
 
 	describe('findById', () => {
