@@ -64,7 +64,12 @@ export class DeletionBatchUsersRepo {
 			},
 		];
 
-		const [result] = await this.em.getConnection().aggregate<GroupedUserIdsByRoles>('users', pipeline);
+		const [result] = await this.em
+			.getConnection()
+			.getDb()
+			.collection('users')
+			.aggregate<GroupedUserIdsByRoles>(pipeline)
+			.toArray();
 
 		return result;
 	}
@@ -72,7 +77,10 @@ export class DeletionBatchUsersRepo {
 	private async getRoleObjectIdsByNames(roleNames: RoleName[]): Promise<ObjectId[]> {
 		const roles = await this.em
 			.getConnection()
-			.aggregate<{ _id: ObjectId }>('roles', [{ $match: { name: { $in: roleNames } } }, { $project: { _id: 1 } }]);
+			.getDb()
+			.collection('roles')
+			.aggregate<{ _id: ObjectId }>([{ $match: { name: { $in: roleNames } } }, { $project: { _id: 1 } }])
+			.toArray();
 		const roleObjectIds = roles.map((r) => r._id);
 
 		return roleObjectIds;
