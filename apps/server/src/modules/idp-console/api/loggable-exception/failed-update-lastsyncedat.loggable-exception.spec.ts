@@ -1,6 +1,6 @@
 import { AxiosErrorLoggable } from '@infra/error';
 import { ObjectId } from '@mikro-orm/mongodb';
-import * as axios from 'axios';
+import { isAxiosError } from 'axios';
 import { FailedUpdateLastSyncedAtLoggableException } from './failed-update-lastsyncedat.loggable-exception';
 
 jest.mock('axios', () => {
@@ -8,8 +8,6 @@ jest.mock('axios', () => {
 		isAxiosError: jest.fn(),
 	};
 });
-
-const { isAxiosError } = axios;
 
 describe(FailedUpdateLastSyncedAtLoggableException.name, () => {
 	describe('getLogMessage', () => {
