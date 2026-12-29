@@ -119,11 +119,12 @@ describe('DatabaseManagementService', () => {
 	});
 
 	describe('When call syncIndexes()', () => {
+		// ensureIndexes builds the indexes of all test entities and can exceed the default timeout under full load
 		it('should call getSchemaGenerator().ensureIndexes()', async () => {
 			const spy = jest.spyOn(orm, 'getSchemaGenerator');
 			await service.syncIndexes();
 			expect(spy).toHaveBeenCalled();
-		});
+		}, 15000);
 	});
 
 	describe('When call migrationUp()', () => {
