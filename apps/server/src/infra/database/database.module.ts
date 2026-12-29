@@ -1,5 +1,6 @@
 import { ConfigurationModule } from '@infra/configuration';
 import { defineConfig } from '@mikro-orm/core';
+import { ReflectMetadataProvider } from '@mikro-orm/decorators/legacy';
 import { MongoDriver } from '@mikro-orm/mongodb';
 import { MikroOrmModule } from '@mikro-orm/nestjs';
 import { DynamicModule, Module } from '@nestjs/common';
@@ -17,6 +18,7 @@ export class DatabaseModule {
 					driver: MongoDriver,
 					useFactory: (config: DatabaseConfig) =>
 						defineConfig({
+							metadataProvider: ReflectMetadataProvider,
 							findOneOrFailHandler,
 							driver: MongoDriver,
 							clientUrl: config.dbUrl,
