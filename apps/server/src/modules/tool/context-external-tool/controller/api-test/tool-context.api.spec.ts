@@ -47,7 +47,7 @@ describe('ToolContextController (API)', () => {
 	});
 
 	afterEach(async () => {
-		await orm.schema.clearDatabase();
+		await orm.schema.clear();
 	});
 
 	describe('[POST] tools/context-external-tools', () => {

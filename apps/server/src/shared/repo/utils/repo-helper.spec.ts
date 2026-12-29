@@ -7,7 +7,7 @@ describe('getFieldName', () => {
 
 	const setup = () => {
 		metadata = {
-			find: jest.fn().mockReturnValue({
+			getByClassName: jest.fn().mockReturnValue({
 				properties: {
 					students: {
 						fieldNames: ['students_id'],
@@ -28,7 +28,7 @@ describe('getFieldName', () => {
 	});
 
 	it('should throw an error if the prop is not found', () => {
-		jest.spyOn(metadata, 'find').mockImplementation().mockReturnValueOnce(undefined);
+		jest.spyOn(metadata, 'getByClassName').mockImplementation().mockReturnValueOnce(undefined);
 
 		expect(() => getFieldName(em, 'students', 'CourseGroupEntity')).toThrow('Field name for students not found.');
 	});
