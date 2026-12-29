@@ -140,9 +140,10 @@ describe('Video Conference Repo', () => {
 			// Assert
 			expect(result.target).toEqual(testDO.target);
 			expect(result.targetModel).toEqual(VideoConferenceTargetModels.COURSES);
-			expect(result.options?.everyAttendeJoinsMuted).toEqual(testDO.options.everyAttendeeJoinsMuted);
-			expect(result.options?.everybodyJoinsAsModerator).toEqual(testDO.options.everybodyJoinsAsModerator);
-			expect(result.options?.moderatorMustApproveJoinRequests).toEqual(testDO.options.moderatorMustApproveJoinRequests);
+			const options = result.options as VideoConferenceOptions;
+			expect(options.everyAttendeJoinsMuted).toEqual(testDO.options.everyAttendeeJoinsMuted);
+			expect(options.everybodyJoinsAsModerator).toEqual(testDO.options.everybodyJoinsAsModerator);
+			expect(options.moderatorMustApproveJoinRequests).toEqual(testDO.options.moderatorMustApproveJoinRequests);
 		});
 	});
 });

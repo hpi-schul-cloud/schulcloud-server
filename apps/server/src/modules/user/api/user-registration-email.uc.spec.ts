@@ -1,4 +1,4 @@
-import { createMock } from '@golevelup/ts-jest';
+import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { type MailService, NoDeliverableRecipientsException } from '@infra/mail';
 import { type Account, type AccountService } from '@modules/account';
 import { RoleName } from '@modules/role';
@@ -8,6 +8,9 @@ import { Permission } from '@shared/domain/interface';
 import { type User, type UserMikroOrmRepo } from '../repo';
 import { type SchoolUserAdministrationConfig } from './school-user-administration.config';
 import { UserRegistrationEmailUc } from './user-registration-email.uc';
+
+// MikroORM 7 types are too deep for DeepPartial<User> (TS2589)
+const createUserMock = (partial: object): DeepMocked<User> => createMock<User>(partial as never);
 
 describe(UserRegistrationEmailUc.name, () => {
 	const setup = (role = RoleName.STUDENT) => {
@@ -26,7 +29,7 @@ describe(UserRegistrationEmailUc.name, () => {
 				title: 'Test school',
 			})
 		);
-		const recipient = createMock<User>({
+		const recipient = createUserMock({
 			id: 'recipient',
 			email: 'recipient@example.org',
 			school: { id: 'school' },
@@ -71,7 +74,7 @@ describe(UserRegistrationEmailUc.name, () => {
 
 	it('does not send for an empty recipient list', async () => {
 		const { accounts, repo, mail, uc } = setup();
-		const actor = createMock<User>({
+		const actor = createUserMock({
 			school: { id: 'school' },
 			getRoles: () => [createMock<Role>({ resolvePermissions: () => [Permission.STUDENT_LIST] })],
 		});
@@ -95,7 +98,7 @@ describe(UserRegistrationEmailUc.name, () => {
 
 	it('rejects recipients without an email address', async () => {
 		const { repo, mail, uc, recipient } = setup();
-		const missingEmail = createMock<User>({
+		const missingEmail = createUserMock({
 			id: recipient.id,
 			school: recipient.school,
 			getRoles: () => recipient.getRoles(),
@@ -110,7 +113,7 @@ describe(UserRegistrationEmailUc.name, () => {
 
 	it('rejects recipients without a role', async () => {
 		const { repo, mail, uc, recipient } = setup();
-		const noRole = createMock<User>({
+		const noRole = createUserMock({
 			id: recipient.id,
 			email: recipient.email,
 			school: recipient.school,
@@ -135,7 +138,7 @@ describe(UserRegistrationEmailUc.name, () => {
 
 	it('does not mark a previously sent invitation again', async () => {
 		const { repo, mail, uc, recipient } = setup();
-		const alreadyInvited = createMock<User>({
+		const alreadyInvited = createUserMock({
 			id: recipient.id,
 			email: recipient.email,
 			school: recipient.school,
@@ -161,13 +164,13 @@ describe(UserRegistrationEmailUc.name, () => {
 
 	it('queues both valid emails when a blocked recipient is between them', async () => {
 		const { repo, mail, uc, recipient } = setup();
-		const blocked = createMock<User>({
+		const blocked = createUserMock({
 			id: 'blocked',
 			email: 'blocked@example.net',
 			school: recipient.school,
 			getRoles: () => recipient.getRoles(),
 		});
-		const last = createMock<User>({
+		const last = createUserMock({
 			id: 'last',
 			email: 'last@example.org',
 			school: recipient.school,
@@ -193,7 +196,7 @@ describe(UserRegistrationEmailUc.name, () => {
 
 	describe('school bulk invitations', () => {
 		const actorWith = (...permissions: Permission[]) =>
-			createMock<User>({
+			createUserMock({
 				school: { id: 'school' },
 				getRoles: () => [createMock<Role>({ resolvePermissions: () => permissions })],
 			});
@@ -251,7 +254,7 @@ describe(UserRegistrationEmailUc.name, () => {
 
 		it('rejects the whole mixed batch when the caller cannot list teachers', async () => {
 			const { repo, mail, uc, recipient } = setup(RoleName.STUDENT);
-			const teacher = createMock<User>({
+			const teacher = createUserMock({
 				id: 'teacher',
 				school: { id: 'school' },
 				getRoles: () => [createMock<Role>({ name: RoleName.TEACHER })],
@@ -267,7 +270,7 @@ describe(UserRegistrationEmailUc.name, () => {
 
 		it('uses the authorized role for the invitation URL when a recipient has multiple roles', async () => {
 			const { repo, mail, uc, recipient } = setup();
-			const multiRole = createMock<User>({
+			const multiRole = createUserMock({
 				id: recipient.id,
 				email: recipient.email,
 				school: recipient.school,
@@ -300,7 +303,7 @@ describe(UserRegistrationEmailUc.name, () => {
 
 		it('skips a registered administrator-teacher and sends to the unregistered teacher in the same batch', async () => {
 			const { accounts, repo, mail, uc, recipient } = setup(RoleName.TEACHER);
-			const registeredTeacher = createMock<User>({
+			const registeredTeacher = createUserMock({
 				id: 'registered-teacher',
 				school: recipient.school,
 				getRoles: () => [
@@ -325,7 +328,7 @@ describe(UserRegistrationEmailUc.name, () => {
 
 		it('rejects a matching role from a different school before looking up accounts', async () => {
 			const { accounts, repo, mail, uc } = setup();
-			const foreign = createMock<User>({
+			const foreign = createUserMock({
 				id: 'foreign',
 				school: { id: 'other-school' },
 				getRoles: () => [createMock<Role>({ name: RoleName.STUDENT })],
