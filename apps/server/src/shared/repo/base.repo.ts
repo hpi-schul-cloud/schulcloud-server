@@ -1,4 +1,4 @@
-import { EntityName, FilterQuery } from '@mikro-orm/core';
+import { EntityName, FilterQuery, RequiredEntityData } from '@mikro-orm/core';
 import { EntityManager, ObjectId } from '@mikro-orm/mongodb';
 import { Injectable } from '@nestjs/common';
 import type { BaseEntity } from '../domain/entity';
@@ -15,7 +15,7 @@ export abstract class BaseRepo<T extends BaseEntity> {
 	abstract get entityName(): EntityName<T>;
 
 	public create(entity: T): T {
-		return this._em.create(this.entityName, entity);
+		return this._em.create(this.entityName, entity as unknown as RequiredEntityData<T>);
 	}
 
 	public async save(entities: T | T[]): Promise<void> {
