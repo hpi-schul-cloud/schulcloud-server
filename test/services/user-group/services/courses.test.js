@@ -1,4 +1,6 @@
 const { expect } = require('chai');
+const mongoose = require('mongoose');
+const { Configuration } = require('@hpi-schul-cloud/commons');
 const { ObjectId } = require('mongoose').Types;
 const appPromise = require('../../../../src/app');
 const { setupNestServices, closeNestServices } = require('../../../utils/setup.nest.services');
@@ -7,6 +9,8 @@ const { courseModel } = require('../../../../src/services/user-group/model');
 const { FileModel } = require('../../../../src/services/fileStorage/model');
 const { homeworkModel, submissionModel } = require('../../../../src/services/homework/model');
 const { LessonModel } = require('../../../../src/services/lesson/model');
+// run 'npm run nest:build' for the following import to work
+const { GroupService } = require('../../../../dist/apps/server/modules/group');
 
 describe('course service', () => {
 	let app;
@@ -804,6 +808,91 @@ describe('course service', () => {
 				expect(err.code).to.equal(400);
 				expect(err.message).to.equal('populate not supported');
 			}
+		});
+	});
+
+	describe('with classes and groups', () => {
+		let configBefore;
+		const createdGroupIds = [];
+
+		before(() => {
+			configBefore = Configuration.toObject({ plainSecrets: true });
+			Configuration.set('FEATURE_GROUPS_IN_COURSE_ENABLED', true);
+			app.services['nest-group-service'] = nestServices.nestApp.get(GroupService, { strict: false });
+		});
+
+		after(async () => {
+			await mongoose.connection
+				.collection('groups')
+				.deleteMany({ _id: { $in: createdGroupIds.map((id) => new ObjectId(id)) } });
+			delete app.services['nest-group-service'];
+			Configuration.reset(configBefore);
+		});
+
+		const setup = async () => {
+			const { _id: schoolId } = await testObjects.createTestSchool({});
+			const teacher = await testObjects.createTestUser({ roles: ['teacher'], schoolId });
+			const classStudent = await testObjects.createTestUser({ roles: ['student'], schoolId });
+			const groupStudent = await testObjects.createTestUser({ roles: ['student'], schoolId });
+			const klass = await testObjects.createTestClass({ userIds: [classStudent._id], schoolId });
+
+			const groupService = app.service('nest-group-service');
+			const group = await groupService.createGroup('testGroup', 'class', schoolId.toString());
+			createdGroupIds.push(group.id);
+			await groupService.addUserToGroup(group.id, groupStudent._id.toString(), 'student');
+
+			const params = await testObjects.generateRequestParamsFromUser(teacher);
+			const course = await app.service('courses').create(
+				{
+					name: 'testcourse',
+					schoolId: schoolId.toString(),
+					teacherIds: [teacher._id],
+					substitutionIds: [],
+					classIds: [klass._id.toString(), group.id],
+					userIds: [],
+				},
+				params
+			);
+
+			return { classStudent, groupStudent, klass, group, params, course };
+		};
+
+		it('CREATE a course adds the students of its classes and groups', async () => {
+			const { classStudent, groupStudent, klass, group, course } = await setup();
+
+			const dbCourse = await courseModel.findById(course._id).lean().exec();
+			expect(dbCourse.classIds.map((id) => id.toString())).to.deep.equal([klass._id.toString()]);
+			expect(dbCourse.groupIds.map((id) => id.toString())).to.deep.equal([group.id]);
+			expect(dbCourse.userIds.map((id) => id.toString())).to.have.members([
+				classStudent._id.toString(),
+				groupStudent._id.toString(),
+			]);
+		});
+
+		it('PATCH a course without its classes and groups removes their students', async () => {
+			const { params, course } = await setup();
+			const createdCourse = await courseModel.findById(course._id).lean().exec();
+
+			await app
+				.service('courses')
+				.patch(
+					course._id,
+					{ classIds: [], groupIds: [], userIds: createdCourse.userIds.map((id) => id.toString()) },
+					params
+				);
+
+			const dbCourse = await courseModel.findById(course._id).lean().exec();
+			expect(dbCourse.classIds).to.be.empty;
+			expect(dbCourse.groupIds).to.be.empty;
+			expect(dbCourse.userIds).to.be.empty;
+		});
+
+		it('REMOVE a course with classes and groups', async () => {
+			const { params, course } = await setup();
+
+			await app.service('courses').remove(course._id, params);
+
+			expect(await courseModel.findById(course._id).lean().exec()).to.be.null;
 		});
 	});
 });

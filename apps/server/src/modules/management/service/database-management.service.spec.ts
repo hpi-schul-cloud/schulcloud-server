@@ -4,6 +4,7 @@ import { EntityManager, ObjectId } from '@mikro-orm/mongodb';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { createCollections } from '@testing/create-collections';
 import { MongoMemoryDatabaseModule } from '@testing/database';
+import { BsonConverter } from '../converter/bson.converter';
 import { TEST_ENTITIES } from '../management.entity.imports';
 import { DatabaseManagementService } from './database-management.service';
 
@@ -88,6 +89,32 @@ describe('DatabaseManagementService', () => {
 			const random = randomChars();
 			const res = await service.importCollection(random, []);
 			expect(res).toEqual(0);
+		});
+	});
+
+	describe('When importing seed data deserialized from extended JSON', () => {
+		const setup = () => {
+			const collectionName = randomChars();
+			const id = new ObjectId().toHexString();
+			const bsonDocuments = [{ _id: { $oid: id }, createdAt: { $date: '2021-10-04T11:04:45.593Z' } }];
+			const jsonDocuments = new BsonConverter().deserialize(bsonDocuments) as Record<string, unknown>[];
+
+			return { collectionName, id, jsonDocuments };
+		};
+
+		it('should store _id as ObjectId and createdAt as Date', async () => {
+			const { collectionName, id, jsonDocuments } = setup();
+
+			await service.importCollection(collectionName, jsonDocuments);
+
+			const collection = service.getDatabaseCollection(collectionName);
+			const typedCount = await collection.countDocuments({
+				_id: { $type: 'objectId' },
+				createdAt: { $type: 'date' },
+			});
+			const foundById = await collection.countDocuments({ _id: new ObjectId(id) });
+			expect(typedCount).toEqual(1);
+			expect(foundById).toEqual(1);
 		});
 	});
 
