@@ -1,5 +1,5 @@
 import { FindOptions } from '@mikro-orm/core';
-import { EntityData, EntityName, Populate } from '@mikro-orm/core/typings';
+import { EntityData, EntityName, Populate } from '@mikro-orm/core';
 import type { SystemEntity } from '@modules/system/repo';
 import { Injectable } from '@nestjs/common';
 import { IFindOptions, SortOrder } from '@shared/domain/interface/find-options';
