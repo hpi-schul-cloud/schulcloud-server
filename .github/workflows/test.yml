@@ -106,3 +106,5 @@ jobs:
         run: npm ci --ignore-scripts --prefer-offline --no-audit
       - name: nest:lint
         run: npm run nest:lint
+      - name: nest:typecheck
+        run: npm run nest:typecheck

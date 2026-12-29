@@ -119,6 +119,7 @@
 		"nest:test:watch": "node --experimental-vm-modules node_modules/jest/bin/jest.js --watch",
 		"nest:test:cov": "node --experimental-vm-modules node_modules/jest/bin/jest.js \"^((?!\\.load\\.spec\\.ts).)*\\.spec\\.ts$\" --coverage --force-exit --maxWorkers='50%'",
 		"nest:test:debug": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand",
+		"nest:typecheck": "tsc --noEmit -p tsconfig.json --incremental false",
 		"nest:lint": "eslint apps",
 		"nest:lint:config": "eslint --print-config apps/server/src/apps/server.app.ts > eslint-config-dump.json",
 		"nest:lint:file": "eslint",
