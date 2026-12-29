@@ -12,7 +12,7 @@ export class MediaSourceOauthConfigEmbeddable {
 	@Property()
 	authEndpoint: string;
 
-	@Enum({ nullable: false })
+	@Enum({ type: 'string', runtimeType: 'string', nullable: false })
 	method: MediaSourceAuthMethod;
 
 	@Property()

@@ -10,7 +10,7 @@ export interface FileSecurityCheckEntityProps {
 
 @Embeddable()
 export class FileSecurityCheckEntity {
-	@Enum()
+	@Enum({ type: 'string', runtimeType: 'string' })
 	status: FileSecurityCheckStatus = FileSecurityCheckStatus.PENDING;
 
 	@Property()

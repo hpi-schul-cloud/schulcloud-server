@@ -21,13 +21,13 @@ export class CustomParameterEntity {
 	@Property({ nullable: true })
 	regexComment?: string;
 
-	@Enum()
+	@Enum({ type: 'string', runtimeType: 'string' })
 	scope: CustomParameterScope;
 
-	@Enum()
+	@Enum({ type: 'string', runtimeType: 'string' })
 	location: CustomParameterLocation;
 
-	@Enum()
+	@Enum({ type: 'string', runtimeType: 'string' })
 	type: CustomParameterType;
 
 	@Property()

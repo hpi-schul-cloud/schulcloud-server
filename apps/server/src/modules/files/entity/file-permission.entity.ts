@@ -17,7 +17,7 @@ export class FilePermissionEntity {
 	@Property({ nullable: false })
 	refId: ObjectId;
 
-	@Enum({ nullable: false })
+	@Enum({ type: 'string', runtimeType: 'string', nullable: false })
 	refPermModel: FilePermissionReferenceModel;
 
 	@Property()
