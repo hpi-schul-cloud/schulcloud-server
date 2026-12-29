@@ -103,7 +103,9 @@ describe('Releases Controller (API)', () => {
 			describe('authorization', () => {
 				it('should return a 403 error if the user does not have the required permission', async () => {
 					const { loggedInClient, user } = await setup();
-					await em.nativeUpdate('roles', { _id: user.roles[0]._id }, { $pull: { permissions: 'RELEASES_VIEW' } });
+					await em
+						.getCollection('roles')
+						.updateOne({ _id: user.roles[0]._id }, { $pull: { permissions: 'RELEASES_VIEW' } } as never);
 
 					const response = await loggedInClient.get();
 					expect(response.status).toBe(HttpStatus.FORBIDDEN);
@@ -181,11 +183,9 @@ describe('Releases Controller (API)', () => {
 			const setupUser = async () => {
 				const { adminAccount, adminUser } = UserAndAccountTestFactory.buildAdmin();
 				await em.persist([adminAccount, adminUser]).flush();
-				await em.nativeUpdate(
-					'roles',
-					{ _id: adminUser.roles[0]._id },
-					{ $addToSet: { permissions: { $each: ['RELEASES_CREATE', 'RELEASES_VIEW'] } } }
-				);
+				await em.getCollection('roles').updateOne({ _id: adminUser.roles[0]._id }, {
+					$addToSet: { permissions: { $each: ['RELEASES_CREATE', 'RELEASES_VIEW'] } },
+				} as never);
 				em.clear();
 
 				const loggedInClient = await testApiClient.login(adminAccount);
@@ -353,7 +353,9 @@ describe('Releases Controller (API)', () => {
 		describe('when the user lacks RELEASES_VIEW', () => {
 			it('should return a 403 error', async () => {
 				const { loggedInClient, image, user } = await setup();
-				await em.nativeUpdate('roles', { _id: user.roles[0]._id }, { $pull: { permissions: 'RELEASES_VIEW' } });
+				await em
+					.getCollection('roles')
+					.updateOne({ _id: user.roles[0]._id }, { $pull: { permissions: 'RELEASES_VIEW' } } as never);
 
 				const response = await loggedInClient.get(`images/${image.id}`);
 
