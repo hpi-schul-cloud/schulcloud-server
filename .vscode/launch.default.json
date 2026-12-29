@@ -24,7 +24,8 @@
 			"internalConsoleOptions": "openOnSessionStart",
 			"trace": true,
 			"env": {
-				"NODE_ENV": "test"
+				"NODE_ENV": "test",
+				"NODE_OPTIONS": "--experimental-vm-modules"
 			},
 			"skipFiles": ["<node_internals>/**"]
 		},
