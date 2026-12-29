@@ -71,30 +71,30 @@ export class DatabaseManagementService {
 	}
 
 	public async syncIndexes(): Promise<void> {
-		await this.orm.getSchemaGenerator().ensureIndexes();
+		await this.orm.schema.ensureIndexes();
 	}
 
 	public async migrationUp(from?: string, to?: string, only?: string): Promise<void> {
-		const migrator = this.orm.getMigrator();
+		const { migrator } = this.orm;
 		const params = this.migrationParams(only, from, to);
 		await migrator.up(params);
 	}
 
 	public async migrationDown(from?: string, to?: string, only?: string): Promise<void> {
-		const migrator = this.orm.getMigrator();
+		const { migrator } = this.orm;
 		const params = this.migrationParams(only, from, to);
 
 		await migrator.down(params);
 	}
 
 	public async migrationPending(): Promise<UmzugMigration[]> {
-		const migrator = this.orm.getMigrator();
+		const { migrator } = this.orm;
 		const pendingMigrations = await migrator.getPendingMigrations();
 		return pendingMigrations;
 	}
 
 	public async migrationCreate(): Promise<void> {
-		const migrator = this.orm.getMigrator();
+		const { migrator } = this.orm;
 
 		await migrator.createInitialMigration();
 	}

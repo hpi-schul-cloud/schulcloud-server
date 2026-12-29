@@ -206,7 +206,7 @@ describe(ConsentVersionRepo.name, () => {
 		};
 
 		const ensureIndexes = async (): Promise<void> => {
-			await module.get(MikroORM).getSchemaGenerator().ensureIndexes();
+			await module.get(MikroORM).schema.ensureIndexes();
 		};
 
 		afterEach(async () => {

@@ -65,7 +65,7 @@ describe('ToolSchoolController (API)', () => {
 	});
 
 	afterEach(async () => {
-		await orm.getSchemaGenerator().clearDatabase();
+		await orm.schema.clearDatabase();
 	});
 
 	describe('[POST] tools/school-external-tools', () => {
