@@ -1,20 +1,17 @@
 import { buildAllSearchableStringsForUser } from '@imports-from-feathers';
+import { ChangeSet, Collection, EventArgs, wrap } from '@mikro-orm/core';
 import {
 	BeforeCreate,
 	BeforeUpdate,
-	ChangeSet,
-	Collection,
 	Embeddable,
 	Embedded,
 	Entity,
-	EventArgs,
 	Index,
 	ManyToMany,
 	ManyToOne,
 	Property,
 	Unique,
-	wrap,
-} from '@mikro-orm/core';
+} from '@mikro-orm/decorators/legacy';
 import { RoleName } from '@modules/role';
 import { Role } from '@modules/role/repo';
 import { SchoolEntity, SchoolRoles } from '@modules/school/repo';

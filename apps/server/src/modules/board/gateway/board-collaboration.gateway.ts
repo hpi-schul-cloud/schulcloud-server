@@ -1,7 +1,8 @@
 import { ICurrentUser, WsJwtAuthentication } from '@infra/auth-guard';
 import { DomainErrorHandler } from '@infra/error';
 import { Socket, WsValidationPipe } from '@infra/socketio';
-import { EnsureRequestContext, MikroORM } from '@mikro-orm/core';
+import { MikroORM } from '@mikro-orm/core';
+import { EnsureRequestContext } from '@mikro-orm/decorators/legacy';
 import { Inject, UsePipes } from '@nestjs/common';
 import { type CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
 import {

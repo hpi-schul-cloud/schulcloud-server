@@ -1,4 +1,4 @@
-import { Embeddable, Enum, Property } from '@mikro-orm/core';
+import { Embeddable, Enum, Property } from '@mikro-orm/decorators/legacy';
 import { type BoardImportNote, BoardImportNoteType } from '../../domain';
 
 @Embeddable()

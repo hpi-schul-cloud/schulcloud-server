@@ -1,4 +1,5 @@
-import { Entity, Enum, Ref, ManyToOne, Property, Unique, wrap } from '@mikro-orm/core';
+import { Ref, wrap } from '@mikro-orm/core';
+import { Entity, Enum, ManyToOne, Property, Unique } from '@mikro-orm/decorators/legacy';
 import { RoleName } from '@modules/role';
 import { SchoolEntity } from '@modules/school/repo';
 import { SystemEntity } from '@modules/system/repo';
