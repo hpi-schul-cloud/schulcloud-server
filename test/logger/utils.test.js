@@ -1,6 +1,6 @@
 const { expect } = require('chai');
 const { AxiosError } = require('axios');
-const { ObjectId } = require('bson');
+const { ObjectId } = require('mongoose').Types;
 const MESSAGE = Symbol.for('message');
 
 const { SecretRegistry } = require('../../dist/apps/server/infra/configuration/secret-registry');
