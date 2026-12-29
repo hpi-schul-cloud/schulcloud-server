@@ -105,7 +105,7 @@ const updateAccountUsername = async (context) => {
 	}
 
 	if (!account || !ObjectId.equal(context.id, account.userId)) {
-		account = await app.service('nest-account-service').findByUserId(context.id);
+		account = await app.service('nest-account-service').findByUserId(context.id.toString());
 
 		if (!account) return context;
 	}

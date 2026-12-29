@@ -194,7 +194,7 @@ exports.hasRoleNoHook = (context, userId, roleName, account = false) => {
 	// What is the account flag for?
 	// if statement can be remove because it has no effect?!
 	if (account) {
-		return accountService.findByUserId(userId).then((_account) =>
+		return accountService.findByUserId(userId?.toString()).then((_account) =>
 			// eslint-disable-next-line promise/no-nesting
 			userService.find({ query: { _id: _account.userId || '', $populate: 'roles' } }).then((user) => {
 				user.data[0].roles = Array.from(user.data[0].roles);

@@ -31,7 +31,7 @@ const ForcePasswordChangeServiceHooks = {
 
 class ForcePasswordChangeService {
 	async newPasswordProvidedByUser(data, params) {
-		const currentUserId = params.account.userId;
+		const currentUserId = params.account.userId.toString();
 		const newPassword = data['password-1'];
 		const newPasswordConfirm = data['password-2'];
 
