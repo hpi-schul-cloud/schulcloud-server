@@ -25,7 +25,7 @@ async function bootstrap(): Promise<void> {
 
 	const nestExpressAdapter = new ExpressAdapter(nestExpress);
 	const nestApp = await createNestApp<NestExpressApplication>(ManagementServerModule, nestExpressAdapter);
-	const orm = nestApp.get(MikroORM);
+	const orm = nestApp.get<MikroORM>(MikroORM);
 
 	nestApp.useBodyParser('text');
 

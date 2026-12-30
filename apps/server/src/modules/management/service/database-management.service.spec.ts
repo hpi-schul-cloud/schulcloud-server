@@ -197,16 +197,16 @@ describe('DatabaseManagementService', () => {
 	});
 
 	describe('When call migrationPending()', () => {
-		it('should call migrator.getPendingMigrations()', async () => {
-			const spy = jest.spyOn(orm.migrator, 'getPendingMigrations');
+		it('should call migrator.getPending()', async () => {
+			const spy = jest.spyOn(orm.migrator, 'getPending');
 			await service.migrationPending();
 			expect(spy).toHaveBeenCalled();
 		});
 	});
 
 	describe('When call migrationCreate()', () => {
-		it('should call migrator.createInitialMigration()', async () => {
-			const createSpy = jest.spyOn(orm.migrator, 'createInitialMigration').mockResolvedValue({} as never);
+		it('should call migrator.createInitial()', async () => {
+			const createSpy = jest.spyOn(orm.migrator, 'createInitial').mockResolvedValue({} as never);
 
 			await service.migrationCreate();
 			expect(createSpy).toHaveBeenCalled();

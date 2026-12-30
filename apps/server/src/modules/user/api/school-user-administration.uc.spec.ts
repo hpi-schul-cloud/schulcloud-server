@@ -1,4 +1,4 @@
-import { createMock } from '@golevelup/ts-jest';
+import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import { type Account, type AccountService } from '@modules/account';
 import { AuthorizationContextBuilder, type AuthorizationService } from '@modules/authorization';
 import { RoleName, type RoleService } from '@modules/role';
@@ -15,6 +15,9 @@ import { type SchoolUserAdministrationConfig } from './school-user-administratio
 import { SchoolUserAdministrationUc } from './school-user-administration.uc';
 import { type UserRegistrationEmailUc } from './user-registration-email.uc';
 
+// MikroORM 7 types are too deep for DeepPartial<User> (TS2589)
+const createUserMock = (partial: object): DeepMocked<User> => createMock<User>(partial as never);
+
 describe(SchoolUserAdministrationUc.name, () => {
 	const accountId = 'account';
 	const params = {
@@ -26,11 +29,11 @@ describe(SchoolUserAdministrationUc.name, () => {
 	};
 
 	const setup = (configOverrides: Partial<SchoolUserAdministrationConfig> = {}) => {
-		const actor = createMock<User>({
+		const actor = createUserMock({
 			id: 'actor',
 			school: { id: 'school' },
 		});
-		const created = createMock<User>({ id: 'created-user' });
+		const created = createUserMock({ id: 'created-user' });
 		const accountService = createMock<AccountService>();
 		accountService.findById.mockResolvedValue(createMock<Account>({ userId: actor.id }));
 		const schoolService = createMock<SchoolService>();

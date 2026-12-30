@@ -1,4 +1,4 @@
-import { Embeddable, Embedded, Property } from '@mikro-orm/core';
+import { Embeddable, Embedded, Property } from '@mikro-orm/decorators/legacy';
 import { ObjectId } from '@mikro-orm/mongodb';
 import { BoardImportNoteEmbeddable } from './board-import-note.embeddable';
 import { BoardImportOpenCardEmbeddable } from './board-import-open-card.embeddable';

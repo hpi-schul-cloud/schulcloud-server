@@ -53,7 +53,7 @@ export abstract class BaseDORepo<DO extends BaseDO, E extends BaseEntity> {
 			: undefined;
 
 		const persistedEntity: E = existingEntity
-			? (this._em.assign(existingEntity, entityData) as E)
+			? this._em.assign(existingEntity, entityData)
 			: this._em.create(entityName, entityData as RequiredEntityData<E>);
 
 		return { domainObject, persistedEntity };

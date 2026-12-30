@@ -49,7 +49,7 @@ async function bootstrap(): Promise<void> {
 	nestExpress.set('query parser', 'extended');
 	const nestExpressAdapter = new ExpressAdapter(nestExpress);
 	const nestApp = await createNestApp(ServerModule, nestExpressAdapter);
-	const orm = nestApp.get(MikroORM);
+	const orm = nestApp.get<MikroORM>(MikroORM);
 
 	const legacyLogger = await nestApp.resolve(LegacyLogger);
 	const logger = await nestApp.resolve(Logger);

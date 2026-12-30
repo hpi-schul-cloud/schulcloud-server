@@ -1,4 +1,4 @@
-import { createMock } from '@golevelup/ts-jest';
+import { createMock, type DeepMocked } from '@golevelup/ts-jest';
 import {
 	AUTHORIZATION_CONFIG_TOKEN,
 	type AuthorizationContext,
@@ -18,6 +18,9 @@ import { setupEntities } from '@testing/database';
 import { SchoolRule } from './school.rule';
 
 const TEST_PERMISSION = 'TEST_PERMISSION' as Permission;
+
+// MikroORM 7 types are too deep for DeepPartial<User> (TS2589)
+const createUserMock = (partial: object): DeepMocked<User> => createMock<User>(partial as never);
 
 describe('SchoolRule', () => {
 	let rule: SchoolRule;
@@ -102,7 +105,7 @@ describe('SchoolRule', () => {
 			])('requires %s when the role has %s and same-school access is %s', (required, granted, sameSchool, expected) => {
 				const school = schoolFactory.build();
 				const role = createMock<Role>({ resolvePermissions: () => [granted] });
-				const user = createMock<User>({
+				const user = createUserMock({
 					school: { id: sameSchool ? school.id : 'other-school' },
 					getRoles: () => [role],
 				});

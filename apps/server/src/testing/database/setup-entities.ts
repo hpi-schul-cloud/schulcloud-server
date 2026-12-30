@@ -1,4 +1,5 @@
 import { type AnyEntity, type EntityClass, MikroORM } from '@mikro-orm/core';
+import { ReflectMetadataProvider } from '@mikro-orm/decorators/legacy';
 import { MongoDriver } from '@mikro-orm/mongodb';
 
 /**
@@ -7,11 +8,11 @@ import { MongoDriver } from '@mikro-orm/mongodb';
  */
 export const setupEntities = async (entities: EntityClass<AnyEntity>[]): Promise<MikroORM> => {
 	const orm = await MikroORM.init({
+		metadataProvider: ReflectMetadataProvider,
 		driver: MongoDriver,
 		dbName: 'dummy',
 		entities,
 		allowGlobalContext: true,
-		connect: false,
 	});
 	return orm;
 };

@@ -1,5 +1,4 @@
-import { MikroORM } from '@mikro-orm/core';
-import { MigrateOptions, UmzugMigration } from '@mikro-orm/migrations-mongodb';
+import { MigrateOptions, MigrationInfo, MikroORM } from '@mikro-orm/core';
 import { EntityManager, type MongoConnection } from '@mikro-orm/mongodb';
 import { Injectable } from '@nestjs/common';
 
@@ -87,16 +86,16 @@ export class DatabaseManagementService {
 		await migrator.down(params);
 	}
 
-	public async migrationPending(): Promise<UmzugMigration[]> {
+	public async migrationPending(): Promise<MigrationInfo[]> {
 		const { migrator } = this.orm;
-		const pendingMigrations = await migrator.getPendingMigrations();
+		const pendingMigrations = await migrator.getPending();
 		return pendingMigrations;
 	}
 
 	public async migrationCreate(): Promise<void> {
 		const { migrator } = this.orm;
 
-		await migrator.createInitialMigration();
+		await migrator.createInitial();
 	}
 
 	private migrationParams(only?: string, from?: string, to?: string): MigrateOptions {
