@@ -10,10 +10,10 @@ export class Lti11ToolConfigEntity extends ExternalToolConfigEntity {
 	@Property()
 	secret: string;
 
-	@Enum()
+	@Enum({ type: 'string', runtimeType: 'string' })
 	lti_message_type: LtiMessageType;
 
-	@Enum()
+	@Enum({ type: 'string', runtimeType: 'string' })
 	privacy_permission: LtiPrivacyPermission;
 
 	@Property()

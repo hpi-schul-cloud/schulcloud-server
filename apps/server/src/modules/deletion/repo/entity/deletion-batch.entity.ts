@@ -12,7 +12,7 @@ export class DeletionBatchEntity extends BaseEntityWithTimestamps implements Del
 	@Property({ nullable: false })
 	status!: BatchStatus;
 
-	@Enum({ nullable: false })
+	@Enum({ type: 'string', runtimeType: 'string', nullable: false })
 	targetRefDomain!: DomainName;
 
 	@Property({ nullable: false })

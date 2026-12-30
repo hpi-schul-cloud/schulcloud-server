@@ -1,9 +1,11 @@
 import { MikroORM } from '@mikro-orm/core';
 import { MigrateOptions, UmzugMigration } from '@mikro-orm/migrations-mongodb';
-import { EntityManager } from '@mikro-orm/mongodb';
-import { Collection, Db } from '@mikro-orm/mongodb/node_modules/mongodb';
+import { EntityManager, type MongoConnection } from '@mikro-orm/mongodb';
 import { Injectable } from '@nestjs/common';
-import { Document } from 'mongodb';
+
+type Db = ReturnType<MongoConnection['getDb']>;
+type Collection = ReturnType<Db['collection']>;
+type Document = Record<string, unknown>;
 
 @Injectable()
 export class DatabaseManagementService {

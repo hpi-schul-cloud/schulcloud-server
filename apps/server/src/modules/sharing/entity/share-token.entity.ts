@@ -18,7 +18,7 @@ export class ShareToken extends BaseEntityWithTimestamps {
 	@Property()
 	token: ShareTokenString;
 
-	@Enum()
+	@Enum({ type: 'string', runtimeType: 'string' })
 	parentType: ShareTokenParentType;
 
 	@Property({ fieldName: 'parent' })
@@ -28,7 +28,7 @@ export class ShareToken extends BaseEntityWithTimestamps {
 		return this._parentId.toHexString();
 	}
 
-	@Enum({ nullable: true })
+	@Enum({ type: 'string', runtimeType: 'string', nullable: true })
 	contextType?: ShareTokenContextType;
 
 	@Property({ fieldName: 'context', nullable: true })
