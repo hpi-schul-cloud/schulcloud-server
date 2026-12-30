@@ -233,6 +233,12 @@ export class ConfigResponse {
 	FEATURE_BOARD_READERS_CAN_EDIT_TOGGLE: boolean;
 
 	@ApiProperty()
+	FEATURE_BOARD_READ_ONLY_POLLING_ENABLED: boolean;
+
+	@ApiProperty()
+	BOARD_READER_REFRESH_INTERVAL_MS: number;
+
+	@ApiProperty()
 	FEATURE_EXTERNAL_PERSON_REGISTRATION_ENABLED: boolean;
 
 	@ApiProperty()
@@ -359,6 +365,8 @@ export class ConfigResponse {
 		this.FEATURE_AI_TUTOR_ENABLED = config.featureAiTutorEnabled;
 		this.FEATURE_ADMINISTRATE_ROOMS_ENABLED = config.featureAdministrateRoomsEnabled;
 		this.FEATURE_BOARD_READERS_CAN_EDIT_TOGGLE = config.featureBoardReadersCanEditToggle;
+		this.FEATURE_BOARD_READ_ONLY_POLLING_ENABLED = config.featureBoardReadOnlyPollingEnabled;
+		this.BOARD_READER_REFRESH_INTERVAL_MS = config.boardReaderRefreshIntervalMs;
 		this.FEATURE_EXTERNAL_PERSON_REGISTRATION_ENABLED = config.featureExternalPersonRegistrationEnabled;
 		this.FEATURE_ROOM_COPY_ENABLED = config.featureRoomCopyEnabled;
 		this.FEATURE_ROOM_ARCHIVE_ENABLED = config.featureRoomArchiveEnabled;

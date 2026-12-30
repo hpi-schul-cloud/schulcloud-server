@@ -29,13 +29,15 @@ export class JwtWhitelistAdapter {
 		await this.deleteKeys(keys);
 	}
 
-	public async isWhitelisted(accountId: EntityId, jti: string): Promise<void> {
+	public async isWhitelisted(accountId: EntityId, jti: string, extendSession = true): Promise<void> {
 		const redisIdentifier = JwtWhitelistIdentifier.forJti(accountId, jti);
 		const value = await this.storageClient.get(redisIdentifier.value);
 
 		this.checkValue(value);
 
-		await this.setInStorage(redisIdentifier);
+		if (extendSession) {
+			await this.setInStorage(redisIdentifier);
+		}
 	}
 
 	public async getTtl(accountId: EntityId, jti: string): Promise<number> {

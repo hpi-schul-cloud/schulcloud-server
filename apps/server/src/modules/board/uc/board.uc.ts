@@ -69,8 +69,8 @@ export class BoardUc {
 		features: BoardFeature[];
 		allowedOperations: Record<BoardOperation, boolean>;
 	}> {
-		// TODO set depth=2 to reduce data?
-		const board = await this.boardNodeService.findByClassAndId(ColumnBoard, boardId);
+		// The board response contains only columns and card skeletons.
+		const board = await this.boardNodeService.findByClassAndId(ColumnBoard, boardId, 2);
 		const boardNodeAuthorizable = await this.boardNodeAuthorizableService.getBoardAuthorizable(board);
 		const user = await this.authorizationService.getUserWithPermissions(userId);
 

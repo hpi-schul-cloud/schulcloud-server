@@ -2,6 +2,7 @@ import { type JwtWhitelistAdapter } from '@infra/jwt-whitelist';
 import { UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { JwtExtractor } from '@shared/common/utils';
+import { type Request } from 'express';
 import { Strategy } from 'passport-jwt';
 import { type JwtAuthGuardConfig } from '../config';
 import { type ICurrentUser, type JwtPayload } from '../interface';
@@ -14,16 +15,17 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 	) {
 		const strategyOptions = JwtStrategyOptionsFactory.build(JwtExtractor.extractJwtFromRequest, config);
 
-		super(strategyOptions);
+		super({ ...strategyOptions, passReqToCallback: true });
 	}
 
-	public async validate(payload: JwtPayload): Promise<ICurrentUser> {
+	public async validate(request: Request, payload: JwtPayload): Promise<ICurrentUser> {
 		const { accountId, jti } = payload;
 		// check user exists
 		try {
 			// TODO: check user/account is active and has one role
-			// check jwt is whitelisted and extend whitelist entry
-			await this.jwtWhitelistAdapter.isWhitelisted(accountId, jti);
+			// Background GET requests must validate the session without extending its inactivity timeout.
+			const backgroundRequest = request.method === 'GET' && request.headers['x-sc-background-request'] === 'true';
+			await this.jwtWhitelistAdapter.isWhitelisted(accountId, jti, !backgroundRequest);
 			const currentUserBuilder = new CurrentUserBuilder(payload)
 				.asExternalUser(payload.isExternalUser)
 				.withExternalSystem(payload.systemId)

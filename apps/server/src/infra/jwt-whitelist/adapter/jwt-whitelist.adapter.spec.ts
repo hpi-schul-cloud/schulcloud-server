@@ -92,6 +92,15 @@ describe(JwtWhitelistAdapter.name, () => {
 				return { accountId, jti, storageClient, adapter };
 			};
 
+			it('should validate the token without extending its expiration for a background request', async () => {
+				const { accountId, jti, storageClient, adapter } = setup();
+
+				await expect(adapter.isWhitelisted(accountId, jti, false)).resolves.toBeUndefined();
+
+				expect(storageClient.get).toHaveBeenCalledWith(`jwt:${accountId}:${jti}`);
+				expect(storageClient.set).not.toHaveBeenCalled();
+			});
+
 			it('should extend the token expiration and return without throwing', async () => {
 				const { accountId, jti, storageClient, adapter } = setup();
 
