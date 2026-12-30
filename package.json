@@ -225,7 +225,7 @@
 		"moment": "^2.31.0",
 		"mongodb": "^5.9.2",
 		"mongodb-uri": "^0.9.7",
-		"mongoose": "^8.24.1",
+		"mongoose": "^8.24.15",
 		"mongoose-delete": "^1.0.7",
 		"mongoose-lean-virtuals": "^2.1.0",
 		"mongoose-shortid-nodeps": "^0.6.5",
