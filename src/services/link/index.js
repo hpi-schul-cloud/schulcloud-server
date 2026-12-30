@@ -79,7 +79,7 @@ module.exports = function setup() {
 					if (user && user.importHash) linkData.hash = user.importHash;
 					else {
 						if (user) {
-							const account = await app.service('nest-account-service').findByUserId(user._id);
+							const account = await app.service('nest-account-service').findByUserId(user._id.toString());
 							if (account && account.userId) {
 								throw new BadRequest(`User already has an account.`);
 							}

@@ -36,9 +36,9 @@ class UserAccountService {
 		return this.lock.runExclusive(async () =>
 			RequestContext.create(this.app.service('nest-orm').em, async () => {
 				const newAccountData = {
-					userId: account.userId,
+					userId: account.userId.toString(),
 					username: account.username.toLowerCase(),
-					systemId: account.systemId,
+					systemId: account.systemId?.toString(),
 					activated: true,
 				};
 				return await this.app.service('nest-account-service').save(newAccountData);
@@ -50,7 +50,7 @@ class UserAccountService {
 		return this.lock.runExclusive(async () =>
 			RequestContext.create(this.app.service('nest-orm').em, async () => {
 				const nestAccountService = this.app.service('nest-account-service');
-				const createdAccount = await nestAccountService.findByUserId(userId);
+				const createdAccount = await nestAccountService.findByUserId(userId.toString());
 				createdAccount.username = account.username.toLowerCase();
 				createdAccount.activated = true;
 				return await this.app.service('nest-account-service').save(createdAccount);

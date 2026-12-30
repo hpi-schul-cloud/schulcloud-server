@@ -17,6 +17,7 @@ export const createCollections = async (em: EntityManager): Promise<void> => {
 			await em
 				.getDriver()
 				.getConnection()
+				.getDb()
 				.createCollection(collection as string);
 		})
 	);

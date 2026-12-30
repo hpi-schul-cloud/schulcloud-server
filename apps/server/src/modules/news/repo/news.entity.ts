@@ -1,7 +1,7 @@
 import { Entity, Enum, Index, ManyToOne, Property } from '@mikro-orm/core';
 import { CourseEntity } from '@modules/course/repo';
 import { SchoolEntity } from '@modules/school/repo';
-import type { User } from '@modules/user/repo';
+import { User } from '@modules/user/repo';
 import { BaseEntityWithTimestamps } from '@shared/domain/entity/base.entity';
 import { EntityId } from '@shared/domain/types';
 import { NewsTarget, NewsTargetModel } from '../domain/type';
@@ -59,11 +59,11 @@ export abstract class News extends BaseEntityWithTimestamps {
 	@ManyToOne(() => SchoolEntity, { fieldName: 'schoolId' })
 	school!: SchoolEntity;
 
-	@ManyToOne('User', { fieldName: 'creatorId', nullable: true })
+	@ManyToOne(() => User, { fieldName: 'creatorId', nullable: true })
 	@Index()
 	creator?: User;
 
-	@ManyToOne('User', { fieldName: 'updaterId', nullable: true })
+	@ManyToOne(() => User, { fieldName: 'updaterId', nullable: true })
 	@Index()
 	updater?: User;
 

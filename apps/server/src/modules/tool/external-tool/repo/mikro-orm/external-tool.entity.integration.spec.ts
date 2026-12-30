@@ -19,7 +19,7 @@ describe('ExternalToolEntity indexes', () => {
 		em = module.get(EntityManager);
 		orm = module.get(MikroORM);
 
-		await orm.getSchemaGenerator().ensureIndexes();
+		await orm.schema.ensureIndexes();
 	});
 
 	afterAll(async () => {

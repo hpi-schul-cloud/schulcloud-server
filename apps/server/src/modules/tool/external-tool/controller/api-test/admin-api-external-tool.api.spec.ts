@@ -39,7 +39,7 @@ describe('AdminApiExternalTool (API)', () => {
 	});
 
 	afterEach(async () => {
-		await orm.getSchemaGenerator().clearDatabase();
+		await orm.schema.clearDatabase();
 	});
 
 	describe('[POST] admin/tools/external-tools', () => {

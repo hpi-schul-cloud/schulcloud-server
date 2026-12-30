@@ -176,7 +176,10 @@ export class DeletionRequestRepo {
 		];
 		const result = await this.em
 			.getConnection()
-			.aggregate<{ status: StatusModel; targetRefIds: EntityId[] }>('deletionrequests', pipeline);
+			.getDb()
+			.collection('deletionrequests')
+			.aggregate<{ status: StatusModel; targetRefIds: EntityId[] }>(pipeline)
+			.toArray();
 		return result;
 	}
 }

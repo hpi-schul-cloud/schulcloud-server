@@ -30,7 +30,7 @@ const splitClassIdsInGroupsAndClasses = async (hook) => {
 
 	if ((requestBody.classIds || []).length > 0) {
 		const groups = await Promise.allSettled(
-			requestBody.classIds.map((classId) => app.service('nest-group-service').findById(classId))
+			requestBody.classIds.map((classId) => app.service('nest-group-service').findById(classId?.toString()))
 		).then(async (promiseResults) => {
 			const successfullPromises = promiseResults.filter((result) => result.status === 'fulfilled');
 			const foundGroups = successfullPromises.map((result) => result.value);
@@ -56,7 +56,7 @@ const addWholeClassToCourse = async (hook) => {
 			requestBody.groupIds.map((groupId) =>
 				app
 					.service('nest-group-service')
-					.findById(groupId)
+					.findById(groupId.toString())
 					.then((group) => group.users)
 			)
 		).then(async (groupUsers) => {
@@ -114,7 +114,7 @@ const deleteWholeClassFromCourse = (hook) => {
 					removedGroups.map((groupId) =>
 						app
 							.service('nest-group-service')
-							.findById(groupId)
+							.findById(groupId.toString())
 							.then((group) => group.users)
 					)
 				).then(async (groupUsers) => {
@@ -216,12 +216,12 @@ const restrictChangesToSyncedCourse = async (hook) => {
 
 const removeColumnBoard = async (context) => {
 	const courseId = context.id;
-	await context.app.service('nest-column-board-service').deleteByCourseId(courseId);
+	await context.app.service('nest-column-board-service').deleteByCourseId(courseId.toString());
 };
 
 const removeContextExternalTools = async (context) => {
 	const courseId = context.id;
-	await context.app.service('nest-context-external-tool-service').deleteContextExternalToolsByCourseId(courseId);
+	await context.app.service('nest-context-external-tool-service').deleteContextExternalToolsByCourseId(courseId.toString());
 };
 
 /**

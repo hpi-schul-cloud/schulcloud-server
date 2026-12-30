@@ -762,7 +762,7 @@ describe('ImportUserRepo', () => {
 
 	describe('Indexes', () => {
 		beforeAll(async () => {
-			await orm.getSchemaGenerator().ensureIndexes();
+			await orm.schema.ensureIndexes();
 		});
 		describe('on user (match_userId)', () => {
 			it('[SPARSE] should allow to unset items (acceppt null or undefined multiple times)', async () => {
@@ -789,7 +789,7 @@ describe('ImportUserRepo', () => {
 				await Promise.all(result);
 			});
 			it('[UNIQUE] should prohibit same match of one user ', async () => {
-				await orm.getSchemaGenerator().ensureIndexes();
+				await orm.schema.ensureIndexes();
 				const school = schoolEntityFactory.build();
 				await em.persist(school).flush();
 				const user = userFactory.build({ school });
