@@ -3,7 +3,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { BaseEntityWithTimestamps } from '@shared/domain/entity';
 import { cleanupCollections } from '@testing/cleanup-collections';
 import { MongoMemoryDatabaseModule } from '@testing/database';
-import { ColumnBoard } from '../domain';
+import { type Column, ColumnBoard, isColumn } from '../domain';
 import { cardFactory, columnBoardFactory, columnFactory } from '../testing';
 import { BoardNodeRepo } from './board-node.repo';
 import { BoardNodeEntity } from './entity/board-node.entity';
@@ -257,6 +257,51 @@ describe('BoardNodeRepo', () => {
 					expect(resultColumn.children[1] === resultCard2).toBe(true);
 				});
 			});
+		});
+	});
+
+	describe('when a loaded node is changed, loaded again and saved', () => {
+		const setup = async () => {
+			const column = columnFactory.build({ title: 'old title' });
+			const board = columnBoardFactory.build({ children: [column] });
+
+			await repo.save(board);
+			em.clear();
+
+			return { boardId: board.id, columnId: column.id };
+		};
+
+		const loadColumn = async (columnId: string): Promise<Column> => {
+			const node = await repo.findById(columnId);
+			if (!isColumn(node)) {
+				throw new Error('node is not a column');
+			}
+
+			return node;
+		};
+
+		it('should keep the change when loading again', async () => {
+			const { boardId, columnId } = await setup();
+
+			const column = await loadColumn(columnId);
+			column.title = 'new title';
+			await repo.findById(boardId);
+			const reloadedColumn = await loadColumn(columnId);
+
+			expect(reloadedColumn.title).toEqual('new title');
+		});
+
+		it('should persist the change', async () => {
+			const { boardId, columnId } = await setup();
+
+			const column = await loadColumn(columnId);
+			column.title = 'new title';
+			const board = await repo.findById(boardId);
+			await repo.save(board);
+			em.clear();
+
+			const entity = await em.findOneOrFail(BoardNodeEntity, columnId);
+			expect(entity.title).toEqual('new title');
 		});
 	});
 });
